@@ -8,7 +8,7 @@ import hmac
 import secrets
 from dataclasses import dataclass
 
-from web.stubs import DIRECTIONS, TEAMS, find_option
+from server.stubs import DIRECTIONS, TEAMS, find_option
 
 
 @dataclass(frozen=True)
