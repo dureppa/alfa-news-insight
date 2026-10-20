@@ -1,0 +1,155 @@
+"""Prepare one PDF explicitly, without database, HTTP, or LLM side effects."""
+
+from dataclasses import asdict
+from datetime import date, datetime, timezone
+import hashlib
+from importlib.metadata import version
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+
+from alfa_pdf_ingestion import __version__
+from alfa_pdf_ingestion.models import (
+    PageText,
+    PreparedDocument,
+    ProcessingMetadata,
+    SourceMetadata,
+)
+
+LANGUAGES = ("rus", "eng")
+OCR_SETTINGS = {
+    "skip_text": True,
+    "output_type": "pdf",
+    "optimize": 0,
+    "oversample": 300,
+    "jobs": 4,
+    "progress_bar": False,
+}
+
+
+class PreparationError(RuntimeError):
+    """An expected input, dependency, OCR, or output error."""
+
+
+def _read_pages(path: Path) -> list[PageText]:
+    with path.open("rb") as stream:
+        reader = PdfReader(stream)
+        if reader.is_encrypted:
+            raise PreparationError("Зашифрованные PDF пока не поддерживаются.")
+        return [
+            PageText(page_number=number, text=page.extract_text() or "")
+            for number, page in enumerate(reader.pages, start=1)
+        ]
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _run_ocr(source: Path, destination: Path) -> str:
+    # Import the engine only when preparation is explicitly requested.
+    import ocrmypdf
+    from ocrmypdf.exceptions import ExitCodeException
+
+    try:
+        exit_code = ocrmypdf.ocr(
+            source,
+            destination,
+            language=list(LANGUAGES),
+            **OCR_SETTINGS,
+        )
+        if exit_code != 0:
+            raise PreparationError(f"OCRmyPDF завершился с кодом {exit_code}.")
+        result = subprocess.run(
+            ["tesseract", "--version"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return result.stdout.splitlines()[0]
+    except (ExitCodeException, OSError, subprocess.SubprocessError) as exc:
+        raise PreparationError(f"Ошибка OCR: {exc}") from exc
+
+
+def _publish(staging: Path, output: Path) -> None:
+    # mkdir claims the output path exclusively, including concurrent invocations.
+    # The manifest is moved last, so it never points at missing output files.
+    output.mkdir()
+    try:
+        for name in ("source.pdf", "searchable.pdf", "document.json"):
+            (staging / name).replace(output / name)
+    except BaseException:
+        # This invocation created the directory. Preserve the original failure.
+        shutil.rmtree(output, ignore_errors=True)
+        raise
+
+
+def prepare_pdf(
+    source: Path,
+    output_dir: Path,
+    *,
+    title: str | None = None,
+    source_url: str | None = None,
+    published_at: date | None = None,
+) -> PreparedDocument:
+    """Create a new output directory; keep the source and existing outputs intact."""
+    source = source.resolve()
+    output = output_dir.absolute()
+    if not source.is_file():
+        raise PreparationError(f"Исходный файл не найден: {source}")
+    if output.exists() or output.is_symlink():
+        raise PreparationError(f"Каталог результата уже существует: {output}")
+
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=f".{output.name}-", dir=output.parent) as temp:
+            staging = Path(temp)
+            original = staging / "source.pdf"
+            shutil.copyfile(source, original)
+            original_pages = _read_pages(original)
+            if not original_pages:
+                raise PreparationError("PDF не содержит страниц.")
+
+            searchable = staging / "searchable.pdf"
+            tesseract_version = _run_ocr(original, searchable)
+            # A sidecar can omit skipped text pages. Read every page of the PDF.
+            pages = _read_pages(searchable)
+            if len(pages) != len(original_pages):
+                raise PreparationError("После OCR изменилось число страниц.")
+
+            document = PreparedDocument(
+                schema_version=1,
+                source=SourceMetadata(
+                    original_filename=source.name,
+                    sha256=_sha256(original),
+                    title=title,
+                    source_url=source_url,
+                    published_at=published_at.isoformat() if published_at else None,
+                ),
+                processing=ProcessingMetadata(
+                    pipeline_version=__version__,
+                    ocrmypdf_version=version("ocrmypdf"),
+                    tesseract_version=tesseract_version,
+                    pypdf_version=version("pypdf"),
+                    languages=LANGUAGES,
+                    ocr_settings=dict(OCR_SETTINGS),
+                    processed_at=datetime.now(timezone.utc).isoformat(),
+                ),
+                review_status="unreviewed",
+                pages=pages,
+            )
+            (staging / "document.json").write_text(
+                json.dumps(asdict(document), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            _publish(staging, output)
+            return document
+    except (OSError, PdfReadError) as exc:
+        raise PreparationError(f"Не удалось подготовить PDF: {exc}") from exc

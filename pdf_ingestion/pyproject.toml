@@ -9,6 +9,9 @@ dependencies = [
     "pypdf==6.21.1",
 ]
 
+[project.scripts]
+alfa-pdf = "alfa_pdf_ingestion.cli:main"
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
