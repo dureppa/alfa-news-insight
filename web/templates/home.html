@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Инсайты — Alfa News Insight{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main class="page">
+  <header class="page-head">
+    <p class="eyebrow">Аналитика для вашего бизнеса</p>
+    <h1>Что важно сейчас</h1>
+    <p class="lede">Три приоритетные карточки для «{{ user.team_name }}», направление «{{ user.direction_name }}». Тексты — заглушка для вёрстки.</p>
+  </header>
+  <section class="cards">
+    {% for insight in insights %}
+    <a class="card" href="/insights/{{ insight.id }}">
+      <div class="card-meta">
+        <span class="impact impact-{{ insight.impact_kind }}">{{ impact_labels[insight.impact_kind] }}</span>
+        <time>{{ insight.happened_at }}</time>
+      </div>
+      <h2>{{ insight.title }}</h2>
+      <p>{{ insight.summary }}</p>
+      <span class="card-source">{{ insight.source_name }}</span>
+    </a>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

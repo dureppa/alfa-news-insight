@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ insight.title }} — Alfa News Insight{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main class="page article">
+  <a class="back" href="/home">К карточкам</a>
+  <header class="page-head">
+    <div class="card-meta">
+      <span class="impact impact-{{ insight.impact_kind }}">{{ impact_labels[insight.impact_kind] }}</span>
+      <time>{{ insight.happened_at }}</time>
+      <span>{{ insight.source_name }}</span>
+    </div>
+    <h1>{{ insight.title }}</h1>
+  </header>
+
+  <section class="blocks">
+    <article>
+      <h2>Что произошло</h2>
+      <p>{{ insight.what_happened }}</p>
+    </article>
+    <article>
+      <h2>Почему важно компании</h2>
+      <p>{{ insight.why_company }}</p>
+    </article>
+    <article>
+      <h2>Возможное влияние</h2>
+      <p>{{ insight.impact }}</p>
+    </article>
+    <article>
+      <h2>Позиция банка</h2>
+      {% if insight.bank_position %}
+      <p>{{ insight.bank_position }}</p>
+      {% if insight.bank_evidence %}
+      <p class="evidence">
+        {{ insight.bank_evidence.label }}
+        {% if insight.bank_evidence.page %} · стр. {{ insight.bank_evidence.page }}{% endif %}
+        {% if insight.bank_evidence.published_at %} · {{ insight.bank_evidence.published_at }}{% endif %}
+      </p>
+      {% endif %}
+      {% else %}
+      <p class="missing">Подходящей позиции банка для этой карточки нет.</p>
+      {% endif %}
+    </article>
+    {% if insight.check_next %}
+    <article>
+      <h2>Что проверить</h2>
+      <p>{{ insight.check_next }}</p>
+    </article>
+    {% endif %}
+    <article>
+      <h2>Ограничения</h2>
+      <p>{{ insight.limitations }}</p>
+    </article>
+  </section>
+
+  {% if insight.followups %}
+  <section class="followups">
+    <h2>Уточнения по этому разбору</h2>
+    <p class="lede">Вопросы и ответы уже подготовлены. Чата нет: ответ открывается под вопросом.</p>
+    {% for item in insight.followups %}
+    <details>
+      <summary>{{ item.question }}</summary>
+      <div>
+        <p>{{ item.answer }}</p>
+        {% if item.evidence %}
+        <p class="evidence">
+          {{ item.evidence.label }}
+          {% if item.evidence.page %} · стр. {{ item.evidence.page }}{% endif %}
+          {% if item.evidence.published_at %} · {{ item.evidence.published_at }}{% endif %}
+        </p>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
