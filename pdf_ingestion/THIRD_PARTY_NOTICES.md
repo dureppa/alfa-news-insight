@@ -4,9 +4,10 @@
 |---|---|---|
 | OCRmyPDF | 17.13.0 | Оркестрация OCR и поисковый PDF: https://github.com/ocrmypdf/OCRmyPDF |
 | pypdf | 6.21.1 | Постраничное извлечение текста и чтение PDF: https://github.com/py-pdf/pypdf |
-| Tesseract | В локальной проверке 5.5.3 | Системный движок OCR, языки rus/eng: https://github.com/tesseract-ocr/tesseract |
-| Ghostscript | В локальном окружении 10.08.0 | Системная зависимость окружения OCR: https://ghostscript.com/ |
-| uv | Инструмент окружения | Управление зависимостями и запуск: https://github.com/astral-sh/uv |
+| Tesseract | Локально 5.5.3; Docker-проверка 5.5.0 | Системный движок OCR, языки rus/eng: https://github.com/tesseract-ocr/tesseract |
+| Ghostscript | Локально 10.08.0; Docker-проверка 10.05.1 | Системная зависимость окружения OCR: https://ghostscript.com/ |
+| Python / Debian | Docker: Python 3.12.14, Debian 13; digest в Dockerfile | Основа образа: https://hub.docker.com/_/python |
+| uv | Docker build: 0.12.1, digest в Dockerfile | Управление зависимостями и запуск: https://github.com/astral-sh/uv |
 
 Полный состав и версии Python-зависимостей находятся в `uv.lock`. Лицензии,
 условия использования и сведения об авторах сохраняются в соответствующих
@@ -17,3 +18,10 @@ upstream-проектах и метаданных установленных п�
 создают синтетические документы. При локальной ручной проверке использовались
 предоставленные командой материалы банка из задания. Компонент не отправляет
 PDF во внешние AI-сервисы и не использует генеративную LLM.
+
+В Docker системные Tesseract, Ghostscript и языки rus/eng/osd устанавливаются
+через apt; шрифты предоставляет пакет `fonts-noto-core`. Версии системных пакетов
+зависят от репозитория Debian на момент сборки. Команды проверки версий приведены
+в [инструкции Docker](../docs/pdf-docker.md); версия Tesseract также сохраняется
+в JSON каждого подготовленного документа. Сборка использует существующий
+`uv.lock` и не обновляет Python-зависимости.
