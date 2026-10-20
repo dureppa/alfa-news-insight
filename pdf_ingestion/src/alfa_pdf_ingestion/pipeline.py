@@ -20,6 +20,7 @@ from alfa_pdf_ingestion.models import (
     ProcessingMetadata,
     SourceMetadata,
 )
+from alfa_pdf_ingestion.quality import check_quality
 
 LANGUAGES = ("rus", "eng")
 OCR_SETTINGS = {
@@ -125,7 +126,7 @@ def prepare_pdf(
                 raise PreparationError("После OCR изменилось число страниц.")
 
             document = PreparedDocument(
-                schema_version=1,
+                schema_version=2,
                 source=SourceMetadata(
                     original_filename=source.name,
                     sha256=_sha256(original),
@@ -144,6 +145,7 @@ def prepare_pdf(
                 ),
                 review_status="unreviewed",
                 pages=pages,
+                quality=check_quality(pages),
             )
             (staging / "document.json").write_text(
                 json.dumps(asdict(document), ensure_ascii=False, indent=2) + "\n",

@@ -9,7 +9,7 @@ import shutil
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
@@ -89,6 +89,49 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(document.source.published_at, "2026-09-11")
         self.assertEqual(document.source.title, "Bank research")
         self.assertEqual(document.source.source_url, "https://example.org/report.pdf")
+
+    @patch("alfa_pdf_ingestion.pipeline._run_ocr")
+    def test_serializes_quality_warnings_without_changing_page_text(self, run_ocr):
+        texts = ["Premium 806n", "2024 2025 112026", "Revenue 150 py6"]
+        write_pdf(self.source, texts)
+        run_ocr.side_effect = lambda src, dst: (shutil.copyfile(src, dst), "test")[1]
+
+        document = prepare_pdf(self.source, self.output)
+        saved = json.loads((self.output / "document.json").read_text())
+
+        self.assertEqual(saved["schema_version"], 2)
+        self.assertEqual(saved["processing"]["pipeline_version"], "0.2.0")
+        self.assertEqual([page["text"] for page in saved["pages"]], texts)
+        self.assertEqual(saved["quality"]["ruleset_version"], "0.1.0")
+        self.assertEqual(len(saved["quality"]["issues"]), 3)
+        self.assertEqual(len(document.quality.issues), 3)
+        self.assertEqual(saved["review_status"], "unreviewed")
+        for issue in saved["quality"]["issues"]:
+            text = saved["pages"][issue["page_number"] - 1]["text"]
+            self.assertEqual(text[issue["start"]:issue["end"]], issue["text"])
+
+    @patch("alfa_pdf_ingestion.pipeline._run_ocr")
+    def test_no_warnings_does_not_approve_document(self, run_ocr):
+        write_pdf(self.source, ["Revenue 125.4% in 1H2026"])
+        run_ocr.side_effect = lambda src, dst: (shutil.copyfile(src, dst), "test")[1]
+
+        document = prepare_pdf(self.source, self.output)
+
+        self.assertEqual(document.quality.issues, [])
+        self.assertEqual(document.review_status, "unreviewed")
+
+    @patch("alfa_pdf_ingestion.pipeline._run_ocr")
+    def test_cli_reports_warnings_but_preparation_still_succeeds(self, run_ocr):
+        write_pdf(self.source, ["Premium 806n"])
+        run_ocr.side_effect = lambda src, dst: (shutil.copyfile(src, dst), "test")[1]
+        stdout = io.StringIO()
+
+        with redirect_stdout(stdout):
+            result = main([str(self.source), "--output-dir", str(self.output)])
+
+        self.assertEqual(result, 0)
+        self.assertIn("Предупреждений проверки: 1", stdout.getvalue())
+        self.assertIn("review_status=unreviewed", stdout.getvalue())
 
     @patch("alfa_pdf_ingestion.pipeline._run_ocr")
     def test_refuses_existing_output_without_touching_it(self, run_ocr):

@@ -40,5 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"Подготовлено страниц: {len(document.pages)}")
     print(f"Результат: {args.output_dir.absolute()}")
+    print(f"Предупреждений проверки: {len(document.quality.issues)} "
+          "(quality.issues в document.json).")
     print("Текст требует проверки по оригиналу: review_status=unreviewed.")
     return 0

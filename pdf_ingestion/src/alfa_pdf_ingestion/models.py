@@ -1,6 +1,7 @@
 """Plain data objects that will later become input to the database importer."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -30,9 +31,27 @@ class PageText:
 
 
 @dataclass(frozen=True)
+class QualityIssue:
+    rule_id: str
+    category: Literal["number", "unit", "period"]
+    page_number: int
+    start: int
+    end: int
+    text: str
+    message: str
+
+
+@dataclass(frozen=True)
+class QualityReport:
+    ruleset_version: str
+    issues: list[QualityIssue]
+
+
+@dataclass(frozen=True)
 class PreparedDocument:
     schema_version: int
     source: SourceMetadata
     processing: ProcessingMetadata
     review_status: str
     pages: list[PageText]
+    quality: QualityReport
