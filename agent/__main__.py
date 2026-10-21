@@ -1,4 +1,4 @@
-"""Explicit single-request connectivity check; importing the agent is offline."""
+"""Explicit paid gateway check or bounded analysis of a prepared local context."""
 
 import argparse
 import asyncio
@@ -11,7 +11,9 @@ from dotenv import dotenv_values
 from openai import AuthenticationError
 from pydantic import ValidationError
 
+from agent.contracts import AgentContext
 from agent.gateway import LangChainGatewayModel
+from agent.local_run import analyze_prepared
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
 from agent.usage import UsagePersistenceError
@@ -20,12 +22,35 @@ from agent.usage import UsagePersistenceError
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Проверка API агента Альфа-Хака")
     parser.add_argument(
-        "command", choices=("check-api",), help="Один платный запрос без данных клиента"
+        "command",
+        choices=("check-api", "analyze"),
+        help="Проверка API или анализ подготовленного JSON",
     )
     parser.add_argument(
         "--env-file", type=Path, help="Локальный файл настроек; окружение имеет приоритет"
     )
+    parser.add_argument("--context-file", type=Path, help="JSON по схеме AgentContext для analyze")
+    parser.add_argument("--output-dir", type=Path, default=Path("agent/data/runs"))
     arguments = parser.parse_args(argv)
+    context: AgentContext | None = None
+    if arguments.command == "analyze":
+        if arguments.context_file is None:
+            parser.error("analyze требует --context-file")
+        try:
+            context = AgentContext.model_validate_json(
+                arguments.context_file.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeError):
+            print("Не удалось прочитать файл контекста.", file=sys.stderr)
+            return 2
+        except ValidationError:
+            print(
+                "Контекст не соответствует схеме AgentContext. Запрос к LLM не выполнен.",
+                file=sys.stderr,
+            )
+            return 2
+    elif arguments.context_file is not None:
+        parser.error("--context-file используется только с analyze")
     values: dict[str, str] = {}
     if arguments.env_file is not None:
         if not arguments.env_file.is_file():
@@ -50,7 +75,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Проверьте настройки LLM: " + ", ".join(fields), file=sys.stderr)
         return 2
     try:
-        asyncio.run(_check(settings))
+        if context is not None:
+            path, saved = asyncio.run(analyze_prepared(settings, context, arguments.output_dir))
+            print("Результат: " + str(path))
+            print("Статус: " + saved.result.status)
+            print("Вызовы модели: " + str(saved.result.model_calls))
+            print("Журнал токенов: " + saved.usage_file)
+            if saved.result.error is not None:
+                print(
+                    "Ошибка: " + saved.result.error.code + " на этапе " + saved.result.error.stage
+                )
+                return 1
+        else:
+            asyncio.run(_check(settings))
     except AuthenticationError:
         print(
             "Шлюз отклонил ключ (HTTP 401). Проверьте ключ команды в .env и его активацию у организаторов.",
@@ -75,7 +112,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (KeyboardInterrupt, asyncio.CancelledError):
         return 130
     except Exception:
-        print("Проверка API не удалась. Проверьте доступ к шлюзу и ключ команды.", file=sys.stderr)
+        print(
+            "Выполнение не удалось. Проверьте доступ к шлюзу, ключ и каталог результатов.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

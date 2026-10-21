@@ -32,8 +32,10 @@ class LangChainGatewayModel:
         *,
         transport: httpx2.AsyncBaseTransport | None = None,
         on_usage: Callable[[CallUsage], None] | None = None,
+        bank_search_available: bool = True,
     ) -> None:
         self.usage_journal = UsageJournal(settings.usage_dir)
+        self._bank_search_available = bank_search_available
         self._settings = settings
         self._on_usage = on_usage
         self._http = DefaultHttpxClient(follow_redirects=False)
@@ -126,9 +128,17 @@ class LangChainGatewayModel:
         data: dict[str, object],
     ) -> T:
         schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        capabilities = ""
+        if not self._bank_search_available:
+            capabilities = (
+                "\nВ этом запуске поиск банковских материалов НЕ подключён. "
+                "Не запрашивай query или refine_search для нового поиска. "
+                "Можно открыть только fragment_ids из context.bank_materials. "
+                "Отсутствие позиции банка допустимо; оцени достаточность имеющихся оснований."
+            )
         response, _ = await self._invoke(
             stage,
-            prompts.COMMON + "\n" + instruction + "\nJSON Schema:\n" + schema_json,
+            prompts.COMMON + "\n" + instruction + capabilities + "\nJSON Schema:\n" + schema_json,
             json.dumps(data, ensure_ascii=False),
             max_output_tokens=self._settings.max_output_tokens,
         )
