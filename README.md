@@ -21,7 +21,7 @@
 
 Схема в картинке ещё не нарисована: [docs/architecture.md](docs/architecture.md).
 
-Папка `agent/` — пустая заготовка новостного агента. Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
+В [`agent/`](agent/README.md) реализованы контракты, проверка оснований и асинхронный оркестратор с ограниченным корректирующим проходом. Добавлен LangChain-адаптер разрешённого LLM API с настройками из окружения; реальный поиск и выдача карточек ещё не подключены. Настройка и явная проверка доступа — в [документации LLM](docs/llm-gateway.md). Команда `python -m agent analyze --env-file .env --context-file <путь.json>` запускает цикл на подготовленном контексте и сохраняет результат; [порядок проверки](docs/agent-local-run.md). Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
 
 ## Что нужно для запуска
 
@@ -30,7 +30,7 @@
 - Для локального прогона: `just`, `uv` для окружения PDF-модуля и виртуальное окружение `.venv` для backend.
 - Docker используется для подготовки PDF и PostgreSQL через `compose.pdf.yaml` и `compose.pdf-db.yaml`. Образы страниц и API собираются по отдельности; общего проверенного запуска frontend/API через Compose пока нет.
 
-Демонстрационный backend не читает `.env` и не требует переменных окружения. Секрет сессии — строка `dev-only-alfa-news-insight` в `backend/app.py`. Это метка только для разработки, не секрет продакшена. Для PDF и PostgreSQL параметры задаются через `.env` по образцу `.env.example`; инструкции и переменные описаны в [документации импорта](docs/pdf-postgres.md).
+Демонстрационный backend не читает `.env` и не требует переменных окружения. Адаптер агента сохраняет токены по модели и этапу в `agent/data/usage/<run_id>.jsonl` (каталог меняется через `ALFA_LLM_USAGE_DIR`, в контейнере требует постоянного volume). CLI показывает этапы, время и токены; `--debug-llm` или `ALFA_LLM_DEBUG=true` включает локальное сохранение текстов запросов/ответов в соседний каталог `debug` (по умолчанию `agent/data/debug`, содержит данные контекста). Команда агента `check-api` читает его только при явном `--env-file .env`; использует `ALFA_LLM_API_KEY` и параметры из [инструкции подключения](docs/llm-gateway.md). Секрет сессии — строка `dev-only-alfa-news-insight` в `backend/app.py`. Это метка только для разработки, не секрет продакшена. Для PDF и PostgreSQL параметры задаются через `.env` по образцу `.env.example`; инструкции и переменные описаны в [документации импорта](docs/pdf-postgres.md).
 
 ## Локальный запуск
 
@@ -62,7 +62,7 @@ cd frontend && npm run dev
 just project-check
 ```
 
-Команда гоняет Ruff, mypy, ESLint, Prettier, `tsc`, тесты API, тесты страниц, тесты PDF-модуля и сборку фронтенда. `uv` создаёт отдельное окружение PDF по его lock-файлу. SQL-тесты PDF пропускаются без `PDF_TEST_DATABASE_URL`; их запуск на отдельной тестовой БД описан в [документации импорта](docs/pdf-postgres.md).
+Команда гоняет Ruff, mypy, ESLint, Prettier, `tsc`, тесты API, тесты агента, тесты страниц, тесты PDF-модуля и сборку фронтенда. `uv` создаёт отдельное окружение PDF по его lock-файлу. SQL-тесты PDF пропускаются без `PDF_TEST_DATABASE_URL`; их запуск на отдельной тестовой БД описан в [документации импорта](docs/pdf-postgres.md).
 
 ## Образы Docker
 
@@ -81,10 +81,11 @@ docker build -t alfa-news-insight-frontend frontend
 
 - Страницы: React, React Router, TypeScript, Vite. В образе их отдаёт nginx 1.27.
 - API: FastAPI, Pydantic, Uvicorn, Starlette SessionMiddleware, itsdangerous.
+- [`agent/`](agent/README.md): контракты на Pydantic, проверка оснований и асинхронный управляемый цикл с лимитами и журналом; `just test-agent` запускает проверки без LLM.
 - [`pdf_ingestion/`](pdf_ingestion/README.md): OCRmyPDF, Tesseract, Ghostscript и PostgreSQL для отдельной подготовки и хранения документов.
 - Проверки: pytest и httpx для API, Vitest для страниц, Ruff и mypy для Python, ESLint, Prettier и `tsc` для страниц.
 
-Сторонние компоненты frontend/API перечислены в [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES), PDF-модуля — в [pdf_ingestion/THIRD_PARTY_NOTICES.md](pdf_ingestion/THIRD_PARTY_NOTICES.md). Генеративная LLM и живая лента новостей пока не подключены. PDF-модуль использует локальный OCR; исходные документы и результаты обработки в Git не включены.
+Сторонние компоненты frontend/API перечислены в [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES), PDF-модуля — в [pdf_ingestion/THIRD_PARTY_NOTICES.md](pdf_ingestion/THIRD_PARTY_NOTICES.md). Для агента реализован адаптер генеративной LLM через разрешённый шлюз; демо-API карточек и живая лента новостей к нему пока не подключены. PDF-модуль использует локальный OCR; исходные документы и результаты обработки в Git не включены.
 
 ## Запуск PDF-парсера
 
