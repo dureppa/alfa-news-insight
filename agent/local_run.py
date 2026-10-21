@@ -27,6 +27,7 @@ class PreparedContextTools:
 class SavedRun(AgentModel):
     run_id: UUID
     usage_file: str
+    debug_file: str | None = None
     result: RunResult
 
 
@@ -42,6 +43,7 @@ async def analyze_prepared(
             saved = SavedRun(
                 run_id=model.usage_journal.run_id,
                 usage_file=str(model.usage_journal.path.resolve()),
+                debug_file=str(model.debug_journal.path.resolve()) if model.debug_journal else None,
                 result=result,
             )
             await asyncio.to_thread(output.write, saved.model_dump_json(indent=2) + "\n")

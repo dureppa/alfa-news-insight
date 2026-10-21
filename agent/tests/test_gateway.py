@@ -12,6 +12,7 @@ from pydantic import SecretStr, ValidationError
 
 from agent.__main__ import main
 from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
+from agent.debug import DebugEvent, DebugLoggingError
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import CallUsage, LangChainGatewayModel
 from agent.ports import ModelBudgetExceededError, ModelOutputError
@@ -499,3 +500,118 @@ def test_cli_authentication_error_does_not_expose_provider_body(
     captured = capsys.readouterr()
     assert "HTTP 401" in captured.err
     assert TEST_KEY not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_debug_records_request_and_response_without_keys_headers_or_reasoning(
+    context: AgentContext, invalid: bool
+) -> None:
+    configured = settings().model_copy(update={"debug_llm": True})
+    fact = context.company.facts[0].model_copy(update={"text": "Synthetic key echo " + TEST_KEY})
+    context = context.model_copy(
+        update={"company": context.company.model_copy(update={"facts": (fact,)})}
+    )
+    content = (
+        "INVALID " + TEST_KEY
+        if invalid
+        else json.dumps({"action": "not_relevant", "reason": "Echo " + TEST_KEY})
+    )
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        assert TEST_KEY in json.loads(request.content)["messages"][1]["content"]
+        payload = response(content).json()
+        payload["choices"][0]["message"]["reasoning_content"] = "HIDDEN_PRIVATE_REASONING"
+        return httpx2.Response(200, json=payload)
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            configured, transport=httpx2.MockTransport(handle)
+        ) as model:
+            if invalid:
+                with pytest.raises(ModelOutputError):
+                    await model.plan(context)
+            else:
+                assert (await model.plan(context)).action == "not_relevant"
+        assert model.debug_journal is not None
+        text = model.debug_journal.path.read_text()
+        events = [DebugEvent.model_validate_json(line) for line in text.splitlines()]
+        assert [e.event for e in events] == (
+            ["request", "response", "invalid_response"] if invalid else ["request", "response"]
+        )
+        assert events[0].system_text and events[0].data_text
+        assert events[0].max_output_tokens == configured.max_output_tokens
+        assert events[1].response_text == content.replace(TEST_KEY, "[REDACTED]")
+        assert events[1].usage is not None and events[1].usage.total_tokens == 15
+        assert events[1].finish_reason == "stop"
+        assert len({e.call_id for e in events}) == 1
+        token_record = UsageRecord.model_validate_json(model.usage_journal.path.read_text())
+        assert token_record.call_id == events[0].call_id
+        assert all(e.run_id == model.usage_journal.run_id for e in events)
+        assert TEST_KEY not in text and "HIDDEN_PRIVATE_REASONING" not in text
+        assert "Authorization" not in text and "Bearer" not in text
+
+    asyncio.run(scenario())
+
+
+def test_debug_is_disabled_by_default() -> None:
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(lambda r: response("OK"))
+        ) as model:
+            await model.check_api()
+            assert model.debug_journal is None
+
+    asyncio.run(scenario())
+    assert not Path("agent/data/debug").exists()
+
+
+def test_debug_error_does_not_persist_raw_provider_message() -> None:
+    configured = settings().model_copy(update={"debug_llm": True})
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            configured,
+            transport=httpx2.MockTransport(
+                lambda r: httpx2.Response(
+                    401, json={"error": {"message": "PRIVATE_PROVIDER_BODY " + TEST_KEY}}
+                )
+            ),
+        ) as model:
+            with pytest.raises(APIStatusError):
+                await model.check_api()
+        assert model.debug_journal is not None
+        text = model.debug_journal.path.read_text()
+        events = [DebugEvent.model_validate_json(line) for line in text.splitlines()]
+        assert [e.event for e in events] == ["request", "error"]
+        assert events[1].error_type == "http_401"
+        assert TEST_KEY not in text and "PRIVATE_PROVIDER_BODY" not in text
+
+    asyncio.run(scenario())
+
+
+def test_debug_storage_failure_happens_before_paid_request(tmp_path: Path) -> None:
+    usage_dir = tmp_path / "usage"
+    (tmp_path / "debug").write_text("not a directory")
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return response("OK")
+
+    configured = settings().model_copy(update={"debug_llm": True, "usage_dir": usage_dir})
+    with pytest.raises(DebugLoggingError):
+        LangChainGatewayModel(configured, transport=httpx2.MockTransport(handle))
+    assert requests == []
+
+
+def test_cli_debug_flag_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALFA_LLM_API_KEY", TEST_KEY)
+    monkeypatch.setenv("ALFA_LLM_DEBUG", "false")
+    seen: list[bool] = []
+
+    async def check(configured: GatewaySettings) -> None:
+        seen.append(configured.debug_llm)
+
+    monkeypatch.setattr("agent.__main__._check", check)
+    assert main(["check-api", "--debug-llm"]) == 0
+    assert seen == [True]

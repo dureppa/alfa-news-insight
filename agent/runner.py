@@ -6,6 +6,7 @@ cannot replace them. No live provider or database adapter is implemented here.
 """
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -36,6 +37,8 @@ from agent.execution import (
 )
 from agent.ports import AnalysisModel, BankTools, ModelBudgetExceededError, ModelOutputError
 from agent.verification import decide_after_verify, verify_grounding, verify_hypotheses
+
+logger = logging.getLogger(__name__)
 
 
 class _RunError(Exception):
@@ -100,6 +103,10 @@ async def _execute(state: _State, model: AnalysisModel, tools: BankTools) -> Run
     for _ in range(2):
         state.stage, state.operation = "VERIFY", "verify_grounding"
         grounding = verify_grounding(state.context, draft)
+        logger.info(
+            "[VERIFY] grounding issues=%s",
+            ",".join(issue.code for issue in grounding.issues) or "none",
+        )
         state.trace.append(
             TraceEvent(
                 stage="VERIFY",
@@ -120,6 +127,12 @@ async def _execute(state: _State, model: AnalysisModel, tools: BankTools) -> Run
         _check_size(state, review)
         decision = decide_after_verify(
             grounding, review.decision, correction_used=state.correction_used
+        )
+        logger.info(
+            "[VERIFY] decision=%s grounding_issues=%d correction_used=%s",
+            decision.action,
+            len(grounding.issues),
+            state.correction_used,
         )
         state.trace.append(
             TraceEvent(
@@ -248,6 +261,7 @@ async def _invoke[T](
     call: Callable[[], Awaitable[T]],
 ) -> T:
     state.stage, state.operation = stage, operation
+    logger.info("[%s] %s started", stage, operation)
     if kind == "model":
         if state.model_calls >= state.limits.max_model_calls:
             raise _RunError("limit_exceeded")
@@ -271,6 +285,7 @@ async def _invoke[T](
         # asyncio.CancelledError derives from BaseException and propagates.
         raise _RunError("model_error" if kind == "model" else "tool_error") from None
     state.trace.append(TraceEvent(stage=stage, operation=operation, status="completed"))
+    logger.info("[%s] %s completed", stage, operation)
     return result
 
 
@@ -299,6 +314,12 @@ def _finish(
     state.trace.append(
         TraceEvent(stage="FINALIZE", operation="finish", status="completed", action=decision.action)
     )
+    logger.info(
+        "[FINALIZE] status=%s model_calls=%d tool_calls=%d",
+        status,
+        state.model_calls,
+        state.tool_calls,
+    )
     return RunResult(
         status=status,
         context=state.context,
@@ -314,6 +335,7 @@ def _finish(
 
 
 def _failed(state: _State, code: ErrorCode) -> RunResult:
+    logger.warning("[%s] %s failed code=%s", state.stage, state.operation, code)
     messages: dict[ErrorCode, str] = {
         "model_error": "The model adapter failed",
         "tool_error": "The tool adapter failed",

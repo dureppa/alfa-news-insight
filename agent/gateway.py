@@ -4,11 +4,15 @@ One adapter method performs one HTTP request: no repair chains, retries, fallbac
 hosts, provider-side tools, Responses API, streaming or external tracing.
 """
 
+import asyncio
 import json
+import logging
 import re
 from collections.abc import Callable
+from time import perf_counter
 from types import TracebackType
 from typing import Literal, Self
+from uuid import UUID, uuid4
 
 import httpx2
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -18,11 +22,14 @@ from openai import APIStatusError, APITimeoutError, DefaultAsyncHttpxClient, Def
 
 from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
+from agent.debug import DebugEvent, DebugJournal, now_utc
 from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
 from agent.usage import CallUsage as CallUsage
 from agent.usage import UsageJournal
+
+logger = logging.getLogger(__name__)
 
 
 class LangChainGatewayModel:
@@ -35,6 +42,13 @@ class LangChainGatewayModel:
         bank_search_available: bool = True,
     ) -> None:
         self.usage_journal = UsageJournal(settings.usage_dir)
+        self.debug_journal = (
+            DebugJournal(
+                settings.usage_dir.parent / "debug", self.usage_journal.run_id, settings.api_key
+            )
+            if settings.debug_llm
+            else None
+        )
         self._bank_search_available = bank_search_available
         self._settings = settings
         self._on_usage = on_usage
@@ -115,7 +129,7 @@ class LangChainGatewayModel:
 
     async def check_api(self) -> CallUsage:
         """One small paid connectivity check; no company/document data is sent."""
-        _, usage = await self._invoke(
+        _, usage, _ = await self._invoke(
             "CHECK_API", "Ответь одним словом OK.", "Проверка подключения.", max_output_tokens=64
         )
         return usage
@@ -136,7 +150,7 @@ class LangChainGatewayModel:
                 "Можно открыть только fragment_ids из context.bank_materials. "
                 "Отсутствие позиции банка допустимо; оцени достаточность имеющихся оснований."
             )
-        response, _ = await self._invoke(
+        response, _, call_id = await self._invoke(
             stage,
             prompts.COMMON + "\n" + instruction + capabilities + "\nJSON Schema:\n" + schema_json,
             json.dumps(data, ensure_ascii=False),
@@ -152,6 +166,8 @@ class LangChainGatewayModel:
             )
             return schema.model_validate(parsed)
         except ValueError:
+            await self._debug(stage, call_id, "invalid_response", error_type="schema_validation")
+            logger.info("[%s] invalid_response schema_validation call=%s", stage, call_id)
             raise ModelOutputError("The model did not return a valid structured response") from None
 
     async def _invoke(
@@ -161,7 +177,19 @@ class LangChainGatewayModel:
         data: str,
         *,
         max_output_tokens: int,
-    ) -> tuple[AIMessage, CallUsage]:
+    ) -> tuple[AIMessage, CallUsage, UUID]:
+        call_id = uuid4()
+        started = perf_counter()
+        await self._debug(
+            stage, call_id, "request", system=system, data=data, max_tokens=max_output_tokens
+        )
+        logger.info(
+            "[%s] request model=%s max_tokens=%d call=%s",
+            stage,
+            self._settings.model,
+            max_output_tokens,
+            call_id,
+        )
         try:
             # Explicitly suppress tracing even if the host has LangSmith enabled.
             with tracing_context(enabled=False):
@@ -173,10 +201,18 @@ class LangChainGatewayModel:
                     extra_body={"max_tokens": max_output_tokens},
                 )
         except APITimeoutError:
+            await self._debug(stage, call_id, "error", error_type="timeout")
+            logger.info("[%s] error timeout call=%s", stage, call_id)
             raise TimeoutError("The gateway request timed out") from None
         except APIStatusError as error:
+            await self._debug(stage, call_id, "error", error_type=f"http_{error.status_code}")
+            logger.info("[%s] error HTTP %d call=%s", stage, error.status_code, call_id)
             if "budget has been exceeded" in str(error.body).casefold():
                 raise ModelBudgetExceededError("The shared gateway budget is exhausted") from None
+            raise
+        except (Exception, asyncio.CancelledError) as error:
+            await self._debug(stage, call_id, "error", error_type=type(error).__name__)
+            logger.info("[%s] error %s call=%s", stage, type(error).__name__, call_id)
             raise
         metadata = response.usage_metadata
         usage = CallUsage(
@@ -189,13 +225,65 @@ class LangChainGatewayModel:
         finish_reason = response.response_metadata.get("finish_reason")
         # Save before format validation or callbacks: rejected output still costs tokens.
         await self.usage_journal.append(
-            usage, finish_reason=finish_reason if isinstance(finish_reason, str) else None
+            usage,
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
+            call_id=call_id,
+        )
+        elapsed_ms = round((perf_counter() - started) * 1000)
+        await self._debug(
+            stage, call_id, "response", response=response, usage=usage, elapsed_ms=elapsed_ms
+        )
+        logger.info(
+            "[%s] response finish=%s tokens=%s elapsed_ms=%d call=%s",
+            stage,
+            finish_reason,
+            usage.total_tokens,
+            elapsed_ms,
+            call_id,
         )
         if self._on_usage is not None:
             self._on_usage(usage)
         if finish_reason not in {None, "stop"} or not str(response.text).strip():
+            await self._debug(stage, call_id, "invalid_response", error_type="empty_or_nonstop")
+            logger.info("[%s] invalid_response empty_or_nonstop call=%s", stage, call_id)
             raise ModelOutputError("The model response was empty, truncated or refused")
-        return response, usage
+        return response, usage, call_id
+
+    async def _debug(
+        self,
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"],
+        call_id: UUID,
+        event: Literal["request", "response", "error", "invalid_response"],
+        *,
+        system: str | None = None,
+        data: str | None = None,
+        max_tokens: int | None = None,
+        response: AIMessage | None = None,
+        usage: CallUsage | None = None,
+        elapsed_ms: int | None = None,
+        error_type: str | None = None,
+    ) -> None:
+        if self.debug_journal is None:
+            return
+        finish = response.response_metadata.get("finish_reason") if response else None
+        await self.debug_journal.append(
+            DebugEvent(
+                run_id=self.usage_journal.run_id,
+                call_id=call_id,
+                recorded_at=now_utc(),
+                stage=stage,
+                event=event,
+                model=self._settings.model,
+                system_text=system,
+                data_text=data,
+                max_output_tokens=max_tokens,
+                response_text=str(response.text) if response else None,
+                finish_reason=finish if isinstance(finish, str) else None,
+                usage=usage,
+                elapsed_ms=elapsed_ms,
+                error_type=error_type,
+            )
+        )
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:

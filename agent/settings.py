@@ -28,6 +28,7 @@ GatewayModelName = Literal[
 class GatewaySettings(AgentModel):
     api_key: SecretStr = Field(repr=False)
     usage_dir: Path = Path("agent/data/usage")
+    debug_llm: bool = False
     base_url: GatewayURL = PRIMARY_BASE_URL
     model: GatewayModelName = DEFAULT_MODEL
     max_output_tokens: Annotated[int, Field(ge=64, le=4096)] = 2048
@@ -53,6 +54,7 @@ class GatewaySettings(AgentModel):
             {
                 "api_key": SecretStr(values.get("ALFA_LLM_API_KEY", "")),
                 "usage_dir": values.get("ALFA_LLM_USAGE_DIR", "agent/data/usage"),
+                "debug_llm": values.get("ALFA_LLM_DEBUG", "false"),
                 "base_url": values.get("ALFA_LLM_BASE_URL", PRIMARY_BASE_URL),
                 "model": values.get("ALFA_LLM_MODEL", DEFAULT_MODEL),
                 "max_output_tokens": values.get("ALFA_LLM_MAX_OUTPUT_TOKENS", "2048"),

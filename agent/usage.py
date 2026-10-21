@@ -50,11 +50,13 @@ class UsageJournal:
         except OSError:
             raise UsagePersistenceError("Cannot create the token usage journal") from None
 
-    async def append(self, usage: CallUsage, *, finish_reason: str | None) -> None:
+    async def append(
+        self, usage: CallUsage, *, finish_reason: str | None, call_id: UUID | None = None
+    ) -> None:
         record = UsageRecord(
             **usage.model_dump(),
             run_id=self.run_id,
-            call_id=uuid4(),
+            call_id=call_id if call_id is not None else uuid4(),
             recorded_at=datetime.now(UTC),
             finish_reason=finish_reason,
         )

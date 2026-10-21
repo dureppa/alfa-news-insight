@@ -12,6 +12,7 @@ from openai import AuthenticationError
 from pydantic import ValidationError
 
 from agent.contracts import AgentContext
+from agent.debug import DebugLoggingError, configure_console_logging
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
 from agent.ports import ModelBudgetExceededError, ModelOutputError
@@ -31,6 +32,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--context-file", type=Path, help="JSON по схеме AgentContext для analyze")
     parser.add_argument("--output-dir", type=Path, default=Path("agent/data/runs"))
+    parser.add_argument(
+        "--debug-llm",
+        action="store_true",
+        help="Сохранять тексты запросов/ответов локально (содержат данные контекста)",
+    )
     arguments = parser.parse_args(argv)
     context: AgentContext | None = None
     if arguments.command == "analyze":
@@ -68,12 +74,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Не удалось прочитать файл настроек.", file=sys.stderr)
             return 2
     values.update(os.environ)
+    if arguments.debug_llm:
+        values["ALFA_LLM_DEBUG"] = "true"
     try:
         settings = GatewaySettings.from_env(values)
     except ValidationError as error:
         fields = sorted({str(item["loc"][0]) for item in error.errors(include_input=False)})
         print("Проверьте настройки LLM: " + ", ".join(fields), file=sys.stderr)
         return 2
+    configure_console_logging()
     try:
         if context is not None:
             path, saved = asyncio.run(analyze_prepared(settings, context, arguments.output_dir))
@@ -81,6 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Статус: " + saved.result.status)
             print("Вызовы модели: " + str(saved.result.model_calls))
             print("Журнал токенов: " + saved.usage_file)
+            if saved.debug_file is not None:
+                print("Диагностика LLM: " + saved.debug_file)
             if saved.result.error is not None:
                 print(
                     "Ошибка: " + saved.result.error.code + " на этапе " + saved.result.error.stage
@@ -91,6 +102,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AuthenticationError:
         print(
             "Шлюз отклонил ключ (HTTP 401). Проверьте ключ команды в .env и его активацию у организаторов.",
+            file=sys.stderr,
+        )
+        return 1
+    except DebugLoggingError:
+        print(
+            "Не удалось сохранить диагностический журнал LLM. Повторного запроса нет.",
             file=sys.stderr,
         )
         return 1
@@ -123,6 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 async def _check(settings: GatewaySettings) -> None:
     async with LangChainGatewayModel(settings) as model:
         print("Журнал токенов: " + str(model.usage_journal.path))
+        if model.debug_journal is not None:
+            print("Диагностика LLM: " + str(model.debug_journal.path))
         async with asyncio.timeout(settings.timeout_seconds):
             usage = await model.check_api()
     print("API доступен. Модель: " + settings.model)
