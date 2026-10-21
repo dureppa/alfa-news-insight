@@ -20,6 +20,8 @@ cd frontend && npm run dev
 
 Проверки страниц: `cd frontend && npm test`.
 
+Образ страниц собирается из каталога `frontend`: `docker build -t alfa-news-insight-frontend frontend`. Внутри него nginx отдаёт готовую сборку и пересылает `/api` на сервис compose с именем `backend`. Локальный `npm run dev` для этого образа не используется.
+
 ## Что приходит на страницы
 
 После входа лента запрашивает `GET /api/insights`. Одна карточка в ленте — это только идентификатор и поля шапки:
