@@ -15,7 +15,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
 
 from alfa_pdf_ingestion.cli import main
-from alfa_pdf_ingestion.pipeline import PreparationError, _publish, prepare_pdf
+from alfa_pdf_ingestion.pipeline import PreparationError, _publish, _run_ocr, prepare_pdf
 
 
 def write_pdf(path: Path, texts: list[str | None], *, password: str | None = None):
@@ -35,7 +35,7 @@ def write_pdf(path: Path, texts: list[str | None], *, password: str | None = Non
         })
         content = DecodedStreamObject()
         content.set_data(f"BT /F1 12 Tf 40 780 Td ({text}) Tj ET".encode("ascii"))
-        page[NameObject("/Contents")] = content
+        page[NameObject("/Contents")] = writer._add_object(content)
     if password:
         writer.encrypt(password)
     with path.open("wb") as stream:
@@ -43,6 +43,13 @@ def write_pdf(path: Path, texts: list[str | None], *, password: str | None = Non
 
 
 class PreparationTests(unittest.TestCase):
+    def test_zero_pages_in_ocr_backend_is_rejected_before_workers_start(self):
+        with patch("pikepdf.Pdf.open") as opened, patch("ocrmypdf.ocr") as ocr:
+            opened.return_value.__enter__.return_value.pages = []
+            with self.assertRaisesRegex(PreparationError, "не обнаружил страниц"):
+                _run_ocr(Path("source.pdf"), Path("searchable.pdf"))
+        ocr.assert_not_called()
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -100,7 +107,7 @@ class PreparationTests(unittest.TestCase):
         saved = json.loads((self.output / "document.json").read_text())
 
         self.assertEqual(saved["schema_version"], 2)
-        self.assertEqual(saved["processing"]["pipeline_version"], "0.3.0")
+        self.assertEqual(saved["processing"]["pipeline_version"], "0.3.1")
         self.assertEqual([page["text"] for page in saved["pages"]], texts)
         self.assertEqual(saved["quality"]["ruleset_version"], "0.1.0")
         self.assertEqual(len(saved["quality"]["issues"]), 3)

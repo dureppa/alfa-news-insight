@@ -13,14 +13,16 @@ from tempfile import TemporaryDirectory
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from alfa_pdf_ingestion import __version__
 from alfa_pdf_ingestion.models import (
     PageText,
     PreparedDocument,
     ProcessingMetadata,
     SourceMetadata,
 )
-from alfa_pdf_ingestion.quality import check_quality
+from alfa_pdf_ingestion.quality import RULESET_VERSION, check_quality
+
+# Bump for changes to preparation semantics, independently of CLI/package releases.
+PDF_PROCESSING_VERSION = "0.3.1"
 
 LANGUAGES = ("rus", "eng")
 OCR_SETTINGS = {
@@ -53,12 +55,46 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _tesseract_version() -> str:
+    try:
+        result = subprocess.run(
+            ["tesseract", "--version"], check=True, capture_output=True,
+            text=True, timeout=30,
+        )
+        lines = result.stdout.splitlines()
+        if not lines or not lines[0].strip():
+            raise PreparationError("Tesseract не сообщил версию.")
+        return lines[0].strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PreparationError(f"Не удалось определить версию Tesseract: {exc}") from exc
+
+
+def get_processing_profile() -> dict:
+    """Only properties that affect preparation; no timestamps or source metadata."""
+    return {
+        "schema_version": 2,
+        "ruleset_version": RULESET_VERSION,
+        "pipeline_version": PDF_PROCESSING_VERSION,
+        "ocrmypdf_version": version("ocrmypdf"),
+        "tesseract_version": _tesseract_version(),
+        "pypdf_version": version("pypdf"),
+        "languages": list(LANGUAGES),
+        "ocr_settings": dict(OCR_SETTINGS),
+    }
+
+
 def _run_ocr(source: Path, destination: Path) -> str:
     # Import the engine only when preparation is explicitly requested.
     import ocrmypdf
+    import pikepdf
     from ocrmypdf.exceptions import ExitCodeException
 
     try:
+        # pypdf can recover pages that the OCR backend cannot see. Reject this
+        # before OCRmyPDF tries to start a zero-worker pool and leaks a thread.
+        with pikepdf.Pdf.open(source) as pdf:
+            if not len(pdf.pages):
+                raise PreparationError("OCR-движок не обнаружил страниц в PDF.")
         exit_code = ocrmypdf.ocr(
             source,
             destination,
@@ -67,15 +103,9 @@ def _run_ocr(source: Path, destination: Path) -> str:
         )
         if exit_code != 0:
             raise PreparationError(f"OCRmyPDF завершился с кодом {exit_code}.")
-        result = subprocess.run(
-            ["tesseract", "--version"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        return result.stdout.splitlines()[0]
-    except (ExitCodeException, OSError, subprocess.SubprocessError) as exc:
+        return _tesseract_version()
+    except (ExitCodeException, pikepdf.PdfError, pikepdf.PasswordError,
+            OSError, subprocess.SubprocessError) as exc:
         raise PreparationError(f"Ошибка OCR: {exc}") from exc
 
 
@@ -135,7 +165,7 @@ def prepare_pdf(
                     published_at=published_at.isoformat() if published_at else None,
                 ),
                 processing=ProcessingMetadata(
-                    pipeline_version=__version__,
+                    pipeline_version=PDF_PROCESSING_VERSION,
                     ocrmypdf_version=version("ocrmypdf"),
                     tesseract_version=tesseract_version,
                     pypdf_version=version("pypdf"),

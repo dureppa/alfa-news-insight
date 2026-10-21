@@ -173,3 +173,12 @@ def load_manifest(path: Path) -> ValidatedManifest:
     result["processing"] = {key: value for key, value in data["processing"].items()
                             if key != "processed_at"}
     return ValidatedManifest(data, canonical_sha256(data["source"]), canonical_sha256(result))
+
+
+def with_source_metadata(manifest: ValidatedManifest, source: dict) -> ValidatedManifest:
+    """Bind a cached result to this input's metadata without rewriting raw JSON."""
+    if source.get("sha256") != manifest.data["source"]["sha256"]:
+        raise ManifestError("Нельзя заменить SHA256 исходного документа.")
+    data = {**manifest.data, "source": dict(source)}
+    _validate(data)
+    return ValidatedManifest(data, canonical_sha256(source), manifest.result_sha256)

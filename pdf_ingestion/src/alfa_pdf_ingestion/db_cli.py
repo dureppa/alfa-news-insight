@@ -9,6 +9,8 @@ import psycopg
 
 from alfa_pdf_ingestion.database import import_manifest, initialize_database
 from alfa_pdf_ingestion.manifest import ManifestError, load_manifest
+from alfa_pdf_ingestion.batch import BatchError, import_directory
+from alfa_pdf_ingestion.batch_cli import print_report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,6 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("init", help="Создать отдельную схему pdf_ingestion и начальные таблицы.")
     importer = commands.add_parser("import", help="Проверить и импортировать document.json вместе с source.pdf.")
     importer.add_argument("manifest", type=Path)
+    directory = commands.add_parser("import-directory", help="Импортировать готовые JSON из batch-report.json без OCR.")
+    directory.add_argument("root", type=Path)
     args = parser.parse_args(argv)
 
     dsn = os.environ.get("DATABASE_URL")
@@ -27,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "init":
             initialize_database(dsn)
             print("Схема pdf_ingestion подготовлена.")
+        elif args.command == "import-directory":
+            return print_report(import_directory(dsn, args.root))
         else:
             result = import_manifest(dsn, load_manifest(args.manifest))
             print(f"Документ: {result.document_id}; публикация: {result.publication_id}; "
@@ -34,9 +40,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Страниц: {result.page_count}.")
             print("Результат добавлен." if result.created_result else "Готовый результат уже есть; страницы не дублировались.")
             print("Текст не изменён: review_status=unreviewed.")
-    except ManifestError as exc:
+    except (ManifestError, BatchError, OSError) as exc:
         print(f"Ошибка данных: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Импорт прерван; готовые JSON сохранены, команду можно повторить.", file=sys.stderr)
+        return 130
     except psycopg.Error as exc:
         # Driver exception strings may contain credentials from a malformed DSN.
         state = f" SQLSTATE={exc.sqlstate}." if exc.sqlstate else ""

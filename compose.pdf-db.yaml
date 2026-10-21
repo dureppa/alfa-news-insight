@@ -34,7 +34,8 @@ services:
       - type: bind
         source: "${PDF_OUTPUT_DIR:-./pdf_ingestion/data/output}"
         target: /prepared
-        read_only: true
+        # The importer writes import-report.json, leaving prepared bundles intact.
+        read_only: false
         bind:
           create_host_path: false
 
