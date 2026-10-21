@@ -66,33 +66,26 @@ def evidence_payload(evidence) -> dict | None:
 def insight_payload(item, *, brief: bool) -> dict:
     payload = {
         "id": item.id,
-        "title": item.title,
-        "summary": item.summary,
-        "happenedAt": item.happened_at,
-        "sourceName": item.source_name,
-        "impactKind": item.impact_kind,
+        "fields": [{"id": field.id, "value": field.value} for field in item.fields],
     }
     if brief:
         return payload
-    payload.update(
+    payload["sections"] = [
         {
-            "whatHappened": item.what_happened,
-            "whyCompany": item.why_company,
-            "impact": item.impact,
-            "bankPosition": item.bank_position,
-            "bankEvidence": evidence_payload(item.bank_evidence),
-            "checkNext": item.check_next,
-            "limitations": item.limitations,
-            "followups": [
-                {
-                    "question": followup.question,
-                    "answer": followup.answer,
-                    "evidence": evidence_payload(followup.evidence),
-                }
-                for followup in item.followups
-            ],
+            "id": section.id,
+            "body": section.body,
+            "evidence": evidence_payload(section.evidence),
         }
-    )
+        for section in item.sections
+    ]
+    payload["followups"] = [
+        {
+            "question": followup.question,
+            "answer": followup.answer,
+            "evidence": evidence_payload(followup.evidence),
+        }
+        for followup in item.followups
+    ]
     return payload
 
 

@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, fetchInsights } from "../api";
 import { useAuth } from "../auth";
+import { copy } from "../copy";
+import { CardContent } from "../components/CardContent";
 import { Header } from "../components/Header";
-import { impactLabels, type InsightCard } from "../types";
+import type { InsightCard } from "../types";
 
 export function HomePage() {
   const { user } = useAuth();
@@ -14,7 +16,7 @@ export function HomePage() {
     fetchInsights()
       .then(setInsights)
       .catch((reason: unknown) => {
-        setError(reason instanceof ApiError ? reason.message : "Карточки не загрузились.");
+        setError(reason instanceof ApiError ? reason.message : copy.cardsMissing);
       });
   }, []);
 
@@ -23,30 +25,26 @@ export function HomePage() {
       <Header />
       <main className="page">
         <header className="page-head rise">
-          <p className="eyebrow">Аналитика для вашего бизнеса</p>
-          <h1>Что важно сейчас</h1>
-          <p className="lede">
-            Три приоритетные карточки для «{user?.teamName}», направление «{user?.directionName}». Тексты — заглушка
-            для вёрстки.
-          </p>
+          <p className="eyebrow">{copy.homeEyebrow}</p>
+          <h1>{copy.homeTitle}</h1>
+          {user ? <p className="lede">{copy.homeLede(user.teamName, user.directionName)}</p> : null}
         </header>
         {error ? <p className="form-error">{error}</p> : null}
         {insights ? (
           <section className="cards">
             {insights.map((insight, index) => (
-              <Link className="card rise" key={insight.id} to={`/insights/${insight.id}`} style={{ animationDelay: `${index * 70}ms` }}>
-                <div className="card-meta">
-                  <span className={`impact impact-${insight.impactKind}`}>{impactLabels[insight.impactKind]}</span>
-                  <time>{insight.happenedAt}</time>
-                </div>
-                <h2>{insight.title}</h2>
-                <p>{insight.summary}</p>
-                <span className="card-source">{insight.sourceName}</span>
+              <Link
+                className="card rise"
+                key={insight.id}
+                to={`/insights/${insight.id}`}
+                style={{ animationDelay: `${index * 70}ms` }}
+              >
+                <CardContent fields={insight.fields} surface="feed" titleAs="h2" />
               </Link>
             ))}
           </section>
         ) : error ? null : (
-          <p className="status">Собираем карточки…</p>
+          <p className="status">{copy.loadingCards}</p>
         )}
       </main>
     </>

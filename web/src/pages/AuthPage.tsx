@@ -2,36 +2,47 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError, fetchOptions, login, register } from "../api";
 import { useAuth } from "../auth";
+import { copy } from "../copy";
 import type { Option } from "../types";
 
 type Mode = "login" | "register";
+type Values = Record<"name" | "email" | "password" | "teamId" | "directionId", string>;
+
+const emptyValues: Values = { name: "", email: "", password: "", teamId: "", directionId: "" };
+
+const textFields = [
+  { name: "name", label: "Имя", type: "text", autoComplete: "name", registerOnly: true },
+  { name: "email", label: "Почта", type: "email", autoComplete: "username", registerOnly: false },
+  { name: "password", label: "Пароль", type: "password", autoComplete: "current-password", registerOnly: false },
+] as const;
+
+const selectFields = [
+  { name: "teamId", label: "Команда", placeholder: "Выберите команду", optionsKey: "teams" },
+  { name: "directionId", label: "Направление", placeholder: "Выберите направление", optionsKey: "directions" },
+] as const;
 
 export function AuthPage({ mode }: { mode: Mode }) {
   const { user, loading, setUser } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const [teams, setTeams] = useState<Option[]>([]);
-  const [directions, setDirections] = useState<Option[]>([]);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [directionId, setDirectionId] = useState("");
+  const [options, setOptions] = useState<{ teams: Option[]; directions: Option[] }>({ teams: [], directions: [] });
+  const [values, setValues] = useState<Values>(emptyValues);
 
   useEffect(() => {
     if (mode !== "register") return;
     fetchOptions()
-      .then((options) => {
-        setTeams(options.teams);
-        setDirections(options.directions);
-      })
+      .then(setOptions)
       .catch((reason: unknown) => {
-        setError(reason instanceof ApiError ? reason.message : "Списки команд не загрузились.");
+        setError(reason instanceof ApiError ? reason.message : copy.optionsMissing);
       });
   }, [mode]);
 
   if (!loading && user) {
     return <Navigate to="/home" replace />;
+  }
+
+  function setValue(name: keyof Values, value: string) {
+    setValues((current) => ({ ...current, [name]: value }));
   }
 
   async function onSubmit(event: FormEvent) {
@@ -40,12 +51,12 @@ export function AuthPage({ mode }: { mode: Mode }) {
     try {
       const next =
         mode === "login"
-          ? await login(email, password)
-          : await register({ name, email, password, teamId, directionId });
+          ? await login(values.email, values.password)
+          : await register(values);
       setUser(next);
       navigate("/home");
     } catch (reason: unknown) {
-      setError(reason instanceof ApiError ? reason.message : "Не удалось отправить форму.");
+      setError(reason instanceof ApiError ? reason.message : copy.submitFailed);
     }
   }
 
@@ -53,78 +64,57 @@ export function AuthPage({ mode }: { mode: Mode }) {
     <main className="auth-screen">
       <section className="auth-card rise">
         <p className="brand">
-          <span>Альфа</span> News Insight
+          <span>{copy.brandMark}</span> {copy.brandName}
         </p>
-        <h1>Аналитика для вашего бизнеса</h1>
-        <p className="lede">Демонстрационный вход. Команда и направление сохраняются в сессии и попадают в текст карточек.</p>
+        <h1>{copy.authTitle}</h1>
+        <p className="lede">{copy.authLede}</p>
         <div className="tabs">
           <Link to="/login" aria-current={mode === "login" ? "page" : undefined}>
-            Вход
+            {copy.loginTab}
           </Link>
           <Link to="/register" aria-current={mode === "register" ? "page" : undefined}>
-            Регистрация
+            {copy.registerTab}
           </Link>
         </div>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         <form onSubmit={(event) => void onSubmit(event)}>
-          {mode === "register" ? (
-            <label>
-              Имя
-              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
-            </label>
-          ) : null}
-          <label>
-            Почта
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label>
-            Пароль
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              minLength={mode === "register" ? 6 : undefined}
-              required
-            />
-          </label>
-          {mode === "register" ? (
-            <>
-              <label>
-                Команда
-                <select value={teamId} onChange={(event) => setTeamId(event.target.value)} required>
-                  <option value="" disabled>
-                    Выберите команду
-                  </option>
-                  {teams.map((team) => (
-                    <option key={team.id} value={team.id}>
-                      {team.name}
-                    </option>
-                  ))}
-                </select>
+          {textFields
+            .filter((field) => mode === "register" || !field.registerOnly)
+            .map((field) => (
+              <label key={field.name}>
+                {field.label}
+                <input
+                  type={field.type}
+                  value={values[field.name]}
+                  autoComplete={mode === "register" && field.name === "password" ? "new-password" : field.autoComplete}
+                  minLength={mode === "register" && field.name === "password" ? 6 : undefined}
+                  required
+                  onChange={(event) => setValue(field.name, event.target.value)}
+                />
               </label>
-              <label>
-                Направление
-                <select value={directionId} onChange={(event) => setDirectionId(event.target.value)} required>
-                  <option value="" disabled>
-                    Выберите направление
-                  </option>
-                  {directions.map((direction) => (
-                    <option key={direction.id} value={direction.id}>
-                      {direction.name}
+            ))}
+          {mode === "register"
+            ? selectFields.map((field) => (
+                <label key={field.name}>
+                  {field.label}
+                  <select value={values[field.name]} required onChange={(event) => setValue(field.name, event.target.value)}>
+                    <option value="" disabled>
+                      {field.placeholder}
                     </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          ) : null}
-          <button type="submit">{mode === "login" ? "Войти" : "Создать аккаунт"}</button>
+                    {options[field.optionsKey].map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))
+            : null}
+          <button type="submit">{mode === "login" ? copy.loginSubmit : copy.registerSubmit}</button>
         </form>
       </section>
     </main>

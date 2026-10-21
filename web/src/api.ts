@@ -1,3 +1,4 @@
+import { copy } from "./copy";
 import type { Insight, InsightCard, Option, User } from "./types";
 
 export class ApiError extends Error {}
@@ -13,7 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) {
-    throw new ApiError(data.error ?? "Не удалось выполнить запрос.");
+    throw new ApiError(data.error ?? copy.requestFailed);
   }
   return data as T;
 }
@@ -29,7 +30,7 @@ export async function fetchMe(): Promise<User | null> {
   }
   const data = (await response.json()) as User & { error?: string };
   if (!response.ok) {
-    throw new ApiError(data.error ?? "Не удалось проверить сессию.");
+    throw new ApiError(data.error ?? copy.sessionFailed);
   }
   return data;
 }

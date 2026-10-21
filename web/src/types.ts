@@ -27,28 +27,28 @@ export type FollowUp = {
   evidence: Evidence | null;
 };
 
+/** Одно поле карточки. Формат и порядок задаёт cardSlots в protocol.ts. */
+export type CardField = {
+  id: string;
+  value: string;
+};
+
+/** Экземпляр карточки: id новости и значения полей. */
 export type InsightCard = {
   id: string;
-  title: string;
-  summary: string;
-  happenedAt: string;
-  sourceName: string;
-  impactKind: ImpactKind;
+  fields: CardField[];
 };
 
+/** Блок, который заполняет агент. Подпись берётся из protocol.ts по id. */
+export type InsightSection = {
+  id: string;
+  body: string | null;
+  evidence: Evidence | null;
+  title?: string;
+};
+
+/** Полный разбор: карточка плюс блоки агента и готовые уточнения. */
 export type Insight = InsightCard & {
-  whatHappened: string;
-  whyCompany: string;
-  impact: string;
-  bankPosition: string | null;
-  bankEvidence: Evidence | null;
-  checkNext: string | null;
-  limitations: string;
+  sections: InsightSection[];
   followups: FollowUp[];
-};
-
-export const impactLabels: Record<ImpactKind, string> = {
-  risk: "Риск",
-  opportunity: "Возможность",
-  watch: "Наблюдение",
 };

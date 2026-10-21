@@ -28,20 +28,27 @@ class FollowUp:
 
 
 @dataclass(frozen=True)
+class Section:
+    """Один блок разбора. id совпадает со слотом во frontend/src/protocol.ts."""
+
+    id: str
+    body: str | None
+    evidence: Evidence | None = None
+
+
+@dataclass(frozen=True)
+class CardField:
+    """Поле карточки. id совпадает со слотом cardSlots во frontend/src/protocol.ts."""
+
+    id: str
+    value: str
+
+
+@dataclass(frozen=True)
 class Insight:
     id: str
-    title: str
-    summary: str
-    happened_at: str
-    source_name: str
-    impact_kind: str
-    what_happened: str
-    why_company: str
-    impact: str
-    bank_position: str | None
-    bank_evidence: Evidence | None
-    check_next: str | None
-    limitations: str
+    fields: tuple[CardField, ...]
+    sections: tuple[Section, ...]
     followups: tuple[FollowUp, ...]
 
 
@@ -56,27 +63,54 @@ DIRECTIONS = (
     Option("risk", "Риски"),
 )
 
-IMPACT_LABELS = {
-    "risk": "Риск",
-    "opportunity": "Возможность",
-    "watch": "Наблюдение",
-}
+def _card(impact_kind: str, happened_at: str, title: str, summary: str, source_name: str) -> tuple[CardField, ...]:
+    return (
+        CardField("impactKind", impact_kind),
+        CardField("happenedAt", happened_at),
+        CardField("title", title),
+        CardField("summary", summary),
+        CardField("sourceName", source_name),
+    )
+
+
+def _sections(
+    what_happened: str,
+    why_company: str,
+    impact: str,
+    bank_position: str | None,
+    bank_evidence: Evidence | None,
+    check_next: str | None,
+    limitations: str,
+) -> tuple[Section, ...]:
+    return (
+        Section("whatHappened", what_happened),
+        Section("whyCompany", why_company),
+        Section("impact", impact),
+        Section("bankPosition", bank_position, bank_evidence),
+        Section("checkNext", check_next),
+        Section("limitations", limitations),
+    )
+
 
 _INSIGHTS = (
     Insight(
         id="rate",
-        title="Ставка может изменить стоимость уже взятых кредитов",
-        summary="У компании отмечен кредитный продукт. Для направления «{direction}» это вопрос стоимости долга, а не готовый расчёт расходов.",
-        happened_at="17 октября 2026",
-        source_name="Демо-источник",
-        impact_kind="risk",
-        what_happened="В демо-новости регулятор повысил ключевую ставку и допустил, что жёсткие условия сохранятся. Это пример факта: дата и ссылка на материал придут из ленты новостей.",
-        why_company="Для «{team}» связь строится на признаке «кредитный продукт». Направление «{direction}» задаёт, какую часть вывода показывать первой.",
-        impact="Возможный канал — стоимость финансирования. Размер долга и тип ставки в заглушке неизвестны, поэтому эффект в рублях не считается.",
-        bank_position="Демо-фрагмент аналитики банка: жёсткая денежно-кредитная политика может дольше удерживать высокие ставки для корпоративных заёмщиков.",
-        bank_evidence=Evidence("Обзор денежного рынка (демо)", "10 октября 2026", 4),
-        check_next="Проверить, есть ли у компании плавающая ставка или ближайшее рефинансирование.",
-        limitations="Нет суммы долга, графика погашения и условий договора. Без них нельзя утверждать рост расходов.",
+        fields=_card(
+            "risk",
+            "17 октября 2026",
+            "Ставка может изменить стоимость уже взятых кредитов",
+            "У компании отмечен кредитный продукт. Для направления «{direction}» это вопрос стоимости долга, а не готовый расчёт расходов.",
+            "Демо-источник",
+        ),
+        sections=_sections(
+            "В демо-новости регулятор повысил ключевую ставку и допустил, что жёсткие условия сохранятся. Это пример факта: дата и ссылка на материал придут из ленты новостей.",
+            "Для «{team}» связь строится на признаке «кредитный продукт». Направление «{direction}» задаёт, какую часть вывода показывать первой.",
+            "Возможный канал — стоимость финансирования. Размер долга и тип ставки в заглушке неизвестны, поэтому эффект в рублях не считается.",
+            "Демо-фрагмент аналитики банка: жёсткая денежно-кредитная политика может дольше удерживать высокие ставки для корпоративных заёмщиков.",
+            Evidence("Обзор денежного рынка (демо)", "10 октября 2026", 4),
+            "Проверить, есть ли у компании плавающая ставка или ближайшее рефинансирование.",
+            "Нет суммы долга, графика погашения и условий договора. Без них нельзя утверждать рост расходов.",
+        ),
         followups=(
             FollowUp(
                 question="На сколько вырастут процентные расходы?",
@@ -91,18 +125,22 @@ _INSIGHTS = (
     ),
     Insight(
         id="duty",
-        title="Пошлина может сдвинуть маржу экспортной выручки",
-        summary="В профиле есть экспорт. Для «{direction}» важно, затронет ли пошлина основную выручку компании.",
-        happened_at="12 октября 2026",
-        source_name="Демо-источник",
-        impact_kind="watch",
-        what_happened="Демо-новость сообщает о пересмотре экспортной пошлины. Текст новости целиком появится из источника, сейчас это короткая заглушка факта.",
-        why_company="«{team}» попадает в подборку из-за признака экспортной выручки. Без этого признака карточка не должна занимать место в приоритетных.",
-        impact="Канал влияния — маржа экспортных продаж. Доля затронутой выручки в заглушке не задана, поэтому вывод остаётся качественным.",
-        bank_position=None,
-        bank_evidence=None,
-        check_next="Уточнить, какая доля выручки «{team}» приходится на товар из новости.",
-        limitations="Подходящая позиция банка в этой заглушке отсутствует. Общий комментарий не подписывается как мнение банка.",
+        fields=_card(
+            "watch",
+            "12 октября 2026",
+            "Пошлина может сдвинуть маржу экспортной выручки",
+            "В профиле есть экспорт. Для «{direction}» важно, затронет ли пошлина основную выручку компании.",
+            "Демо-источник",
+        ),
+        sections=_sections(
+            "Демо-новость сообщает о пересмотре экспортной пошлины. Текст новости целиком появится из источника, сейчас это короткая заглушка факта.",
+            "«{team}» попадает в подборку из-за признака экспортной выручки. Без этого признака карточка не должна занимать место в приоритетных.",
+            "Канал влияния — маржа экспортных продаж. Доля затронутой выручки в заглушке не задана, поэтому вывод остаётся качественным.",
+            None,
+            None,
+            "Уточнить, какая доля выручки «{team}» приходится на товар из новости.",
+            "Подходящая позиция банка в этой заглушке отсутствует. Общий комментарий не подписывается как мнение банка.",
+        ),
         followups=(
             FollowUp(
                 question="Почему нет цитаты из аналитики банка?",
@@ -112,18 +150,22 @@ _INSIGHTS = (
     ),
     Insight(
         id="esg",
-        title="Новые требования к раскрытию пока не выглядят приоритетом",
-        summary="Связь с профилем «{team}» не подтверждена. Карточка остаётся примером слабой релевантности и не должна вытеснять первые две.",
-        happened_at="8 октября 2026",
-        source_name="Демо-источник",
-        impact_kind="opportunity",
-        what_happened="Опубликован демо-проект требований к раскрытию. Для вёрстки достаточно факта, даты и источника.",
-        why_company="Для «{team}» и направления «{direction}» подтверждённый канал влияния не найден. Это пример карточки, которую ранжирование позже может убрать из тройки.",
-        impact="Возможность или риск появятся, только если профиль компании совпадёт с требованием. Сейчас канал не назван.",
-        bank_position="В демо-материале есть общий комментарий о нефинансовой отчётности, без привязки к конкретной компании.",
-        bank_evidence=Evidence("Комментарий по раскрытию (демо)", "1 октября 2026", 2),
-        check_next=None,
-        limitations="Неизвестно, распространяется ли проект на компанию. Карточка не превращает новость в рекомендацию что-то внедрять.",
+        fields=_card(
+            "opportunity",
+            "8 октября 2026",
+            "Новые требования к раскрытию пока не выглядят приоритетом",
+            "Связь с профилем «{team}» не подтверждена. Карточка остаётся примером слабой релевантности и не должна вытеснять первые две.",
+            "Демо-источник",
+        ),
+        sections=_sections(
+            "Опубликован демо-проект требований к раскрытию. Для вёрстки достаточно факта, даты и источника.",
+            "Для «{team}» и направления «{direction}» подтверждённый канал влияния не найден. Это пример карточки, которую ранжирование позже может убрать из тройки.",
+            "Возможность или риск появятся, только если профиль компании совпадёт с требованием. Сейчас канал не назван.",
+            "В демо-материале есть общий комментарий о нефинансовой отчётности, без привязки к конкретной компании.",
+            Evidence("Комментарий по раскрытию (демо)", "1 октября 2026", 2),
+            None,
+            "Неизвестно, распространяется ли проект на компанию. Карточка не превращает новость в рекомендацию что-то внедрять.",
+        ),
         followups=(
             FollowUp(
                 question="Нужно ли уже менять отчётность?",
@@ -165,6 +207,14 @@ def get_insight(insight_id: str, team_name: str, direction_name: str) -> Insight
 
 
 def _personalize(item: Insight, team_name: str, direction_name: str) -> Insight:
+    sections = tuple(
+        Section(
+            section.id,
+            _fill(section.body, team_name, direction_name) if section.body else None,
+            section.evidence,
+        )
+        for section in item.sections
+    )
     followups = tuple(
         FollowUp(
             question=followup.question,
@@ -173,19 +223,10 @@ def _personalize(item: Insight, team_name: str, direction_name: str) -> Insight:
         )
         for followup in item.followups
     )
+    fields = tuple(CardField(field.id, _fill(field.value, team_name, direction_name)) for field in item.fields)
     return Insight(
         id=item.id,
-        title=item.title,
-        summary=_fill(item.summary, team_name, direction_name),
-        happened_at=item.happened_at,
-        source_name=item.source_name,
-        impact_kind=item.impact_kind,
-        what_happened=item.what_happened,
-        why_company=_fill(item.why_company, team_name, direction_name),
-        impact=item.impact,
-        bank_position=item.bank_position,
-        bank_evidence=item.bank_evidence,
-        check_next=_fill(item.check_next, team_name, direction_name) if item.check_next else None,
-        limitations=item.limitations,
+        fields=fields,
+        sections=sections,
         followups=followups,
     )

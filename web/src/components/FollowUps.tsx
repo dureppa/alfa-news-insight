@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { copy } from "../copy";
 import type { FollowUp } from "../types";
 import { EvidenceLine } from "./EvidenceLine";
 
@@ -7,17 +8,13 @@ export function FollowUps({ items }: { items: FollowUp[] }) {
 
   return (
     <section className="followups rise">
-      <h2>Уточнения по этому разбору</h2>
-      <p className="lede">Вопросы и ответы уже подготовлены. Чата нет: ответ открывается под вопросом.</p>
+      <h2>{copy.followupsTitle}</h2>
+      <p className="lede">{copy.followupsLede}</p>
       {items.map((item, index) => {
         const open = openIndex === index;
         return (
           <div className={open ? "followup open" : "followup"} key={item.question}>
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpenIndex(open ? null : index)}
-            >
+            <button type="button" aria-expanded={open} onClick={() => setOpenIndex(open ? null : index)}>
               <span aria-hidden="true">{open ? "▾" : "▸"}</span>
               {item.question}
             </button>
