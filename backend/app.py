@@ -9,8 +9,17 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from backend.accounts import authenticate, get_user, register
-from backend.models import ApiModel, FeedbackRecord, Insight, InsightCard, OkOut, OptionsOut, User
+from backend.accounts import authenticate, get_user, register, update_profile
+from backend.models import (
+    ActionRecord,
+    ApiModel,
+    FeedbackRecord,
+    Insight,
+    InsightCard,
+    OkOut,
+    OptionsOut,
+    User,
+)
 from backend.stubs import directions, get_insight, list_insights, teams
 
 app = FastAPI(title="Alfa News Insight")
@@ -35,7 +44,20 @@ class FeedbackIn(ApiModel):
     comment: str = ""
 
 
+class ProfileIn(ApiModel):
+    team_id: str = Field(alias="teamId")
+    direction_id: str = Field(alias="directionId")
+
+
+class ActionIn(ApiModel):
+    action_id: str = Field(alias="actionId")
+    comment: str = ""
+
+
+_ACTION_IDS = frozenset({"contact-manager", "leave-request", "request-callback"})
+
 _feedback: list[FeedbackRecord] = []
+_actions: list[ActionRecord] = []
 
 
 def clear_feedback() -> None:
@@ -44,6 +66,14 @@ def clear_feedback() -> None:
 
 def feedback_items() -> list[FeedbackRecord]:
     return list(_feedback)
+
+
+def clear_actions() -> None:
+    _actions.clear()
+
+
+def action_items() -> list[ActionRecord]:
+    return list(_actions)
 
 
 def current_user(request: Request) -> User | None:
@@ -75,6 +105,17 @@ def me(request: Request) -> User | JSONResponse:
     if user is None:
         return error("Нужно войти.", 401)
     return user
+
+
+@app.patch("/api/me", response_model=User)
+def update_me(request: Request, body: ProfileIn) -> User | JSONResponse:
+    user = current_user(request)
+    if user is None:
+        return error("Нужно войти.", 401)
+    updated, message = update_profile(user.id, body.team_id, body.direction_id)
+    if message or updated is None:
+        return error(message or "Выберите команду и направление из списка.", 400)
+    return updated
 
 
 @app.post("/api/login", response_model=User)
@@ -122,6 +163,26 @@ def insight_feedback(request: Request, insight_id: str, body: FeedbackIn) -> OkO
             insight_id=insight_id,
             user_id=user.id,
             useful=body.useful,
+            comment=body.comment.strip(),
+        )
+    )
+    return OkOut()
+
+
+@app.post("/api/insights/{insight_id}/actions", response_model=OkOut)
+def insight_action(request: Request, insight_id: str, body: ActionIn) -> OkOut | JSONResponse:
+    user = current_user(request)
+    if user is None:
+        return error("Нужно войти.", 401)
+    if get_insight(insight_id, user.team_name, user.direction_name) is None:
+        return error("Такой карточки нет.", 404)
+    if body.action_id not in _ACTION_IDS:
+        return error("Такого действия нет.", 400)
+    _actions.append(
+        ActionRecord(
+            insight_id=insight_id,
+            user_id=user.id,
+            action_id=body.action_id,
             comment=body.comment.strip(),
         )
     )

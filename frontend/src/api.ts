@@ -68,6 +68,13 @@ export function logout(): Promise<{ ok: boolean }> {
   return request("/api/logout", { method: "POST" });
 }
 
+export function updateProfile(body: { teamId: string; directionId: string }): Promise<User> {
+  return request("/api/me", {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
 export type FeedLoad = {
   cards: InsightCard[];
   partial: boolean;
@@ -190,5 +197,16 @@ export function sendFeedback(
   return request(`/api/insights/${id}/feedback`, {
     method: "POST",
     body: JSON.stringify({ useful, comment }),
+  });
+}
+
+export function sendInsightAction(
+  id: string,
+  actionId: string,
+  comment: string,
+): Promise<{ ok: boolean }> {
+  return request(`/api/insights/${id}/actions`, {
+    method: "POST",
+    body: JSON.stringify({ actionId, comment }),
   });
 }

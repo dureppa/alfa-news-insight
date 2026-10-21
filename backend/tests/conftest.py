@@ -2,15 +2,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.accounts import clear_users
-from backend.app import app, clear_feedback
+from backend.app import app, clear_actions, clear_feedback
 
 
 @pytest.fixture
 def client():
     clear_users()
     clear_feedback()
+    clear_actions()
     with TestClient(app) as test_client:
         yield test_client
+    clear_actions()
     clear_feedback()
     clear_users()
 

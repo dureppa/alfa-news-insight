@@ -84,3 +84,27 @@ def get_user(user_id: str) -> User | None:
     if stored is None:
         return None
     return stored.user
+
+
+def update_profile(user_id: str, team_id: str, direction_id: str) -> tuple[User | None, str | None]:
+    stored = _users_by_id.get(user_id)
+    if stored is None:
+        return None, "Нужно войти."
+    team = find_option(TEAMS, team_id)
+    direction = find_option(DIRECTIONS, direction_id)
+    if team is None or direction is None:
+        return None, "Выберите команду и направление из списка."
+    current = stored.user
+    user = User(
+        id=current.id,
+        name=current.name,
+        email=current.email,
+        team_id=team.id,
+        team_name=team.name,
+        direction_id=direction.id,
+        direction_name=direction.name,
+    )
+    updated = _StoredUser(user=user, password_hash=stored.password_hash)
+    _users_by_email[user.email] = updated
+    _users_by_id[user.id] = updated
+    return user, None

@@ -223,6 +223,7 @@ describe("pages", () => {
     renderAt("/home");
 
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByText(/Это не инвестиционная рекомендация/)).toBeInTheDocument();
     expect(
       screen.getByText("Приоритетные карточки для «Команда 1», направление «Финансы»."),
     ).toBeInTheDocument();
@@ -242,6 +243,12 @@ describe("pages", () => {
     renderAt("/insights/rate");
 
     expect(await screen.findByRole("heading", { name: "Позиция банка" })).toBeInTheDocument();
+    expect(screen.getByText("Факт")).toBeInTheDocument();
+    expect(screen.getAllByText("Вывод модели").length).toBeGreaterThan(0);
+    expect(screen.getByText("Гипотеза")).toBeInTheDocument();
+    expect(screen.getByText("Официальная позиция банка")).toBeInTheDocument();
+    expect(screen.getByText("Ограничение")).toBeInTheDocument();
+    expect(screen.getByText(/не официальная позиция банка/)).toBeInTheDocument();
     expect(screen.getByText("Подходящей позиции банка для этой карточки нет.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Что проверить" })).not.toBeInTheDocument();
     expect(screen.queryByText("Коротко о ставке")).not.toBeInTheDocument();
@@ -249,6 +256,7 @@ describe("pages", () => {
     await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
 
     expect(screen.getByText("Сумму посчитать нельзя.")).toBeVisible();
+    expect(screen.getByText("Вывод модели, не позиция банка.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" })).toHaveAttribute(
       "href",
       "/sources/money-market",
@@ -574,5 +582,96 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(insightCalls).toBe(2);
+  });
+
+  it("switches direction from the header and reloads the feed", async () => {
+    const nextUser = { ...user, directionId: "risk", directionName: "Риски" };
+    let saved = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/options") {
+          return json({
+            teams: [
+              { id: "team-1", name: "Команда 1" },
+              { id: "team-2", name: "Команда 2" },
+            ],
+            directions: [
+              { id: "finance", name: "Финансы" },
+              { id: "management", name: "Руководство" },
+              { id: "risk", name: "Риски" },
+            ],
+          });
+        }
+        if (path === "/api/me" && init?.method === "PATCH") {
+          expect(init.body).toBe(JSON.stringify({ teamId: "team-1", directionId: "risk" }));
+          saved = true;
+          return json(nextUser);
+        }
+        if (path === "/api/me") return json(saved ? nextUser : user);
+        if (path === "/api/insights") {
+          const summary = saved ? "Для направления «Риски»." : "Коротко о ставке";
+          return json([
+            {
+              ...feed[0],
+              fields: feed[0].fields.map((field) =>
+                field.id === "summary" ? { ...field, value: summary } : field,
+              ),
+            },
+          ]);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("option", { name: "Риски" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Команда 2" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Направление")).toHaveValue("finance");
+    expect(screen.getByLabelText("Команда")).toHaveValue("team-1");
+
+    await actor.selectOptions(screen.getByLabelText("Направление"), "risk");
+
+    expect(await screen.findByText(/направление «Риски»/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Направление")).toHaveValue("risk");
+    expect(await screen.findByText("Для направления «Риски».")).toBeInTheDocument();
+  });
+
+  it("shows the three follow-up actions and a confirmation that nobody was called", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") return json(detail);
+        if (path === "/api/insights/rate/actions") {
+          expect(init?.method).toBe("POST");
+          expect(init?.body).toContain('"actionId":"contact-manager"');
+          expect(init?.body).toContain("после обеда");
+          return json({ ok: true });
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(
+      await screen.findByRole("button", { name: "Связаться с менеджером" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Оставить заявку" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Запросить обратный звонок" })).toBeInTheDocument();
+
+    await actor.type(screen.getByLabelText("Комментарий, если нужно"), "после обеда");
+    await actor.click(screen.getByRole("button", { name: "Связаться с менеджером" }));
+
+    expect(
+      await screen.findByText(
+        "Заявка записана в этой демонстрации. Менеджера не вызывали, звонок не заказан.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Связаться с менеджером" }),
+    ).not.toBeInTheDocument();
   });
 });

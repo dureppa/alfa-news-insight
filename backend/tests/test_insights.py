@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from backend.accounts import clear_users
-from backend.app import feedback_items
+from backend.app import action_items, feedback_items
 
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
@@ -136,5 +136,87 @@ def test_feedback_requires_a_session_and_a_known_card(client, register):
             "userId": user_id,
             "useful": False,
             "comment": "Мало фактов",
+        }
+    ]
+
+
+def test_unknown_direction_is_rejected_and_the_profile_stays(client, register):
+    closed = client.patch("/api/me", json={"teamId": "team-2", "directionId": "risk"})
+    assert closed.status_code == 401
+
+    register()
+    before = client.get("/api/me").json()
+
+    rejected = client.patch("/api/me", json={"teamId": "team-2", "directionId": "legal"})
+    unknown_team = client.patch("/api/me", json={"teamId": "other", "directionId": "risk"})
+
+    assert rejected.status_code == 400
+    assert unknown_team.status_code == 400
+    assert rejected.json() == {"error": "Выберите команду и направление из списка."}
+    assert client.get("/api/me").json() == before
+    items = client.get("/api/insights").json()
+    assert "Финансы" in _field(items[0], "summary")
+    assert "Команда 1" in _field(items[2], "summary")
+    assert "Риски" not in _field(items[0], "summary")
+    assert "Команда 2" not in _field(items[2], "summary")
+
+
+def test_known_direction_changes_the_user_and_the_next_insights(client, register):
+    register()
+
+    response = client.patch("/api/me", json={"teamId": "team-2", "directionId": "risk"})
+
+    assert response.status_code == 200
+    user = response.json()
+    assert user["directionId"] == "risk"
+    assert user["directionName"] == "Риски"
+    assert user["teamId"] == "team-2"
+    assert user["teamName"] == "Команда 2"
+    assert client.get("/api/me").json()["directionName"] == "Риски"
+    items = client.get("/api/insights").json()
+    assert "Риски" in _field(items[0], "summary")
+    assert "Команда 2" in _field(items[2], "summary")
+
+    client.post("/api/logout")
+    relogin = client.post("/api/login", json={"email": "olya@example.com", "password": "secret1"})
+    assert relogin.status_code == 200
+    assert relogin.json()["id"] == user["id"]
+    assert relogin.json()["directionName"] == "Риски"
+
+
+def test_action_requires_a_session_known_card_and_known_action(client, register):
+    closed = client.post(
+        "/api/insights/rate/actions",
+        json={"actionId": "contact-manager", "comment": ""},
+    )
+    assert closed.status_code == 401
+
+    register()
+    user_id = client.get("/api/me").json()["id"]
+    missing = client.post(
+        "/api/insights/missing/actions",
+        json={"actionId": "leave-request", "comment": "позже"},
+    )
+    unknown = client.post(
+        "/api/insights/rate/actions",
+        json={"actionId": "call-the-office", "comment": "позже"},
+    )
+    saved = client.post(
+        "/api/insights/rate/actions",
+        json={"actionId": "request-callback", "comment": "  после обеда  "},
+    )
+
+    assert missing.status_code == 404
+    assert missing.json() == {"error": "Такой карточки нет."}
+    assert unknown.status_code == 400
+    assert unknown.json() == {"error": "Такого действия нет."}
+    assert saved.status_code == 200
+    assert saved.json() == {"ok": True}
+    assert [item.model_dump(by_alias=True) for item in action_items()] == [
+        {
+            "insightId": "rate",
+            "userId": user_id,
+            "actionId": "request-callback",
+            "comment": "после обеда",
         }
     ]

@@ -9,11 +9,12 @@ import { SkeletonStack } from "../components/SkeletonStack";
 import type { InsightCard } from "../types";
 
 type FeedSnapshot =
-  | { attempt: number; cards: InsightCard[]; partial: boolean }
-  | { attempt: number; message: string };
+  | { attempt: number; profileKey: string; cards: InsightCard[]; partial: boolean }
+  | { attempt: number; profileKey: string; message: string };
 
 export function HomePage() {
   const { user } = useAuth();
+  const profileKey = `${user?.teamId ?? ""}:${user?.directionId ?? ""}`;
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<FeedSnapshot | null>(null);
 
@@ -22,25 +23,27 @@ export function HomePage() {
     fetchInsights()
       .then((result) => {
         if (!active) return;
-        setSnapshot({ attempt, cards: result.cards, partial: result.partial });
+        setSnapshot({ attempt, profileKey, cards: result.cards, partial: result.partial });
       })
       .catch((reason: unknown) => {
         if (!active) return;
         setSnapshot({
           attempt,
+          profileKey,
           message: reason instanceof ApiError ? reason.message : copy.cardsMissing,
         });
       });
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, profileKey]);
 
   function retry() {
     setAttempt((current) => current + 1);
   }
 
-  const current = snapshot?.attempt === attempt ? snapshot : null;
+  const current =
+    snapshot?.attempt === attempt && snapshot.profileKey === profileKey ? snapshot : null;
   const ready = current && "cards" in current ? current : null;
   const failed = current && "message" in current ? current.message : null;
 
@@ -50,6 +53,7 @@ export function HomePage() {
         <p className="eyebrow">{copy.homeEyebrow}</p>
         <h1>{copy.homeTitle}</h1>
         {user ? <p className="lede">{copy.homeLede(user.teamName, user.directionName)}</p> : null}
+        <p className="disclaimer">{copy.notAdvice}</p>
       </header>
       {failed ? <RetryNotice message={failed} onRetry={retry} /> : null}
       {ready ? (

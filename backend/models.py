@@ -78,3 +78,10 @@ class FeedbackRecord(ApiModel):
     user_id: str = Field(alias="userId")
     useful: bool
     comment: str
+
+
+class ActionRecord(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    user_id: str = Field(alias="userId")
+    action_id: str = Field(alias="actionId")
+    comment: str
