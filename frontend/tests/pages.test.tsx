@@ -92,6 +92,80 @@ describe("pages", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Неверная почта или пароль.");
   });
 
+  it("hides the login error when registration opens before submit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json({ error: "Нужно войти." }, 401);
+        if (path === "/api/options") {
+          return json({
+            teams: [{ id: "team-1", name: "Команда 1" }],
+            directions: [{ id: "finance", name: "Финансы" }],
+          });
+        }
+        if (path === "/api/login") return json({ error: "Неверная почта или пароль." }, 400);
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/login");
+
+    await actor.type(await screen.findByLabelText("Почта"), "olya@example.com");
+    await actor.type(screen.getByLabelText("Пароль"), "wrong1");
+    await actor.click(screen.getByRole("button", { name: "Войти" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Неверная почта или пароль.");
+
+    await actor.click(screen.getByRole("link", { name: "Регистрация" }));
+
+    expect(await screen.findByRole("button", { name: "Создать аккаунт" })).toBeInTheDocument();
+    expect(screen.queryByText("Неверная почта или пароль.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Почта")).toHaveValue("olya@example.com");
+    expect(screen.getByLabelText("Пароль")).toHaveValue("wrong1");
+  });
+
+  it("hides the registration error when switching back to login", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json({ error: "Нужно войти." }, 401);
+        if (path === "/api/options") {
+          return json({
+            teams: [{ id: "team-1", name: "Команда 1" }],
+            directions: [{ id: "finance", name: "Финансы" }],
+          });
+        }
+        if (path === "/api/register") {
+          return json({ error: "Аккаунт с такой почтой уже есть. Войдите." }, 400);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/register");
+
+    await actor.type(await screen.findByLabelText("Имя"), "Оля");
+    await actor.type(screen.getByLabelText("Почта"), "olya@example.com");
+    await actor.type(screen.getByLabelText("Пароль"), "secret1");
+    await actor.selectOptions(screen.getByLabelText("Команда"), "team-1");
+    await actor.selectOptions(screen.getByLabelText("Направление"), "finance");
+    await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Аккаунт с такой почтой уже есть. Войдите.",
+    );
+
+    await actor.click(screen.getByRole("link", { name: "Вход" }));
+
+    expect(await screen.findByRole("button", { name: "Войти" })).toBeInTheDocument();
+    expect(screen.queryByText("Аккаунт с такой почтой уже есть. Войдите.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Имя")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Почта")).toHaveValue("olya@example.com");
+    expect(screen.getByLabelText("Пароль")).toHaveValue("secret1");
+  });
+
   it("does not send an empty login form", async () => {
     const fetchMock = vi.fn(async (path: string) => {
       expect(path).not.toBe("/api/login");

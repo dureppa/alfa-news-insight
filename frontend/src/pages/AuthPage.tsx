@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError, fetchOptions, login, register } from "../api";
 import { useAuth } from "../auth";
@@ -41,15 +41,30 @@ export function AuthPage({ mode }: { mode: Mode }) {
     directions: [],
   });
   const [values, setValues] = useState<Values>(emptyValues);
+  const [errorMode, setErrorMode] = useState(mode);
+  const modeRef = useRef(mode);
 
   useEffect(() => {
+    modeRef.current = mode;
     if (mode !== "register") return;
+    let active = true;
     fetchOptions()
-      .then(setOptions)
+      .then((next) => {
+        if (active) setOptions(next);
+      })
       .catch((reason: unknown) => {
+        if (!active) return;
         setError(reason instanceof ApiError ? reason.message : copy.optionsMissing);
       });
+    return () => {
+      active = false;
+    };
   }, [mode]);
+
+  if (errorMode !== mode) {
+    setErrorMode(mode);
+    setError(null);
+  }
 
   if (!loading && user) {
     return <Navigate to="/home" replace />;
@@ -62,12 +77,16 @@ export function AuthPage({ mode }: { mode: Mode }) {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    const submittedMode = mode;
     try {
       const next =
-        mode === "login" ? await login(values.email, values.password) : await register(values);
+        submittedMode === "login"
+          ? await login(values.email, values.password)
+          : await register(values);
       setUser(next);
       navigate("/home");
     } catch (reason: unknown) {
+      if (modeRef.current !== submittedMode) return;
       setError(reason instanceof ApiError ? reason.message : copy.submitFailed);
     }
   }
