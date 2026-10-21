@@ -1,3 +1,7 @@
+import json
+
+from backend.accounts import clear_users
+
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
 
@@ -31,6 +35,9 @@ def test_feed_returns_three_cards_as_fields(client, register):
         assert list(item) == ["id", "fields"]
         assert [field["id"] for field in item["fields"]] == CARD_FIELD_IDS
         assert all(field["value"] for field in item["fields"])
+        packed = json.dumps(item, ensure_ascii=False)
+        assert "{team}" not in packed
+        assert "{direction}" not in packed
     assert "Команда 2" in _field(items[2], "summary")
     assert "Риски" in _field(items[0], "summary")
 
@@ -44,6 +51,8 @@ def test_detail_returns_sections_and_followups_for_the_same_card(client, registe
     item = response.json()
     assert list(item) == ["id", "fields", "sections", "followups"]
     assert [section["id"] for section in item["sections"]] == SECTION_IDS
+    assert list(item["sections"][0]) == ["id", "body", "evidence"]
+    assert list(item["followups"][0]) == ["question", "answer", "evidence"]
     bank = _section(item, "bankPosition")
     assert bank["body"]
     assert bank["evidence"] == {
@@ -75,6 +84,17 @@ def test_empty_check_next_is_sent_so_the_page_can_hide_it(client, register):
 
     assert _section(item, "checkNext")["body"] is None
     assert _section(item, "bankPosition")["evidence"]["page"] == 2
+
+
+def test_session_for_a_removed_user_is_closed(client, register):
+    register()
+    clear_users()
+
+    me = client.get("/api/me")
+    insights = client.get("/api/insights")
+
+    assert me.status_code == 401
+    assert insights.status_code == 401
 
 
 def test_unknown_card_is_not_found(client, register):

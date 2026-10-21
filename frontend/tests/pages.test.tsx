@@ -167,6 +167,76 @@ describe("pages", () => {
 
     expect(screen.getByText("Сумму посчитать нельзя.")).toBeVisible();
     expect(screen.getByText("Обзор денежного рынка (демо) · стр. 4 · 10 октября 2026")).toBeVisible();
+
+    await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
+
+    expect(screen.getByRole("button", { name: /На сколько вырастут расходы/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("sends a guest from the cards back to the login form", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Нужно войти." }, 401)));
+    renderAt("/home");
+
+    expect(await screen.findByRole("button", { name: "Войти" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
+  });
+
+  it("sends a signed-in person from the login page to the cards", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") return json(feed);
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/login");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+  });
+
+  it("shows the server text when the cards or the detail fail to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") return json({ error: "Карточки не загрузились." }, 500);
+        if (path === "/api/insights/missing") return json({ error: "Такой карточки нет." }, 404);
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const feedScreen = renderAt("/home");
+
+    expect(await screen.findByText("Карточки не загрузились.")).toBeInTheDocument();
+    feedScreen.unmount();
+    renderAt("/insights/missing");
+
+    expect(await screen.findByText("Такой карточки нет.")).toBeInTheDocument();
+  });
+
+  it("hides the follow-up block when the agent sent none", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") {
+          return json({
+            ...detail,
+            sections: detail.sections.map((section) =>
+              section.id === "whatHappened"
+                ? { ...section, evidence: { label: "Только название", publishedAt: null, page: null } }
+                : section,
+            ),
+            followups: [],
+          });
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/insights/rate");
+
+    expect(await screen.findByText("Только название")).toHaveTextContent(/^Только название$/);
+    expect(screen.queryByRole("heading", { name: "Уточнения по этому разбору" })).not.toBeInTheDocument();
   });
 
   it("returns to the login page after logout", async () => {
