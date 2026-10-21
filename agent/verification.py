@@ -11,6 +11,7 @@ from agent.contracts import (
     EvidenceKind,
     GroundingIssue,
     GroundingReport,
+    Hypothesis,
     SourceFragment,
     VerifyDecision,
 )
@@ -34,19 +35,7 @@ def verify_grounding(context: AgentContext, draft: AnalysisDraft) -> GroundingRe
     warnings: list[GroundingIssue] = []
     warned_sources: set[str] = set()
 
-    for hypothesis in draft.hypotheses:
-        for source_id in hypothesis.company_fact_ids:
-            issues.extend(
-                _check_reference(
-                    sources, source_id, frozenset({"company_fact"}), f"hypothesis:{hypothesis.id}"
-                )
-            )
-        for source_id in hypothesis.event_fact_ids:
-            issues.extend(
-                _check_reference(
-                    sources, source_id, frozenset({"event_fact"}), f"hypothesis:{hypothesis.id}"
-                )
-            )
+    issues.extend(verify_hypotheses(context, draft.hypotheses))
 
     for claim in draft.claims:
         location = f"claim:{claim.id}"
@@ -114,6 +103,32 @@ def verify_grounding(context: AgentContext, draft: AnalysisDraft) -> GroundingRe
             )
 
     return GroundingReport(issues=tuple(issues), warnings=tuple(warnings))
+
+
+def verify_hypotheses(
+    context: AgentContext, hypotheses: tuple[Hypothesis, ...]
+) -> tuple[GroundingIssue, ...]:
+    """Validate planned company/event links before any retrieval is attempted."""
+    sources = {
+        source.id: source
+        for source in (*context.company.facts, *context.event.facts, *context.bank_materials)
+    }
+    issues: list[GroundingIssue] = []
+    for hypothesis in hypotheses:
+        for source_id in hypothesis.company_fact_ids:
+            issues.extend(
+                _check_reference(
+                    sources, source_id, frozenset({"company_fact"}), f"hypothesis:{hypothesis.id}"
+                )
+            )
+        for source_id in hypothesis.event_fact_ids:
+            issues.extend(
+                _check_reference(
+                    sources, source_id, frozenset({"event_fact"}), f"hypothesis:{hypothesis.id}"
+                )
+            )
+
+    return tuple(issues)
 
 
 def _check_reference(
