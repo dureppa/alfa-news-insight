@@ -1,20 +1,26 @@
-# Перед push и pull request из корня репозитория: just
+# Перед push и pull request из корня репозитория: just project-check
 #
 # Нужны программа just, виртуальное окружение .venv
 # (pip install -r backend/requirements-dev.txt)
 # и зависимости фронтенда (cd frontend && npm install).
+#
+# Новый набор тестов, который pytest или vitest сами не подхватят,
+# добавляется отдельным рецептом и включается в project-check.
 
-# Все проверки: тесты API, тесты страниц и сборка фронтенда
-default: check
+# Все проверки перед push
+default: project-check
 
 # Тесты API, тесты страниц и сборка фронтенда
-check: test-backend test-frontend build
+project-check: test-backend test-frontend build
 
-# Тесты JSON API
+# То же, что project-check
+check: project-check
+
+# Тесты JSON API. Pytest сам берёт все файлы backend/tests.
 test-backend:
     cd backend && ../.venv/bin/python -m pytest
 
-# Тесты страниц
+# Тесты страниц. Vitest сам берёт все файлы frontend/tests.
 test-frontend:
     cd frontend && npm test
 
