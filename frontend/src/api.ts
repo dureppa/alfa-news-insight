@@ -66,3 +66,10 @@ export function fetchInsights(): Promise<InsightCard[]> {
 export function fetchInsight(id: string): Promise<Insight> {
   return request(`/api/insights/${id}`);
 }
+
+export function sendFeedback(id: string, useful: boolean, comment: string): Promise<{ ok: boolean }> {
+  return request(`/api/insights/${id}/feedback`, {
+    method: "POST",
+    body: JSON.stringify({ useful, comment }),
+  });
+}

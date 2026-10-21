@@ -60,6 +60,7 @@ def evidence_payload(evidence) -> dict | None:
         "label": evidence.label,
         "publishedAt": evidence.published_at,
         "page": evidence.page,
+        "url": evidence.url,
     }
 
 
@@ -87,6 +88,22 @@ def insight_payload(item, *, brief: bool) -> dict:
         for followup in item.followups
     ]
     return payload
+
+
+class FeedbackIn(BaseModel):
+    useful: bool
+    comment: str = ""
+
+
+_feedback: list[dict] = []
+
+
+def clear_feedback() -> None:
+    _feedback.clear()
+
+
+def feedback_items() -> list[dict]:
+    return list(_feedback)
 
 
 def error(message: str, status_code: int) -> JSONResponse:
@@ -140,6 +157,24 @@ def insights(request: Request):
         return error("Нужно войти.", 401)
     items = list_insights(user.team_name, user.direction_name)
     return [insight_payload(item, brief=True) for item in items]
+
+
+@app.post("/api/insights/{insight_id}/feedback")
+def insight_feedback(request: Request, insight_id: str, body: FeedbackIn):
+    user = current_user(request)
+    if user is None:
+        return error("Нужно войти.", 401)
+    if get_insight(insight_id, user.team_name, user.direction_name) is None:
+        return error("Такой карточки нет.", 404)
+    _feedback.append(
+        {
+            "insightId": insight_id,
+            "userId": user.id,
+            "useful": body.useful,
+            "comment": body.comment.strip(),
+        }
+    )
+    return {"ok": True}
 
 
 @app.get("/api/insights/{insight_id}")

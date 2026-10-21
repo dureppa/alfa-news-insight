@@ -1,6 +1,7 @@
 import json
 
 from backend.accounts import clear_users
+from backend.app import feedback_items
 
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
@@ -59,6 +60,7 @@ def test_detail_returns_sections_and_followups_for_the_same_card(client, registe
         "label": "Обзор денежного рынка (демо)",
         "publishedAt": "10 октября 2026",
         "page": 4,
+        "url": "/sources/money-market",
     }
     assert "Финансы" in item["followups"][0]["answer"]
     assert item["followups"][1]["evidence"]["page"] == 4
@@ -84,6 +86,7 @@ def test_empty_check_next_is_sent_so_the_page_can_hide_it(client, register):
 
     assert _section(item, "checkNext")["body"] is None
     assert _section(item, "bankPosition")["evidence"]["page"] == 2
+    assert _section(item, "bankPosition")["evidence"]["url"] == "/sources/disclosure"
 
 
 def test_session_for_a_removed_user_is_closed(client, register):
@@ -104,3 +107,25 @@ def test_unknown_card_is_not_found(client, register):
 
     assert response.status_code == 404
     assert response.json() == {"error": "Такой карточки нет."}
+
+
+def test_feedback_requires_a_session_and_a_known_card(client, register):
+    closed = client.post("/api/insights/rate/feedback", json={"useful": True, "comment": ""})
+    assert closed.status_code == 401
+
+    register()
+    user_id = client.get("/api/me").json()["id"]
+    missing = client.post("/api/insights/missing/feedback", json={"useful": False, "comment": "Мало фактов"})
+    saved = client.post("/api/insights/rate/feedback", json={"useful": False, "comment": "  Мало фактов  "})
+
+    assert missing.status_code == 404
+    assert saved.status_code == 200
+    assert saved.json() == {"ok": True}
+    assert feedback_items() == [
+        {
+            "insightId": "rate",
+            "userId": user_id,
+            "useful": False,
+            "comment": "Мало фактов",
+        }
+    ]

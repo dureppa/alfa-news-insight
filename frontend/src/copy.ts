@@ -23,4 +23,12 @@ export const copy = {
   submitFailed: "Не удалось отправить форму.",
   requestFailed: "Не удалось выполнить запрос.",
   sessionFailed: "Не удалось проверить сессию.",
+  sourceMissing: "Такой источник не найден.",
+  feedbackTitle: "Оценка разбора",
+  feedbackLede: "Оценка попадёт в проверку качества. На сам текст разбора она не влияет.",
+  feedbackComment: "Что поправить",
+  feedbackUseful: "Полезно",
+  feedbackNotUseful: "Не полезно",
+  feedbackThanks: "Спасибо. Оценка сохранена для проверки качества.",
+  feedbackFailed: "Не удалось сохранить оценку.",
 };

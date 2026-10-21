@@ -42,7 +42,7 @@ const detail = {
     {
       question: "На сколько вырастут расходы?",
       answer: "Сумму посчитать нельзя.",
-      evidence: { label: "Обзор денежного рынка (демо)", publishedAt: "10 октября 2026", page: 4 },
+      evidence: { label: "Обзор денежного рынка (демо)", publishedAt: "10 октября 2026", page: 4, url: "/sources/money-market" },
     },
   ],
 };
@@ -166,7 +166,10 @@ describe("pages", () => {
     await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
 
     expect(screen.getByText("Сумму посчитать нельзя.")).toBeVisible();
-    expect(screen.getByText("Обзор денежного рынка (демо) · стр. 4 · 10 октября 2026")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" })).toHaveAttribute(
+      "href",
+      "/sources/money-market",
+    );
 
     await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
 
@@ -255,5 +258,33 @@ describe("pages", () => {
 
     expect(await screen.findByRole("heading", { name: "Аналитика для вашего бизнеса" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Войти" })).toBeInTheDocument();
+  });
+
+  it("opens the original source and saves a usefulness mark", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") return json(detail);
+        if (path === "/api/insights/rate/feedback") {
+          expect(init?.body).toContain('"useful":false');
+          return json({ ok: true });
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    const first = renderAt("/insights/rate");
+
+    await actor.click(await screen.findByRole("button", { name: /На сколько вырастут расходы/ }));
+    await actor.click(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" }));
+
+    expect(await screen.findByText(/высокие ставки для корпоративных заёмщиков/)).toBeInTheDocument();
+    first.unmount();
+
+    renderAt("/insights/rate");
+    await actor.click(await screen.findByRole("button", { name: "Не полезно" }));
+
+    expect(await screen.findByText("Спасибо. Оценка сохранена для проверки качества.")).toBeInTheDocument();
   });
 });

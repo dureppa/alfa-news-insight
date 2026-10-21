@@ -5,6 +5,7 @@ import { copy } from "../copy";
 import { CardContent } from "../components/CardContent";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
+import { Feedback } from "../components/Feedback";
 import { Header } from "../components/Header";
 import { sectionsForView } from "../protocol";
 import type { Insight } from "../types";
@@ -50,6 +51,7 @@ export function InsightPage() {
               ))}
             </section>
             {insight.followups.length > 0 ? <FollowUps items={insight.followups} /> : null}
+            <Feedback insightId={insight.id} />
           </div>
         ) : null}
       </main>

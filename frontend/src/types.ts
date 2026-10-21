@@ -19,6 +19,7 @@ export type Evidence = {
   label: string;
   publishedAt: string | null;
   page: number | null;
+  url?: string | null;
 };
 
 export type FollowUp = {
