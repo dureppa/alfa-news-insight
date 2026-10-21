@@ -21,7 +21,7 @@
 
 Схема в картинке ещё не нарисована: [docs/architecture.md](docs/architecture.md).
 
-Папка `agent/` — пустая заготовка новостного агента. Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
+В [`agent/`](agent/README.md) реализованы внутренние контракты, проверка ссылок на основания и решений после VERIFY. Подключение LLM, поиска и выдачи карточек ещё предстоит. Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
 
 ## Что нужно для запуска
 
@@ -62,7 +62,7 @@ cd frontend && npm run dev
 just project-check
 ```
 
-Команда гоняет Ruff, mypy, ESLint, Prettier, `tsc`, тесты API, тесты страниц, тесты PDF-модуля и сборку фронтенда. `uv` создаёт отдельное окружение PDF по его lock-файлу. SQL-тесты PDF пропускаются без `PDF_TEST_DATABASE_URL`; их запуск на отдельной тестовой БД описан в [документации импорта](docs/pdf-postgres.md).
+Команда гоняет Ruff, mypy, ESLint, Prettier, `tsc`, тесты API, тесты агента, тесты страниц, тесты PDF-модуля и сборку фронтенда. `uv` создаёт отдельное окружение PDF по его lock-файлу. SQL-тесты PDF пропускаются без `PDF_TEST_DATABASE_URL`; их запуск на отдельной тестовой БД описан в [документации импорта](docs/pdf-postgres.md).
 
 ## Образы Docker
 
@@ -81,6 +81,7 @@ docker build -t alfa-news-insight-frontend frontend
 
 - Страницы: React, React Router, TypeScript, Vite. В образе их отдаёт nginx 1.27.
 - API: FastAPI, Pydantic, Uvicorn, Starlette SessionMiddleware, itsdangerous.
+- [`agent/`](agent/README.md): контракты анализа на Pydantic и программная проверка оснований; `just test-agent` запускает проверки без LLM.
 - [`pdf_ingestion/`](pdf_ingestion/README.md): OCRmyPDF, Tesseract, Ghostscript и PostgreSQL для отдельной подготовки и хранения документов.
 - Проверки: pytest и httpx для API, Vitest для страниц, Ruff и mypy для Python, ESLint, Prettier и `tsc` для страниц.
 
