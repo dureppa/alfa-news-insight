@@ -27,6 +27,7 @@ type ProfileValue = {
     name: string;
     directionId: string;
     companyId: string | null;
+    companyName: string | null;
   }) => Promise<DemoProfile>;
 };
 
@@ -60,7 +61,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createProfile = useCallback(
-    async (input: { name: string; directionId: string; companyId: string | null }) => {
+    async (input: {
+      name: string;
+      directionId: string;
+      companyId: string | null;
+      companyName: string | null;
+    }) => {
       const profile = await saveProfile(input);
       setState({ status: "ready", profile });
       return profile;

@@ -7,6 +7,7 @@ import { BankHomePage } from "./pages/BankHomePage";
 import { HomePage } from "./pages/HomePage";
 import { InsightPage } from "./pages/InsightPage";
 import { SourcePage } from "./pages/SourcePage";
+import { VisitsPage } from "./pages/VisitsPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { MarksProvider } from "./marks";
 import { ProfileProvider, useProfile } from "./profile";
@@ -44,6 +45,8 @@ export function App() {
           <Route element={<RequireProfile />}>
             <Route element={<AppShell />}>
               <Route path="/home" element={<HomePage />} />
+              <Route path="/history" element={<VisitsPage kind="history" />} />
+              <Route path="/favorites" element={<VisitsPage kind="favorites" />} />
               <Route path="/insights/:insightId" element={<InsightPage />} />
               <Route path="/sources/:sourceId" element={<SourcePage />} />
             </Route>

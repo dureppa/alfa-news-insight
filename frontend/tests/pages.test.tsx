@@ -113,7 +113,7 @@ describe("pages", () => {
     expect(screen.getByRole("link", { name: /Ставка/ })).toHaveAttribute("href", "/insights/rate");
     const link = screen.getByRole("link", { name: /Ставка/ });
     const like = screen.getByRole("button", { name: "Новость полезна" });
-    const dislike = screen.getByRole("button", { name: "Новость не полезна" });
+    const dislike = screen.getByRole("button", { name: "Новость бесполезна" });
     const star = screen.getByRole("button", { name: "В избранное" });
     const share = screen.getByRole("button", { name: "Поделиться" });
     const tag = screen.getByText("Риск");
@@ -123,9 +123,9 @@ describe("pages", () => {
     expect(link.contains(like)).toBe(false);
     expect(link.contains(star)).toBe(false);
     expect(link.contains(share)).toBe(false);
-    expect(follows(star, tag)).toBe(true);
     expect(follows(tag, date)).toBe(true);
-    expect(follows(date, link)).toBe(true);
+    expect(follows(date, star)).toBe(true);
+    expect(follows(star, link)).toBe(true);
     expect(follows(link, like)).toBe(true);
     expect(follows(like, dislike)).toBe(true);
     expect(follows(dislike, share)).toBe(true);
@@ -582,9 +582,14 @@ describe("pages", () => {
       }
       if (path.startsWith("/api/companies?")) return json({ ready: false, companies: [] });
       if (route(path) === "/api/profile" && init?.method === "POST") {
-        const body = JSON.parse(String(init.body)) as { name: string; directionId: string };
+        const body = JSON.parse(String(init.body)) as {
+          name: string;
+          directionId: string;
+          companyName: string | null;
+        };
         expect(body.name).toBe("Оля");
         expect(body.directionId).toBe("risk");
+        expect(body.companyName).toBe("Компания 2");
         expect(body).not.toHaveProperty("email");
         return json({
           ...demoProfile,
@@ -619,8 +624,14 @@ describe("pages", () => {
     expect(
       screen.getByRole("heading", { name: "Введите настройки своего пользователя" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Список компаний ещё не подключён/)).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Демо-компания" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Список компаний ещё не подключён/)).not.toBeInTheDocument();
+    const company = screen.getByRole("combobox", { name: "Компания" });
+    await actor.click(company);
+    expect(screen.getByRole("option", { name: "Компания 1" })).toBeInTheDocument();
+    await actor.type(company, "2");
+    expect(screen.getByRole("option", { name: "Компания 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Компания 1" })).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("option", { name: "Компания 2" }));
 
     await actor.type(screen.getByLabelText("Имя"), "Оля");
     await actor.selectOptions(await screen.findByLabelText("Направление"), "risk");
@@ -738,9 +749,10 @@ describe("pages", () => {
     const actor = userEvent.setup();
     renderAt("/welcome");
 
-    await actor.selectOptions(await screen.findByLabelText("Компания"), "demo");
+    const company = await screen.findByRole("combobox", { name: "Компания" });
+    await actor.click(company);
+    await actor.click(screen.getByRole("option", { name: "Демо-компания" }));
 
-    expect(screen.getByRole("option", { name: "Демо-компания" })).toBeInTheDocument();
     expect(screen.getByText("Роли этой компании: Роль из ответа.")).toBeInTheDocument();
   });
 
@@ -773,19 +785,25 @@ describe("pages", () => {
     await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
     expect(screen.getByText("Оля")).toBeInTheDocument();
     expect(screen.getByText("Финансы")).toBeInTheDocument();
+    expect(screen.getByText("Компания пока не указана")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("heading", { name: "История просмотра" })).toBeInTheDocument();
     expect(screen.getByText("Вы ещё не открывали новости.")).toBeInTheDocument();
-    expect(screen.getByText("В избранном пока ничего нет.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Что важно сейчас" })).toBeInTheDocument();
 
-    await actor.click(screen.getByRole("button", { name: "В избранное" }));
+    await actor.click(screen.getByRole("link", { name: "К карточкам" }));
+    await actor.click(await screen.findByRole("button", { name: "В избранное" }));
     await actor.click(screen.getByRole("link", { name: /Ставка/ }));
     expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
     await actor.click(screen.getByRole("link", { name: "К карточкам" }));
     await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("link", { name: "Ставка" })).toBeInTheDocument();
 
-    expect(screen.getAllByRole("link", { name: "Ставка" }).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Вы ещё не открывали новости.")).not.toBeInTheDocument();
-    expect(screen.queryByText("В избранном пока ничего нет.")).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "К карточкам" }));
+    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    await actor.click(screen.getByRole("link", { name: "Избранное" }));
+    expect(await screen.findByRole("heading", { name: "Избранное" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ставка" })).toBeInTheDocument();
   });
 
   it("shows the source fragment from the response", async () => {

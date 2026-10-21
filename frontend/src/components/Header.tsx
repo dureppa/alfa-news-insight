@@ -4,7 +4,6 @@ import cat from "../assets/alfa-cat.png";
 import { fetchProfile } from "../api";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
-import type { ProfileVisit } from "../types";
 
 export function Header() {
   const { profile, replaceProfile } = useProfile();
@@ -34,6 +33,12 @@ export function Header() {
 
   return (
     <header className="topbar">
+      <Link className="brand" to="/">
+        <span>{copy.bankMark}</span>
+      </Link>
+      <Link className="brand" to="/home">
+        <span>{copy.brandMark}</span> {copy.brandName}
+      </Link>
       <div className="avatar-wrap" ref={wrapRef}>
         <button
           type="button"
@@ -53,58 +58,17 @@ export function Header() {
               <p>{profile.companyName ?? copy.profileNoCompany}</p>
               <p>{profile.directionName}</p>
             </section>
-            <VisitList
-              title={copy.profileHistory}
-              empty={copy.profileHistoryEmpty}
-              visits={profile.history}
-              onOpen={() => setOpen(false)}
-            />
-            <VisitList
-              title={copy.profileFavorites}
-              empty={copy.profileFavoritesEmpty}
-              visits={profile.favorites}
-              onOpen={() => setOpen(false)}
-            />
+            <p className="profile-menu-links">
+              <Link to="/history" onClick={() => setOpen(false)}>
+                {copy.profileHistory}
+              </Link>
+              <Link to="/favorites" onClick={() => setOpen(false)}>
+                {copy.profileFavorites}
+              </Link>
+            </p>
           </div>
         ) : null}
       </div>
-      <Link className="brand" to="/">
-        <span>{copy.bankMark}</span>
-      </Link>
-      <Link className="brand" to="/home">
-        <span>{copy.brandMark}</span> {copy.brandName}
-      </Link>
     </header>
-  );
-}
-
-function VisitList({
-  title,
-  empty,
-  visits,
-  onOpen,
-}: {
-  title: string;
-  empty: string;
-  visits: ProfileVisit[];
-  onOpen: () => void;
-}) {
-  return (
-    <section>
-      <h2>{title}</h2>
-      {visits.length === 0 ? (
-        <p>{empty}</p>
-      ) : (
-        <ul>
-          {visits.map((visit) => (
-            <li key={visit.insightId}>
-              <Link to={`/insights/${visit.insightId}`} onClick={onOpen}>
-                {visit.title || visit.insightId}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }

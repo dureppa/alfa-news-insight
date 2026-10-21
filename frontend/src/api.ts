@@ -97,6 +97,7 @@ export async function saveProfile(input: {
   name: string;
   directionId: string;
   companyId: string | null;
+  companyName: string | null;
 }): Promise<DemoProfile> {
   return readProfile(
     await request("/api/profile", {

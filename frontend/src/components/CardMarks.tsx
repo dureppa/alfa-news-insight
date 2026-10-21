@@ -68,8 +68,14 @@ export function CardMarks({
   return (
     <>
       <div className="card-top">
+        {badge ? (
+          <span className={`impact impact-${badge.value}`}>
+            {isImpactKind(badge.value) ? impactLabels[badge.value] : badge.value}
+          </span>
+        ) : null}
+        {time ? <time>{time.value}</time> : null}
         <button
-          className="card-icon-button"
+          className="card-icon-button card-top-end"
           type="button"
           aria-pressed={saved}
           aria-label={saved ? copy.cardFavoriteOn : copy.cardFavorite}
@@ -77,12 +83,6 @@ export function CardMarks({
         >
           <StarIcon filled={saved} />
         </button>
-        {badge ? (
-          <span className={`impact impact-${badge.value}`}>
-            {isImpactKind(badge.value) ? impactLabels[badge.value] : badge.value}
-          </span>
-        ) : null}
-        {time ? <time>{time.value}</time> : null}
       </div>
       {children}
       <div className="card-bottom">
@@ -100,7 +100,7 @@ export function CardMarks({
           tip={copy.cardNotUseful}
           onClick={() => void onRate(false)}
         >
-          <HeartIcon crossed />
+          <HeartIcon marked />
         </IconButton>
         <IconButton label={copy.cardShare} tip={copy.cardShare} onClick={() => void onShare()}>
           <ShareIcon />
@@ -145,7 +145,7 @@ function IconButton({
   );
 }
 
-function HeartIcon({ crossed = false }: { crossed?: boolean }) {
+function HeartIcon({ marked = false }: { marked?: boolean }) {
   return (
     <svg className="card-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path
@@ -155,9 +155,9 @@ function HeartIcon({ crossed = false }: { crossed?: boolean }) {
         strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      {crossed ? (
+      {marked ? (
         <path
-          d="M5 19.2L19 4.8"
+          d="M8 12.4h8"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.6"

@@ -94,6 +94,7 @@ time,
 
 .avatar-wrap {
   position: relative;
+  margin-left: auto;
 }
 
 button.avatar {
@@ -119,7 +120,7 @@ button.avatar img {
 .profile-menu {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   z-index: 5;
   width: min(320px, 80vw);
   padding: 8px 16px 16px;
@@ -149,6 +150,66 @@ button.avatar img {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.company-picker {
+  position: relative;
+}
+
+.company-picker ul {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.company-picker li {
+  margin: 0;
+}
+
+.company-picker button {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+.company-picker button:hover,
+.company-picker button[aria-selected="true"] {
+  background: #f4f1ee;
+}
+
+.visit-list {
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.visit-list a {
+  display: inline-block;
+  padding: 10px 0;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profile-menu-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
 }
 
 .profile-menu a {
@@ -306,6 +367,10 @@ button.avatar img {
 
 .card-top {
   margin-bottom: 12px;
+}
+
+.card-top .card-top-end {
+  margin-left: auto;
 }
 
 .card-bottom {

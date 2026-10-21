@@ -10,6 +10,11 @@ type OptionSnapshot = { directions: Option[] } | { message: string };
 
 type CompanySnapshot = CompanySearch | { message: string };
 
+const placeholderCompanies = Array.from({ length: 8 }, (_, index) => ({
+  id: `company-${index + 1}`,
+  name: `Компания ${index + 1}`,
+}));
+
 export function WelcomePage() {
   const navigate = useNavigate();
   const { createProfile } = useProfile();
@@ -52,6 +57,7 @@ export function WelcomePage() {
 
   const directions = options && "directions" in options ? options.directions : [];
   const catalog = companies && "ready" in companies ? companies : null;
+  const companyOptions = catalog?.ready ? catalog.companies : placeholderCompanies;
   const selected = catalog?.companies.find((company) => company.id === companyId) ?? null;
   const canCreate = name.trim().length > 0 && directionId.length > 0 && !pending;
 
@@ -70,10 +76,12 @@ export function WelcomePage() {
     setPending(true);
     setMessage("");
     try {
+      const picked = companyOptions.find((company) => company.id === companyId) ?? null;
       await createProfile({
         name: name.trim(),
         directionId,
-        companyId: companyId || null,
+        companyId: catalog?.ready ? companyId || null : null,
+        companyName: catalog?.ready ? null : (picked?.name ?? null),
       });
       navigate("/home");
     } catch (reason: unknown) {
@@ -102,29 +110,12 @@ export function WelcomePage() {
             {copy.profileName}
             <input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <label>
-            {copy.companyLabel}
-            <select
-              value={catalog?.ready ? companyId : ""}
-              disabled={!catalog?.ready}
-              onChange={(event) => setCompanyId(event.target.value)}
-            >
-              <option value="">{copy.profileNoCompany}</option>
-              {catalog?.ready
-                ? catalog.companies.map((company) => (
-                    <option key={company.id} value={company.id}>
-                      {company.name}
-                    </option>
-                  ))
-                : null}
-            </select>
-          </label>
+          <CompanyField options={companyOptions} value={companyId} onChange={setCompanyId} />
           {companies && "message" in companies ? (
             <p className="form-error" role="alert">
               {companies.message}
             </p>
           ) : null}
-          {catalog && !catalog.ready ? <p className="hint">{copy.companyPending}</p> : null}
           {selected ? (
             <p className="hint">
               {selected.roles.length > 0
@@ -157,6 +148,80 @@ export function WelcomePage() {
           </button>
         </form>
       </section>
+    </div>
+  );
+}
+
+function CompanyField({
+  options,
+  value,
+  onChange,
+}: {
+  options: { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const needle = query.trim().toLocaleLowerCase("ru");
+  const visible = options.filter((company) =>
+    company.name.toLocaleLowerCase("ru").includes(needle),
+  );
+
+  function choose(id: string, name: string) {
+    setQuery(name);
+    onChange(id);
+    setOpen(false);
+  }
+
+  return (
+    <div className="company-picker">
+      <label>
+        {copy.companyLabel}
+        <input
+          role="combobox"
+          aria-expanded={open}
+          aria-controls="company-options"
+          aria-autocomplete="list"
+          value={query}
+          placeholder={copy.profileNoCompany}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            setOpen(true);
+            const exact = options.find(
+              (company) =>
+                company.name.toLocaleLowerCase("ru") === next.trim().toLocaleLowerCase("ru"),
+            );
+            onChange(exact?.id ?? "");
+          }}
+          onBlur={() => {
+            window.setTimeout(() => setOpen(false), 150);
+          }}
+        />
+      </label>
+      {open ? (
+        <ul id="company-options" role="listbox">
+          {visible.length === 0 ? (
+            <li>{copy.companyEmpty}</li>
+          ) : (
+            visible.map((company) => (
+              <li key={company.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={company.id === value}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => choose(company.id, company.name)}
+                >
+                  {company.name}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      ) : null}
     </div>
   );
 }

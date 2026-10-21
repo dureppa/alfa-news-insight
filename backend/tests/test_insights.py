@@ -306,6 +306,14 @@ def test_demo_profile_stays_in_this_browser_session(client):
         json={"name": "Оля", "directionId": "finance", "companyId": "fake"},
     )
     created = client.post("/api/profile", json={"name": " Оля ", "directionId": "risk"})
+    named = client.post(
+        "/api/profile",
+        json={"name": "Оля", "directionId": "finance", "companyName": "Компания 2"},
+    )
+    unknown_name = client.post(
+        "/api/profile",
+        json={"name": "Оля", "directionId": "finance", "companyName": "Своя компания"},
+    )
     again = client.get("/api/profile")
     client.cookies.clear()
     other_browser = client.get("/api/profile")
@@ -319,6 +327,10 @@ def test_demo_profile_stays_in_this_browser_session(client):
     assert created.json()["name"] == "Оля"
     assert created.json()["companyId"] is None
     assert created.json()["companyName"] is None
+    assert named.status_code == 200
+    assert named.json()["companyId"] == "company-2"
+    assert named.json()["companyName"] == "Компания 2"
+    assert unknown_name.status_code == 400
     assert created.json()["directionId"] == "risk"
     assert created.json()["directionName"] == "Риски"
     assert created.json()["history"] == []

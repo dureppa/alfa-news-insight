@@ -38,6 +38,7 @@ from backend.stubs import (
     get_insight,
     get_source,
     insight_page,
+    placeholder_company,
     search_companies,
 )
 
@@ -83,6 +84,7 @@ class DemoProfileIn(ApiModel):
     name: str = ""
     direction_id: str = Field("", alias="directionId")
     company_id: str | None = Field(default=None, alias="companyId")
+    company_name: str | None = Field(default=None, alias="companyName")
 
 
 class HistoryIn(ApiModel):
@@ -313,7 +315,13 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
         company_key = match.id
         company_name = match.name
     else:
-        company_key = ""
+        named = placeholder_company(body.company_name or "")
+        if (body.company_name or "").strip() and named is None:
+            return error("Такой компании нет.", 400)
+        if named is not None:
+            company_key, company_name = named
+        else:
+            company_key = ""
     stored_id = profile_id(request)
     if stored_id is None:
         stored_id = secrets.token_hex(16)

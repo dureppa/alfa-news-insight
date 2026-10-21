@@ -292,8 +292,19 @@ def get_source(source_id: str) -> SourceDocument | None:
     return None
 
 
+PLACEHOLDER_COMPANIES = tuple((f"company-{index}", f"Компания {index}") for index in range(1, 9))
+
+
 def search_companies(_query: str) -> CompanySearchOut:
     return CompanySearchOut(ready=False)
+
+
+def placeholder_company(name: str) -> tuple[str, str] | None:
+    cleaned = name.strip().casefold()
+    for company_id, company_name in PLACEHOLDER_COMPANIES:
+        if company_name.casefold() == cleaned:
+            return company_id, company_name
+    return None
 
 
 def directions() -> tuple[Option, ...]:
