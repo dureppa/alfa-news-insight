@@ -155,19 +155,12 @@ def _validate(data: dict):
             raise ManifestError("Позиция предупреждения не соответствует исходному тексту.")
 
 
-def load_manifest(path: Path) -> ValidatedManifest:
-    """Read schema 1/2 and verify the sibling source.pdf hash before DB access."""
+def validate_manifest_data(data: dict) -> ValidatedManifest:
+    """Validate reconstructed/file data; verifying source bytes remains a separate step."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"),
-                          object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
         _validate(data)
-        with (path.parent / "source.pdf").open("rb") as stream:
-            actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
-        raise ManifestError("Не удалось прочитать document.json и соседний source.pdf.") from exc
-    if actual_hash != data["source"]["sha256"]:
-        raise ManifestError("SHA256 source.pdf не совпадает с document.json.")
-
+    except RecursionError as exc:
+        raise ManifestError("Слишком глубокая структура данных документа.") from exc
     # The timestamp is provenance, not a reason to duplicate an identical result.
     result = {key: value for key, value in data.items() if key not in {"source", "processing"}}
     result["processing"] = {key: value for key, value in data["processing"].items()
@@ -175,10 +168,33 @@ def load_manifest(path: Path) -> ValidatedManifest:
     return ValidatedManifest(data, canonical_sha256(data["source"]), canonical_sha256(result))
 
 
+def manifest_processing_profile(data: dict) -> dict:
+    """Return the cache profile of validated data, without source metadata or time."""
+    return {
+        "schema_version": data["schema_version"],
+        "ruleset_version": data.get("quality", {}).get("ruleset_version"),
+        **{key: value for key, value in data["processing"].items() if key != "processed_at"},
+    }
+
+
+def load_manifest(path: Path) -> ValidatedManifest:
+    """Read schema 1/2 and verify the sibling source.pdf hash before DB access."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"),
+                          object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
+        manifest = validate_manifest_data(data)
+        with (path.parent / "source.pdf").open("rb") as stream:
+            actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ManifestError("Не удалось прочитать document.json и соседний source.pdf.") from exc
+    if actual_hash != data["source"]["sha256"]:
+        raise ManifestError("SHA256 source.pdf не совпадает с document.json.")
+    return manifest
+
+
 def with_source_metadata(manifest: ValidatedManifest, source: dict) -> ValidatedManifest:
     """Bind a cached result to this input's metadata without rewriting raw JSON."""
     if source.get("sha256") != manifest.data["source"]["sha256"]:
         raise ManifestError("Нельзя заменить SHA256 исходного документа.")
     data = {**manifest.data, "source": dict(source)}
-    _validate(data)
-    return ValidatedManifest(data, canonical_sha256(source), manifest.result_sha256)
+    return validate_manifest_data(data)

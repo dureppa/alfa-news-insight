@@ -14,8 +14,10 @@ from unittest.mock import patch
 
 import psycopg
 
-from alfa_pdf_ingestion.database import import_manifest, initialize_database
-from alfa_pdf_ingestion.manifest import load_manifest
+from alfa_pdf_ingestion.database import (
+    find_processed_result, import_manifest, initialize_database, reuse_processed_result,
+)
+from alfa_pdf_ingestion.manifest import ManifestError, load_manifest, manifest_processing_profile
 from manifest_fixtures import make_bundle, write_manifest
 
 
@@ -152,3 +154,119 @@ class DatabaseTests(unittest.TestCase):
         self.data["source"]["source_url"] = "https://example.org/report.pdf"
         second = import_manifest(DSN, self.load())
         self.assertNotEqual(first.document_id, second.document_id)
+
+    def test_lookup_checks_complete_latest_result_and_misses_other_source_or_profile(self):
+        first = import_manifest(DSN, self.load())
+        source, profile = copy.deepcopy(self.data["source"]), manifest_processing_profile(self.data)
+        found = find_processed_result(DSN, source, profile)
+        self.assertEqual((found.document_id, found.processing_result_id, found.page_count),
+                         (first.document_id, first.processing_result_id, 2))
+        self.assertEqual(self.count("publications", first.document_id), 1)
+        self.assertIsNone(find_processed_result(DSN, {**source, "sha256": "f" * 64}, profile))
+        different = copy.deepcopy(profile)
+        different["ocr_settings"]["jobs"] += 1
+        self.assertIsNone(find_processed_result(DSN, source, different))
+
+        self.data["pages"][1]["text"] = "Another extraction with the same profile"
+        latest = import_manifest(DSN, self.load())
+        found = find_processed_result(DSN, source, profile)
+        self.assertEqual(found.processing_result_id, latest.processing_result_id)
+        self.assertGreater(latest.processing_result_id, first.processing_result_id)
+
+        self.data["schema_version"] = 1
+        del self.data["quality"]
+        legacy = import_manifest(DSN, self.load())
+        legacy_profile = manifest_processing_profile(self.data)
+        self.assertIsNone(legacy_profile["ruleset_version"])
+        self.assertEqual(find_processed_result(DSN, source, legacy_profile).processing_result_id,
+                         legacy.processing_result_id)
+        self.assertEqual(find_processed_result(DSN, source, profile).processing_result_id,
+                         latest.processing_result_id)
+
+    def test_lookup_rejects_corrupt_text_and_incomplete_pages_in_matching_result(self):
+        result = import_manifest(DSN, self.load())
+        source, profile = self.data["source"], manifest_processing_profile(self.data)
+        self.connection.execute(
+            "UPDATE pdf_ingestion.pages SET raw_text = 'changed raw text' "
+            "WHERE processing_result_id = %s AND page_number = 2", (result.processing_result_id,))
+        with self.assertRaises(ManifestError):
+            find_processed_result(DSN, source, profile)
+        self.connection.execute(
+            "UPDATE pdf_ingestion.pages SET raw_text = '' "
+            "WHERE processing_result_id = %s AND page_number = 2", (result.processing_result_id,))
+        self.connection.execute(
+            "UPDATE pdf_ingestion.pages SET page_number = 3 "
+            "WHERE processing_result_id = %s AND page_number = 2", (result.processing_result_id,))
+        with self.assertRaises(ManifestError):
+            find_processed_result(DSN, source, profile)
+        self.connection.execute(
+            "DELETE FROM pdf_ingestion.pages WHERE processing_result_id = %s AND page_number = 3",
+            (result.processing_result_id,))
+        with self.assertRaises(ManifestError):
+            find_processed_result(DSN, source, profile)
+
+    def test_reuse_adds_only_current_publication_and_preserves_existing_result_pages(self):
+        first = import_manifest(DSN, self.load())
+        original_source = copy.deepcopy(self.data["source"])
+        source = {**original_source, "original_filename": "renamed.pdf", "title": "Current source",
+                  "source_url": "https://example.org/renamed.pdf", "published_at": "2026-10-22"}
+        profile = manifest_processing_profile(self.data)
+        found = find_processed_result(DSN, source, profile)
+        before_pages = self.connection.execute(
+            "SELECT page_number, raw_text FROM pdf_ingestion.pages "
+            "WHERE processing_result_id = %s ORDER BY page_number", (first.processing_result_id,)).fetchall()
+        reused = reuse_processed_result(DSN, source, profile,
+                                        processing_result_id=found.processing_result_id,
+                                        result_sha256=found.result_sha256)
+        repeated = reuse_processed_result(DSN, source, profile,
+                                          processing_result_id=found.processing_result_id,
+                                          result_sha256=found.result_sha256)
+        self.assertFalse(reused.created_result)
+        self.assertEqual(reused.processing_result_id, first.processing_result_id)
+        self.assertNotEqual(reused.publication_id, first.publication_id)
+        self.assertEqual(reused.publication_id, repeated.publication_id)
+        self.assertEqual(self.count("processing_results", first.document_id), 1)
+        self.assertEqual(self.count("publications", first.document_id), 2)
+        self.assertEqual(self.connection.execute(
+            "SELECT source_metadata FROM pdf_ingestion.publications WHERE id = %s",
+            (first.publication_id,)).fetchone()[0], original_source)
+        self.assertEqual(self.connection.execute(
+            "SELECT source_metadata FROM pdf_ingestion.publications WHERE id = %s",
+            (reused.publication_id,)).fetchone()[0], source)
+        self.assertEqual(self.connection.execute(
+            "SELECT page_number, raw_text FROM pdf_ingestion.pages "
+            "WHERE processing_result_id = %s ORDER BY page_number",
+            (reused.processing_result_id,)).fetchall(), before_pages)
+
+    def test_reuse_revalidates_saved_hash_pages_profile_and_missing_reference(self):
+        result = import_manifest(DSN, self.load())
+        source = {**self.data["source"], "original_filename": "not-imported.pdf"}
+        profile = manifest_processing_profile(self.data)
+        found = find_processed_result(DSN, source, profile)
+        reference = {"processing_result_id": found.processing_result_id,
+                     "result_sha256": found.result_sha256}
+        self.connection.execute(
+            "UPDATE pdf_ingestion.pages SET raw_text = 'changed after lookup' "
+            "WHERE processing_result_id = %s AND page_number = 2", (result.processing_result_id,))
+        with self.assertRaises(ManifestError):
+            reuse_processed_result(DSN, source, profile, **reference)
+        self.connection.execute(
+            "UPDATE pdf_ingestion.pages SET raw_text = '' "
+            "WHERE processing_result_id = %s AND page_number = 2", (result.processing_result_id,))
+        self.connection.execute("UPDATE pdf_ingestion.processing_results SET result_sha256 = %s WHERE id = %s",
+                                ("0" * 64, result.processing_result_id))
+        with self.assertRaises(ManifestError):
+            reuse_processed_result(DSN, source, profile, **reference)
+        self.connection.execute("UPDATE pdf_ingestion.processing_results SET result_sha256 = %s WHERE id = %s",
+                                (found.result_sha256, result.processing_result_id))
+        different = copy.deepcopy(profile)
+        different["ocr_settings"]["jobs"] += 1
+        with self.assertRaises(ManifestError):
+            reuse_processed_result(DSN, source, different, **reference)
+        self.connection.execute("DELETE FROM pdf_ingestion.pages WHERE processing_result_id = %s",
+                                (result.processing_result_id,))
+        self.connection.execute("DELETE FROM pdf_ingestion.processing_results WHERE id = %s",
+                                (result.processing_result_id,))
+        with self.assertRaises(ManifestError):
+            reuse_processed_result(DSN, source, profile, **reference)
+        self.assertEqual(self.count("publications", result.document_id), 1)

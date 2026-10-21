@@ -39,5 +39,18 @@ services:
         bind:
           create_host_path: false
 
+  pdf-preparer:
+    extends:
+      service: pdf-importer
+    cpus: "${PDF_CPUS:-2.0}"
+    mem_limit: "${PDF_MEMORY:-2g}"
+    volumes:
+      - type: bind
+        source: "${PDF_INPUT_DIR:-./pdf_ingestion/data/input}"
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+
 volumes:
   pdf_postgres_data:

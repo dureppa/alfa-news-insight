@@ -11,16 +11,18 @@ from uuid import uuid4
 
 import psycopg
 
-from alfa_pdf_ingestion.database import import_manifest
+from alfa_pdf_ingestion.database import (
+    database_error_message, find_processed_result, import_manifest, reuse_processed_result,
+)
 from alfa_pdf_ingestion.manifest import (
     _invalid_constant, _unique_object, canonical_sha256,
-    load_manifest, with_source_metadata,
+    load_manifest, manifest_processing_profile, with_source_metadata,
 )
 from alfa_pdf_ingestion.pipeline import (
     PreparationError, _sha256, get_processing_profile, prepare_pdf,
 )
 
-REPORT_VERSION = 1
+REPORT_VERSION = 2
 BUNDLE_FILES = ("source.pdf", "searchable.pdf", "document.json")
 
 
@@ -83,11 +85,7 @@ def _within(root: Path, relative: str) -> Path:
 
 
 def _stored_profile(data: dict) -> dict:
-    return {
-        "schema_version": data["schema_version"],
-        "ruleset_version": data.get("quality", {}).get("ruleset_version"),
-        **{key: value for key, value in data["processing"].items() if key != "processed_at"},
-    }
+    return manifest_processing_profile(data)
 
 
 def _check_bundle(path: Path, source_sha: str, profile: dict):
@@ -110,8 +108,8 @@ def _check_bundle(path: Path, source_sha: str, profile: dict):
     return manifest
 
 
-def prepare_directory(input_dir: Path, output_dir: Path) -> dict:
-    """Visit top-level PDFs; cache by source bytes + processing profile, not name."""
+def prepare_directory(input_dir: Path, output_dir: Path, *, dsn: str | None = None) -> dict:
+    """Reuse a complete DB result when requested, then try the local artifact cache."""
     source_root, root = input_dir.resolve(), output_dir.resolve()
     if not source_root.is_dir():
         raise BatchError("Входная директория не найдена.")
@@ -131,12 +129,22 @@ def prepare_directory(input_dir: Path, output_dir: Path) -> dict:
         try:
             for source in sources:
                 entry = {"input_file": source.name, "source": None, "status": "failed",
-                         "manifest": None, "error": None, "cache_rejected": 0}
+                         "manifest": None, "database_result": None,
+                         "error": None, "cache_rejected": 0}
                 report["entries"].append(entry)
                 try:
                     source_sha = _sha256(source)
                     entry["source"] = {"original_filename": source.name, "sha256": source_sha,
                                        "title": None, "source_url": None, "published_at": None}
+                    if dsn is not None:
+                        stored = find_processed_result(dsn, entry["source"], profile)
+                        if stored is not None:
+                            if _sha256(source) != source_sha:
+                                raise BatchError("Входной PDF изменился во время проверки PostgreSQL.")
+                            entry["database_result"] = asdict(stored)
+                            entry["status"] = "stored"
+                            print(f"{entry['input_file']}: stored", flush=True)
+                            continue
                     parent = _within(root, f"artifacts/{source_sha}/{profile_sha}")
                     parent.mkdir(parents=True, exist_ok=True)
                     manifest_path = None
@@ -168,11 +176,16 @@ def prepare_directory(input_dir: Path, output_dir: Path) -> dict:
                         })
                         entry["status"] = "prepared"
                     entry["manifest"] = str(manifest_path.relative_to(root))
+                except psycopg.Error as exc:
+                    entry["error"] = database_error_message(exc)
+                    print(f"{entry['input_file']}: failed", flush=True)
+                    break  # A failed DB check must never silently turn into another OCR.
                 except (OSError, PreparationError, ValueError) as exc:
                     entry["status"] = "failed"
                     entry["error"] = str(exc)
                 print(f"{entry['input_file']}: {entry['status']}", flush=True)
-            report["complete"] = True
+            else:
+                report["complete"] = True
         finally:
             _write_json(root / "batch-report.json", report)
         return report
@@ -180,7 +193,7 @@ def prepare_directory(input_dir: Path, output_dir: Path) -> dict:
 
 def _preparation_report(root: Path) -> dict:
     report = _read_json(root / "batch-report.json")
-    if type(report.get("schema_version")) is not int or report["schema_version"] != REPORT_VERSION:
+    if type(report.get("schema_version")) is not int or report["schema_version"] not in (1, REPORT_VERSION):
         raise BatchError("Неизвестная версия batch-report.json.")
     if report.get("complete") is not True:
         raise BatchError("Подготовка прервана: сначала повторите prepare.")
@@ -189,10 +202,25 @@ def _preparation_report(root: Path) -> dict:
     if not report["entries"]:
         raise BatchError("Отчёт не содержит входных файлов.")
     for entry in report["entries"]:
+        allowed = ("prepared", "reused", "failed", "stored") if report["schema_version"] == 2 else ("prepared", "reused", "failed")
         if (not isinstance(entry, dict) or not isinstance(entry.get("input_file"), str) or
-                entry.get("status") not in ("prepared", "reused", "failed")):
+                entry.get("status") not in allowed):
             raise BatchError("Некорректный элемент отчёта подготовки.")
     return report
+
+
+def _database_reference(item: dict) -> dict:
+    reference = item.get("database_result")
+    if (item.get("manifest") is not None or not isinstance(reference, dict) or
+            set(reference) != {"document_id", "processing_result_id", "result_sha256", "page_count"}):
+        raise BatchError("Некорректная ссылка на результат PostgreSQL.")
+    for field in ("document_id", "processing_result_id", "page_count"):
+        if type(reference[field]) is not int or reference[field] <= 0:
+            raise BatchError("Некорректный идентификатор или число страниц PostgreSQL.")
+    digest = reference["result_sha256"]
+    if not isinstance(digest, str) or len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+        raise BatchError("Некорректный SHA256 результата PostgreSQL.")
+    return reference
 
 
 def import_directory(dsn: str, root: Path) -> dict:
@@ -216,18 +244,25 @@ def import_directory(dsn: str, root: Path) -> dict:
                     source = item.get("source")
                     if not isinstance(source, dict) or source.get("original_filename") != item["input_file"]:
                         raise BatchError("Метаданные не соответствуют входному файлу.")
-                    path = _within(root, item.get("manifest"))
-                    if path.name != "document.json":
-                        raise BatchError("Ожидался путь к document.json.")
-                    manifest = _check_bundle(path, source.get("sha256"), prepared["processing_profile"])
-                    result = import_manifest(dsn, with_source_metadata(manifest, source))
+                    if item["status"] == "stored":
+                        reference = _database_reference(item)
+                        result = reuse_processed_result(
+                            dsn, source, prepared["processing_profile"],
+                            processing_result_id=reference["processing_result_id"],
+                            result_sha256=reference["result_sha256"],
+                        )
+                    else:
+                        path = _within(root, item.get("manifest"))
+                        if path.name != "document.json":
+                            raise BatchError("Ожидался путь к document.json.")
+                        manifest = _check_bundle(path, source.get("sha256"), prepared["processing_profile"])
+                        result = import_manifest(dsn, with_source_metadata(manifest, source))
                     entry.update(asdict(result))
                     entry["status"] = "imported" if result.created_result else "existing"
                 except psycopg.Error as exc:
                     # Never serialize driver messages: a malformed DSN can expose secrets.
                     entry["status"] = "failed"
-                    state = f" SQLSTATE={exc.sqlstate}." if exc.sqlstate else ""
-                    entry["error"] = "Ошибка PostgreSQL: проверьте соединение, права и init." + state
+                    entry["error"] = database_error_message(exc)
                     break
                 except (OSError, ValueError) as exc:
                     entry["status"] = "failed"
