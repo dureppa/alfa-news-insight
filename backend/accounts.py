@@ -8,7 +8,7 @@ import hmac
 import secrets
 from dataclasses import dataclass
 
-from server.stubs import DIRECTIONS, TEAMS, find_option
+from backend.stubs import DIRECTIONS, TEAMS, find_option
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,11 @@ def authenticate(email: str, password: str) -> tuple[User | None, str | None]:
     if stored is None or not _check_password(password, stored.password_hash):
         return None, "Неверная почта или пароль."
     return stored.user, None
+
+
+def clear_users() -> None:
+    _users_by_email.clear()
+    _users_by_id.clear()
 
 
 def get_user(user_id: str) -> User | None:

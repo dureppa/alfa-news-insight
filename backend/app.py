@@ -9,8 +9,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from server.accounts import authenticate, get_user, register
-from server.stubs import directions, get_insight, list_insights, teams
+from backend.accounts import authenticate, get_user, register
+from backend.stubs import directions, get_insight, list_insights, teams
 
 app = FastAPI(title="Alfa News Insight")
 app.add_middleware(SessionMiddleware, secret_key="dev-only-alfa-news-insight", same_site="lax")

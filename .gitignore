@@ -5,3 +5,6 @@ __pycache__/
 .DS_Store
 node_modules/
 dist/
+.pytest_cache/
+.vite/
+coverage/
