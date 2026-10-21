@@ -16,7 +16,9 @@ from agent.contracts import (
 )
 
 Stage = Literal["PLAN", "FETCH", "ANALYZE", "VERIFY", "FINALIZE"]
-ErrorCode = Literal["model_error", "tool_error", "invalid_response", "limit_exceeded", "timeout"]
+ErrorCode = Literal[
+    "model_error", "tool_error", "invalid_response", "limit_exceeded", "timeout", "budget_exceeded"
+]
 
 
 class FetchRequest(AgentModel):

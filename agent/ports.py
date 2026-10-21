@@ -32,3 +32,11 @@ class BankTools(Protocol):
     async def search_bank_materials(self, request: FetchRequest) -> tuple[SourceFragment, ...]: ...
 
     async def get_source_fragment(self, fragment_id: str) -> SourceFragment: ...
+
+
+class ModelBudgetExceededError(RuntimeError):
+    """The shared provider budget is exhausted; no automatic retries are allowed."""
+
+
+class ModelOutputError(ValueError):
+    """The model returned an unusable structured result, without exposing it."""

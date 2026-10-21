@@ -34,7 +34,7 @@ from agent.execution import (
     Stage,
     TraceEvent,
 )
-from agent.ports import AnalysisModel, BankTools
+from agent.ports import AnalysisModel, BankTools, ModelBudgetExceededError, ModelOutputError
 from agent.verification import decide_after_verify, verify_grounding, verify_hypotheses
 
 
@@ -262,7 +262,9 @@ async def _invoke[T](
             result = await call()
     except TimeoutError:
         raise _RunError("timeout") from None
-    except ValidationError:
+    except ModelBudgetExceededError:
+        raise _RunError("budget_exceeded") from None
+    except (ValidationError, ModelOutputError):
         raise _RunError("invalid_response") from None
     except Exception:
         # Do not expose adapter exceptions: they may contain credentials/URLs.
@@ -318,6 +320,7 @@ def _failed(state: _State, code: ErrorCode) -> RunResult:
         "invalid_response": "An adapter response violated the execution contract",
         "limit_exceeded": "An execution limit was reached",
         "timeout": "An operation or the run exceeded its time limit",
+        "budget_exceeded": "The shared gateway budget is exhausted; reset is at 03:00 Moscow time",
     }
     state.trace.append(TraceEvent(stage=state.stage, operation=state.operation, status="failed"))
     return RunResult(

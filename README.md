@@ -21,7 +21,7 @@
 
 Схема в картинке ещё не нарисована: [docs/architecture.md](docs/architecture.md).
 
-В [`agent/`](agent/README.md) реализованы контракты, проверка оснований и асинхронный оркестратор с ограниченным корректирующим проходом. Он принимает адаптеры модели и поиска; настоящая LLM, поиск и выдача карточек ещё не подключены. Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
+В [`agent/`](agent/README.md) реализованы контракты, проверка оснований и асинхронный оркестратор с ограниченным корректирующим проходом. Добавлен LangChain-адаптер разрешённого LLM API с настройками из окружения; реальный поиск и выдача карточек ещё не подключены. Настройка и явная проверка доступа — в [документации LLM](docs/llm-gateway.md). Инструкции агенту разработки лежат в `AGENTS.md`, не в `agent/`.
 
 ## Что нужно для запуска
 
@@ -30,7 +30,7 @@
 - Для локального прогона: `just`, `uv` для окружения PDF-модуля и виртуальное окружение `.venv` для backend.
 - Docker используется для подготовки PDF и PostgreSQL через `compose.pdf.yaml` и `compose.pdf-db.yaml`. Образы страниц и API собираются по отдельности; общего проверенного запуска frontend/API через Compose пока нет.
 
-Демонстрационный backend не читает `.env` и не требует переменных окружения. Секрет сессии — строка `dev-only-alfa-news-insight` в `backend/app.py`. Это метка только для разработки, не секрет продакшена. Для PDF и PostgreSQL параметры задаются через `.env` по образцу `.env.example`; инструкции и переменные описаны в [документации импорта](docs/pdf-postgres.md).
+Демонстрационный backend не читает `.env` и не требует переменных окружения. Команда агента `check-api` читает его только при явном `--env-file .env`; использует `ALFA_LLM_API_KEY` и параметры из [инструкции подключения](docs/llm-gateway.md). Секрет сессии — строка `dev-only-alfa-news-insight` в `backend/app.py`. Это метка только для разработки, не секрет продакшена. Для PDF и PostgreSQL параметры задаются через `.env` по образцу `.env.example`; инструкции и переменные описаны в [документации импорта](docs/pdf-postgres.md).
 
 ## Локальный запуск
 
@@ -85,7 +85,7 @@ docker build -t alfa-news-insight-frontend frontend
 - [`pdf_ingestion/`](pdf_ingestion/README.md): OCRmyPDF, Tesseract, Ghostscript и PostgreSQL для отдельной подготовки и хранения документов.
 - Проверки: pytest и httpx для API, Vitest для страниц, Ruff и mypy для Python, ESLint, Prettier и `tsc` для страниц.
 
-Сторонние компоненты frontend/API перечислены в [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES), PDF-модуля — в [pdf_ingestion/THIRD_PARTY_NOTICES.md](pdf_ingestion/THIRD_PARTY_NOTICES.md). Генеративная LLM и живая лента новостей пока не подключены. PDF-модуль использует локальный OCR; исходные документы и результаты обработки в Git не включены.
+Сторонние компоненты frontend/API перечислены в [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES), PDF-модуля — в [pdf_ingestion/THIRD_PARTY_NOTICES.md](pdf_ingestion/THIRD_PARTY_NOTICES.md). Для агента реализован адаптер генеративной LLM через разрешённый шлюз; демо-API карточек и живая лента новостей к нему пока не подключены. PDF-модуль использует локальный OCR; исходные документы и результаты обработки в Git не включены.
 
 ## Запуск PDF-парсера
 
