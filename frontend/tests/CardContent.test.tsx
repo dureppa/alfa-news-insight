@@ -25,7 +25,9 @@ describe("CardContent", () => {
   it("shows an unknown badge value as it arrived", () => {
     render(
       <CardContent
-        fields={fields.map((field) => (field.id === "impactKind" ? { ...field, value: "новое" } : field))}
+        fields={fields.map((field) =>
+          field.id === "impactKind" ? { ...field, value: "новое" } : field,
+        )}
         surface="feed"
         titleAs="h2"
       />,

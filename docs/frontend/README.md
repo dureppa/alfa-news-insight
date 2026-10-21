@@ -16,7 +16,7 @@ uvicorn backend.app:app --reload
 cd frontend && npm run dev
 ```
 
-Сайт открывается на `http://127.0.0.1:5173`, API — на `http://127.0.0.1:8000`. Во время разработки Vite сам пересылает запросы `/api` на API. Запросы из браузера идут через `fetch` в `frontend/src/api.ts`.
+Сайт открывается на `http://127.0.0.1:5173`, API — на `http://127.0.0.1:8000`. Во время разработки Vite сам пересылает запросы `/api` на API. Запросы из браузера идут через `fetch` в `frontend/src/api.ts`. Стиль страниц проверяют ESLint и Prettier, типы — `tsc`. Все три команды входят в `just project-check`.
 
 Проверки страниц: `cd frontend && npm test`.
 

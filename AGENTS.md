@@ -21,9 +21,22 @@ Python:
 - У каждой функции есть типы аргументов и возвращаемого значения. `str | None`, не `Optional`, если импорт не нужен. Не оставлять `Any` там, где тип известен.
 - Перед завершением задачи должны проходить `ruff check`, `ruff format --check` и `mypy`. Они уже входят в `just project-check`.
 
+TypeScript:
+
+- Страницы на React и TypeScript. Стиль проверяет ESLint, оформление — Prettier, типы — `tsc`.
+- ESLint: рекомендованные правила JavaScript, `typescript-eslint` и правила хуков React. Конфиг — `frontend/eslint.config.js`.
+- Prettier: двойные кавычки, точка с запятой, висячая запятая, ширина строки 100. Конфиг — `frontend/.prettierrc.json`.
+- Перед завершением задачи должны проходить `npm run lint`, `npm run format:check` и `npm run typecheck` в `frontend`. Они уже входят в `just project-check`.
+
 Тесты:
 
 - Любое изменение поведения закрывать тестом. Проверять исход: статус, текст ошибки, сессию, порядок полей, видимую подпись, адрес ссылки.
 - Тест API класть в `backend/tests`. Тест страницы — в `frontend/tests`. Pytest и vitest подхватывают эти папки сами.
 - Новый прогон, которого они не видят, добавить рецептом в `justfile` и включить его в `project-check`.
 - Перед завершением задачи из корня репозитория запустить `just project-check`. Пока команда не проходит, изменение не готово.
+
+Материалы для сдачи:
+
+- Если меняются зависимости, способ запуска, Docker, тестовые данные или форма API, обновить `README.md`, `THIRD_PARTY_NOTICES`, `backend/requirements.txt`, `backend/requirements-dev.txt`, `backend/requirements.lock` (`pip freeze` из `.venv`), `frontend/package.json`, `frontend/package-lock.json`, `.python-version`, `.nvmrc`, `docker-compose.yml` и `docs/verification.md`.
+- `docs/architecture.md`, `docs/openapi.md`, `docs/data-model.md` и `docs/e2e.md` — заготовки. Дописывать их по факту. Не заполнять выдуманной схемой, спецификацией, базой или браузерным прогоном.
+- До сдачи доступ к репозиторию для аккаунта жюри `alfa-hack-2026` не выдавать самому: это делает человек. В описании сдачи указывают хеш коммита или тег. Коммиты после этой отметки не учитываются.

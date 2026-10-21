@@ -24,13 +24,26 @@ function FieldLine({ field, titleAs }: { field: CardFieldView; titleAs: "h1" | "
   return <p>{field.value}</p>;
 }
 
-export function CardContent({ fields, surface, titleAs }: { fields: CardField[]; surface: CardSurface; titleAs: "h1" | "h2" }) {
+export function CardContent({
+  fields,
+  surface,
+  titleAs,
+}: {
+  fields: CardField[];
+  surface: CardSurface;
+  titleAs: "h1" | "h2";
+}) {
   const view = cardFieldsForView(fields, surface);
-  const blocks: Array<{ kind: "meta"; items: CardFieldView[] } | { kind: "line"; item: CardFieldView }> = [];
+  const blocks: Array<
+    { kind: "meta"; items: CardFieldView[] } | { kind: "line"; item: CardFieldView }
+  > = [];
 
   for (const field of view) {
     const previous = blocks[blocks.length - 1];
-    const isMeta = field.role === "badge" || field.role === "time" || (field.role === "source" && surface === "detail");
+    const isMeta =
+      field.role === "badge" ||
+      field.role === "time" ||
+      (field.role === "source" && surface === "detail");
     if (isMeta && previous?.kind === "meta") {
       previous.items.push(field);
       continue;

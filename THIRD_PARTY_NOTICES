@@ -1,0 +1,73 @@
+# Third-party notices
+
+Внешней модели, датасета, платного API и живой ленты новостей нет. Карточки и тексты разбора — заглушка в процессе API: `backend/stubs.py`. Регистрация тоже только в памяти процесса.
+
+Точные версии всего дерева Python — в `backend/requirements.lock`. Точные версии Node — в `frontend/package-lock.json`.
+
+## Языки и базовые образы
+
+- Python 3.12.7 (`.python-version`). Образ API: `python:3.12-slim`.
+- Node.js 22 (`.nvmrc`). Сборка страниц: `node:22-alpine`.
+- nginx 1.27 (`nginx:1.27-alpine`) отдаёт собранные страницы.
+
+## Python в образе API
+
+Прямые зависимости из `backend/requirements.txt`:
+
+- fastapi 0.156.2
+- uvicorn 0.54.0
+- itsdangerous 2.2.0
+- pydantic 2.14.1
+
+Их транзитивные пакеты, включая Starlette, ставятся вместе с этими четырьмя. Образ не ставит `requirements.lock`.
+
+## Python только для разработки
+
+Из `backend/requirements-dev.txt`, в образ API не входят:
+
+- pytest 8.4.2
+- httpx 0.28.1
+- ruff 0.14.2
+- mypy 1.18.2
+
+## Страницы
+
+Прямые зависимости из `frontend/package.json`. Точные версии — в `frontend/package-lock.json`.
+
+В браузер попадают:
+
+- react
+- react-dom
+- react-router-dom
+
+Сборка, тесты и проверки стиля:
+
+- typescript
+- vite
+- @vitejs/plugin-react
+- vitest
+- jsdom
+- @testing-library/react
+- @testing-library/jest-dom
+- @testing-library/user-event
+- @types/react
+- @types/react-dom
+- eslint
+- @eslint/js
+- globals
+- typescript-eslint
+- eslint-plugin-react-hooks
+- eslint-plugin-react-refresh
+- eslint-config-prettier
+- prettier
+
+## Чего нет
+
+- Модель машинного обучения не подключена.
+- Внешний датасет не подключён.
+- Сервис новостей не вызывается.
+- Имитация интеграции — регистрация в памяти и три демонстрационные карточки.
+
+## OpenAPI
+
+Пока запущен API, FastAPI отдаёт живую схему на `/docs`, `/redoc` и `/openapi.json`. Сохранённого файла спецификации в репозитории нет. Заготовка: `docs/openapi.md`.

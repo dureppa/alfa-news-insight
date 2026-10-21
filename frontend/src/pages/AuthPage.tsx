@@ -13,19 +13,33 @@ const emptyValues: Values = { name: "", email: "", password: "", teamId: "", dir
 const textFields = [
   { name: "name", label: "Имя", type: "text", autoComplete: "name", registerOnly: true },
   { name: "email", label: "Почта", type: "email", autoComplete: "username", registerOnly: false },
-  { name: "password", label: "Пароль", type: "password", autoComplete: "current-password", registerOnly: false },
+  {
+    name: "password",
+    label: "Пароль",
+    type: "password",
+    autoComplete: "current-password",
+    registerOnly: false,
+  },
 ] as const;
 
 const selectFields = [
   { name: "teamId", label: "Команда", placeholder: "Выберите команду", optionsKey: "teams" },
-  { name: "directionId", label: "Направление", placeholder: "Выберите направление", optionsKey: "directions" },
+  {
+    name: "directionId",
+    label: "Направление",
+    placeholder: "Выберите направление",
+    optionsKey: "directions",
+  },
 ] as const;
 
 export function AuthPage({ mode }: { mode: Mode }) {
   const { user, loading, setUser } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<{ teams: Option[]; directions: Option[] }>({ teams: [], directions: [] });
+  const [options, setOptions] = useState<{ teams: Option[]; directions: Option[] }>({
+    teams: [],
+    directions: [],
+  });
   const [values, setValues] = useState<Values>(emptyValues);
 
   useEffect(() => {
@@ -50,9 +64,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
     setError(null);
     try {
       const next =
-        mode === "login"
-          ? await login(values.email, values.password)
-          : await register(values);
+        mode === "login" ? await login(values.email, values.password) : await register(values);
       setUser(next);
       navigate("/home");
     } catch (reason: unknown) {
@@ -90,7 +102,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 <input
                   type={field.type}
                   value={values[field.name]}
-                  autoComplete={mode === "register" && field.name === "password" ? "new-password" : field.autoComplete}
+                  autoComplete={
+                    mode === "register" && field.name === "password"
+                      ? "new-password"
+                      : field.autoComplete
+                  }
                   minLength={mode === "register" && field.name === "password" ? 6 : undefined}
                   required
                   onChange={(event) => setValue(field.name, event.target.value)}
@@ -101,7 +117,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
             ? selectFields.map((field) => (
                 <label key={field.name}>
                   {field.label}
-                  <select value={values[field.name]} required onChange={(event) => setValue(field.name, event.target.value)}>
+                  <select
+                    value={values[field.name]}
+                    required
+                    onChange={(event) => setValue(field.name, event.target.value)}
+                  >
                     <option value="" disabled>
                       {field.placeholder}
                     </option>

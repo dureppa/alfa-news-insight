@@ -42,7 +42,12 @@ const detail = {
     {
       question: "На сколько вырастут расходы?",
       answer: "Сумму посчитать нельзя.",
-      evidence: { label: "Обзор денежного рынка (демо)", publishedAt: "10 октября 2026", page: 4, url: "/sources/money-market" },
+      evidence: {
+        label: "Обзор денежного рынка (демо)",
+        publishedAt: "10 октября 2026",
+        page: 4,
+        url: "/sources/money-market",
+      },
     },
   ],
 };
@@ -113,7 +118,7 @@ describe("pages", () => {
             directions: [{ id: "finance", name: "Финансы" }],
           });
         }
-        expect(init?.body).toContain("\"teamId\":\"team-1\"");
+        expect(init?.body).toContain('"teamId":"team-1"');
         return json({ error: "Аккаунт с такой почтой уже есть. Войдите." }, 400);
       }),
     );
@@ -127,7 +132,9 @@ describe("pages", () => {
     await actor.selectOptions(screen.getByLabelText("Направление"), "finance");
     await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Аккаунт с такой почтой уже есть. Войдите.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Аккаунт с такой почтой уже есть. Войдите.",
+    );
   });
 
   it("renders priority cards for the signed-in team", async () => {
@@ -142,7 +149,9 @@ describe("pages", () => {
     renderAt("/home");
 
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
-    expect(screen.getByText("Приоритетные карточки для «Команда 1», направление «Финансы».")).toBeInTheDocument();
+    expect(
+      screen.getByText("Приоритетные карточки для «Команда 1», направление «Финансы»."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ставка/ })).toHaveAttribute("href", "/insights/rate");
   });
 
@@ -173,11 +182,17 @@ describe("pages", () => {
 
     await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
 
-    expect(screen.getByRole("button", { name: /На сколько вырастут расходы/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /На сколько вырастут расходы/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("sends a guest from the cards back to the login form", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Нужно войти." }, 401)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ error: "Нужно войти." }, 401)),
+    );
     renderAt("/home");
 
     expect(await screen.findByRole("button", { name: "Войти" })).toBeInTheDocument();
@@ -227,7 +242,10 @@ describe("pages", () => {
             ...detail,
             sections: detail.sections.map((section) =>
               section.id === "whatHappened"
-                ? { ...section, evidence: { label: "Только название", publishedAt: null, page: null } }
+                ? {
+                    ...section,
+                    evidence: { label: "Только название", publishedAt: null, page: null },
+                  }
                 : section,
             ),
             followups: [],
@@ -239,7 +257,9 @@ describe("pages", () => {
     renderAt("/insights/rate");
 
     expect(await screen.findByText("Только название")).toHaveTextContent(/^Только название$/);
-    expect(screen.queryByRole("heading", { name: "Уточнения по этому разбору" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Уточнения по этому разбору" }),
+    ).not.toBeInTheDocument();
   });
 
   it("returns to the login page after logout", async () => {
@@ -256,7 +276,9 @@ describe("pages", () => {
     renderAt("/home");
     await actor.click(await screen.findByRole("button", { name: "Выйти" }));
 
-    expect(await screen.findByRole("heading", { name: "Аналитика для вашего бизнеса" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Аналитика для вашего бизнеса" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Войти" })).toBeInTheDocument();
   });
 
@@ -279,12 +301,16 @@ describe("pages", () => {
     await actor.click(await screen.findByRole("button", { name: /На сколько вырастут расходы/ }));
     await actor.click(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" }));
 
-    expect(await screen.findByText(/высокие ставки для корпоративных заёмщиков/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/высокие ставки для корпоративных заёмщиков/),
+    ).toBeInTheDocument();
     first.unmount();
 
     renderAt("/insights/rate");
     await actor.click(await screen.findByRole("button", { name: "Не полезно" }));
 
-    expect(await screen.findByText("Спасибо. Оценка сохранена для проверки качества.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Спасибо. Оценка сохранена для проверки качества."),
+    ).toBeInTheDocument();
   });
 });

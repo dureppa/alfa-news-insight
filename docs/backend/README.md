@@ -6,4 +6,4 @@
 
 Когда появятся база и агент, сюда можно дописать, откуда берутся пользователи, карточки и готовые ответы. До этого дублировать список полей здесь не нужно.
 
-Образ API собирается из каталога `backend`: `docker build -t alfa-news-insight-backend backend`. В compose этот сервис нужно назвать `backend`: страницы пересылают `/api` на `backend:8000`.
+Образ API собирается из каталога `backend`: `docker build -t alfa-news-insight-backend backend`. Вместе со страницами его поднимает `docker compose up --build` из корня репозитория. В compose этот сервис называется `backend`: страницы пересылают `/api` на `backend:8000`.

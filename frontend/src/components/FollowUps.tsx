@@ -14,7 +14,11 @@ export function FollowUps({ items }: { items: FollowUp[] }) {
         const open = openIndex === index;
         return (
           <div className={open ? "followup open" : "followup"} key={item.question}>
-            <button type="button" aria-expanded={open} onClick={() => setOpenIndex(open ? null : index)}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpenIndex(open ? null : index)}
+            >
               <span aria-hidden="true">{open ? "▾" : "▸"}</span>
               {item.question}
             </button>

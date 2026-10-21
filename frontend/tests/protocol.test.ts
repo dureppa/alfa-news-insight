@@ -48,7 +48,9 @@ describe("cardFieldsForView", () => {
   });
 
   it("skips an unknown field with an empty value", () => {
-    const ids = cardFieldsForView([...fields, { id: "blank", value: "" }], "feed").map((field) => field.id);
+    const ids = cardFieldsForView([...fields, { id: "blank", value: "" }], "feed").map(
+      (field) => field.id,
+    );
 
     expect(ids).not.toContain("blank");
   });
