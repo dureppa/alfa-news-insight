@@ -197,7 +197,7 @@ def _fill(text: str, team_name: str, direction_name: str) -> str:
 
 
 def list_insights(team_name: str, direction_name: str) -> list[Insight]:
-    return [_personalize(item, team_name, direction_name) for item in _INSIGHTS[:3]]
+    return [_personalize(item, team_name, direction_name) for item in _INSIGHTS]
 
 
 def get_insight(insight_id: str, team_name: str, direction_name: str) -> Insight | None:
