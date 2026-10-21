@@ -1,0 +1,12 @@
+---
+description: Перед правкой читать docs и AGENTS.md, перед завершением запускать project-check
+alwaysApply: true
+---
+
+# Проект
+
+Следовать `AGENTS.md` в корне репозитория.
+
+Перед изменением страниц или API прочитать `docs/frontend/README.md`. Папка `agent/` — новостной агент команды, не эти инструкции.
+
+Новый тест API класть в `backend/tests`, тест страницы — в `frontend/tests`. Перед завершением запустить `just project-check`.
