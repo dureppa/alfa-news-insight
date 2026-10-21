@@ -1,21 +1,56 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import { AuthPage } from "./pages/AuthPage";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Header } from "./components/Header";
+import { PageErrorBoundary } from "./components/PageErrorBoundary";
+import { CatSpinner } from "./components/CatSpinner";
+import { RetryNotice } from "./components/RetryNotice";
+import { BankHomePage } from "./pages/BankHomePage";
 import { HomePage } from "./pages/HomePage";
 import { InsightPage } from "./pages/InsightPage";
 import { SourcePage } from "./pages/SourcePage";
-import { RequireAuth } from "./components/RequireAuth";
+import { WelcomePage } from "./pages/WelcomePage";
+import { MarksProvider } from "./marks";
+import { ProfileProvider, useProfile } from "./profile";
+import { copy } from "./copy";
+
+function AppShell() {
+  const location = useLocation();
+  return (
+    <>
+      <Header />
+      <PageErrorBoundary key={location.pathname}>
+        <Outlet />
+      </PageErrorBoundary>
+    </>
+  );
+}
+
+function RequireProfile() {
+  const state = useProfile();
+  if (state.status === "loading") return <CatSpinner label={copy.profileOpening} />;
+  if (state.status === "error") {
+    return <RetryNotice message={state.message} onRetry={state.reloadProfile} />;
+  }
+  if (state.status === "anonymous") return <Navigate to="/welcome" replace />;
+  return <Outlet />;
+}
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<AuthPage mode="login" />} />
-      <Route path="/register" element={<AuthPage mode="register" />} />
-      <Route element={<RequireAuth />}>
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/insights/:insightId" element={<InsightPage />} />
-        <Route path="/sources/:sourceId" element={<SourcePage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/home" replace />} />
-    </Routes>
+    <ProfileProvider>
+      <MarksProvider>
+        <Routes>
+          <Route path="/" element={<BankHomePage />} />
+          <Route path="/welcome" element={<WelcomePage />} />
+          <Route element={<RequireProfile />}>
+            <Route element={<AppShell />}>
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/insights/:insightId" element={<InsightPage />} />
+              <Route path="/sources/:sourceId" element={<SourcePage />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<Navigate to="/home" replace />} />
+        </Routes>
+      </MarksProvider>
+    </ProfileProvider>
   );
 }

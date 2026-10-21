@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.accounts import clear_users
-from backend.app import app, clear_actions, clear_feedback
+from backend.app import app, clear_actions, clear_feedback, clear_marks, clear_profiles
 
 
 @pytest.fixture
@@ -10,8 +10,12 @@ def client():
     clear_users()
     clear_feedback()
     clear_actions()
+    clear_marks()
+    clear_profiles()
     with TestClient(app) as test_client:
         yield test_client
+    clear_profiles()
+    clear_marks()
     clear_actions()
     clear_feedback()
     clear_users()
@@ -24,7 +28,6 @@ def register(client: TestClient):
             "name": "Оля",
             "email": email,
             "password": "secret1",
-            "teamId": "team-1",
             "directionId": "finance",
         }
         body.update(overrides)

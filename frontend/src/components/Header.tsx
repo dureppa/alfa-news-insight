@@ -1,112 +1,110 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, fetchMe, fetchOptions, updateProfile } from "../api";
-import { useAuth } from "../auth";
+import cat from "../assets/alfa-cat.png";
+import { fetchProfile } from "../api";
 import { copy } from "../copy";
-import type { Option } from "../types";
+import { useProfile } from "../profile";
+import type { ProfileVisit } from "../types";
 
 export function Header() {
-  const { user, setUser, logout } = useAuth();
-  const [options, setOptions] = useState<{ teams: Option[]; directions: Option[] }>({
-    teams: [],
-    directions: [],
-  });
-  const [draft, setDraft] = useState<{ teamId: string; directionId: string } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { profile, replaceProfile } = useProfile();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let active = true;
-    fetchOptions()
-      .then((next) => {
-        if (active) setOptions(next);
-      })
-      .catch(() => {
-        if (active) setOptions({ teams: [], directions: [] });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [open]);
 
-  if (!user) return null;
-
-  const teams =
-    options.teams.length > 0 ? options.teams : [{ id: user.teamId, name: user.teamName }];
-  const directions =
-    options.directions.length > 0
-      ? options.directions
-      : [{ id: user.directionId, name: user.directionName }];
-  const teamId = draft?.teamId ?? user.teamId;
-  const directionId = draft?.directionId ?? user.directionId;
-
-  async function save(nextTeamId: string, nextDirectionId: string) {
-    setDraft({ teamId: nextTeamId, directionId: nextDirectionId });
-    setSaving(true);
-    setError(null);
+  async function toggleMenu() {
+    const next = !open;
+    setOpen(next);
+    if (!next) return;
     try {
-      await updateProfile({ teamId: nextTeamId, directionId: nextDirectionId });
-      const next = await fetchMe();
-      if (!next) {
-        setUser(null);
-        return;
-      }
-      setDraft(null);
-      setUser(next);
-    } catch (reason: unknown) {
-      setDraft(null);
-      setError(reason instanceof ApiError ? reason.message : copy.profileFailed);
-    } finally {
-      setSaving(false);
+      const fresh = await fetchProfile();
+      if (fresh) replaceProfile(fresh);
+    } catch {
+      // Меню остаётся на последнем известном профиле.
     }
   }
 
   return (
     <header className="topbar">
+      <div className="avatar-wrap" ref={wrapRef}>
+        <button
+          type="button"
+          className="avatar"
+          aria-label={copy.profileMenu}
+          aria-expanded={open}
+          aria-controls="profile-menu"
+          onClick={() => void toggleMenu()}
+        >
+          <img src={cat} alt="" />
+        </button>
+        {open && profile ? (
+          <div className="profile-menu" id="profile-menu">
+            <section>
+              <h2>{copy.profileInfo}</h2>
+              <p>{profile.name}</p>
+              <p>{profile.companyName ?? copy.profileNoCompany}</p>
+              <p>{profile.directionName}</p>
+            </section>
+            <VisitList
+              title={copy.profileHistory}
+              empty={copy.profileHistoryEmpty}
+              visits={profile.history}
+              onOpen={() => setOpen(false)}
+            />
+            <VisitList
+              title={copy.profileFavorites}
+              empty={copy.profileFavoritesEmpty}
+              visits={profile.favorites}
+              onOpen={() => setOpen(false)}
+            />
+          </div>
+        ) : null}
+      </div>
+      <Link className="brand" to="/">
+        <span>{copy.bankMark}</span>
+      </Link>
       <Link className="brand" to="/home">
         <span>{copy.brandMark}</span> {copy.brandName}
       </Link>
-      <div className="who">
-        <strong>{user.name}</strong>
-        <form className="profile-switch" onSubmit={(event) => event.preventDefault()}>
-          <label>
-            {copy.profileTeam}
-            <select
-              value={teamId}
-              disabled={saving}
-              onChange={(event) => void save(event.target.value, directionId)}
-            >
-              {teams.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {copy.profileDirection}
-            <select
-              value={directionId}
-              disabled={saving}
-              onChange={(event) => void save(teamId, event.target.value)}
-            >
-              {directions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </form>
-      </div>
-      <button className="ghost" type="button" onClick={() => void logout()}>
-        {copy.logout}
-      </button>
     </header>
+  );
+}
+
+function VisitList({
+  title,
+  empty,
+  visits,
+  onOpen,
+}: {
+  title: string;
+  empty: string;
+  visits: ProfileVisit[];
+  onOpen: () => void;
+}) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      {visits.length === 0 ? (
+        <p>{empty}</p>
+      ) : (
+        <ul>
+          {visits.map((visit) => (
+            <li key={visit.insightId}>
+              <Link to={`/insights/${visit.insightId}`} onClick={onOpen}>
+                {visit.title || visit.insightId}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

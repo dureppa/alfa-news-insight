@@ -1,13 +1,16 @@
 import { copy } from "./copy";
 import type {
   CardField,
+  CompanyHit,
+  CompanySearch,
+  DemoProfile,
   Evidence,
   FollowUp,
   Insight,
   InsightCard,
   InsightSection,
   Option,
-  User,
+  SourceDocument,
 } from "./types";
 
 export class ApiError extends Error {}
@@ -28,56 +31,156 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function fetchOptions(): Promise<{ teams: Option[]; directions: Option[] }> {
+export function fetchOptions(): Promise<{ directions: Option[] }> {
   return request("/api/options");
 }
 
-export async function fetchMe(): Promise<User | null> {
-  const response = await fetch("/api/me", { credentials: "include" });
-  if (response.status === 401) {
-    return null;
+function readVisit(value: unknown): { insightId: string; title: string } | null {
+  if (!value || typeof value !== "object") return null;
+  const visit = value as { insightId?: unknown; title?: unknown };
+  if (typeof visit.insightId !== "string" || typeof visit.title !== "string") return null;
+  return { insightId: visit.insightId, title: visit.title };
+}
+
+function readProfile(value: unknown): DemoProfile {
+  if (!value || typeof value !== "object") {
+    throw new ApiError(copy.profileMissing);
   }
-  const data = (await response.json()) as User & { error?: string };
+  const profile = value as {
+    name?: unknown;
+    companyId?: unknown;
+    companyName?: unknown;
+    directionId?: unknown;
+    directionName?: unknown;
+    history?: unknown;
+    favorites?: unknown;
+  };
+  if (
+    typeof profile.name !== "string" ||
+    typeof profile.directionId !== "string" ||
+    typeof profile.directionName !== "string" ||
+    !Array.isArray(profile.history) ||
+    !Array.isArray(profile.favorites) ||
+    (profile.companyId !== null && typeof profile.companyId !== "string") ||
+    (profile.companyName !== null && typeof profile.companyName !== "string")
+  ) {
+    throw new ApiError(copy.profileMissing);
+  }
+  return {
+    name: profile.name,
+    companyId: profile.companyId,
+    companyName: profile.companyName,
+    directionId: profile.directionId,
+    directionName: profile.directionName,
+    history: profile.history.flatMap((item) => {
+      const visit = readVisit(item);
+      return visit ? [visit] : [];
+    }),
+    favorites: profile.favorites.flatMap((item) => {
+      const visit = readVisit(item);
+      return visit ? [visit] : [];
+    }),
+  };
+}
+
+export async function fetchProfile(): Promise<DemoProfile | null> {
+  const response = await fetch("/api/profile", { credentials: "include" });
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (response.status === 404) return null;
   if (!response.ok) {
-    throw new ApiError(data.error ?? copy.sessionFailed);
+    throw new ApiError(data.error ?? copy.profileMissing);
   }
-  return data;
+  return readProfile(data);
 }
 
-export function login(email: string, password: string): Promise<User> {
-  return request("/api/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-}
-
-export function register(body: {
+export async function saveProfile(input: {
   name: string;
-  email: string;
-  password: string;
-  teamId: string;
   directionId: string;
-}): Promise<User> {
-  return request("/api/register", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  companyId: string | null;
+}): Promise<DemoProfile> {
+  return readProfile(
+    await request("/api/profile", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  );
 }
 
-export function logout(): Promise<{ ok: boolean }> {
-  return request("/api/logout", { method: "POST" });
+export async function recordHistory(insightId: string): Promise<DemoProfile> {
+  return readProfile(
+    await request("/api/profile/history", {
+      method: "POST",
+      body: JSON.stringify({ insightId }),
+    }),
+  );
 }
 
-export function updateProfile(body: { teamId: string; directionId: string }): Promise<User> {
-  return request("/api/me", {
-    method: "PATCH",
-    body: JSON.stringify(body),
-  });
+function readOption(value: unknown): Option | null {
+  if (!value || typeof value !== "object") return null;
+  const option = value as { id?: unknown; name?: unknown };
+  if (typeof option.id !== "string" || typeof option.name !== "string") return null;
+  return { id: option.id, name: option.name };
+}
+
+export async function fetchCompanies(query: string): Promise<CompanySearch> {
+  const data = await request<unknown>(`/api/companies?q=${encodeURIComponent(query)}`);
+  if (!data || typeof data !== "object") {
+    throw new ApiError(copy.companiesMissing);
+  }
+  const record = data as { ready?: unknown; companies?: unknown };
+  if (typeof record.ready !== "boolean" || !Array.isArray(record.companies)) {
+    throw new ApiError(copy.companiesMissing);
+  }
+  return {
+    ready: record.ready,
+    companies: record.companies.flatMap((item) => {
+      const company = readCompany(item);
+      return company ? [company] : [];
+    }),
+  };
+}
+
+function readCompany(value: unknown): CompanyHit | null {
+  if (!value || typeof value !== "object") return null;
+  const company = value as { id?: unknown; name?: unknown; roles?: unknown };
+  if (typeof company.id !== "string" || typeof company.name !== "string") return null;
+  const roles = Array.isArray(company.roles)
+    ? company.roles.flatMap((item) => {
+        const role = readOption(item);
+        return role ? [role] : [];
+      })
+    : [];
+  return { id: company.id, name: company.name, roles };
+}
+
+export async function fetchSource(id: string): Promise<SourceDocument> {
+  const data = await request<unknown>(`/api/sources/${encodeURIComponent(id)}`);
+  if (!data || typeof data !== "object") {
+    throw new ApiError(copy.sourceMissing);
+  }
+  const source = data as {
+    id?: unknown;
+    title?: unknown;
+    publishedAt?: unknown;
+    page?: unknown;
+    excerpt?: unknown;
+  };
+  if (typeof source.id !== "string" || typeof source.title !== "string") {
+    throw new ApiError(copy.sourceMissing);
+  }
+  return {
+    id: source.id,
+    title: source.title,
+    publishedAt: typeof source.publishedAt === "string" ? source.publishedAt : null,
+    page: typeof source.page === "number" ? source.page : null,
+    excerpt: typeof source.excerpt === "string" && source.excerpt ? source.excerpt : null,
+  };
 }
 
 export type FeedLoad = {
   cards: InsightCard[];
   partial: boolean;
+  nextCursor: string | null;
 };
 
 export type InsightLoad =
@@ -146,23 +249,40 @@ function readFollowUp(value: unknown): FollowUp | null {
   };
 }
 
-export async function fetchInsights(): Promise<FeedLoad> {
-  const data = await request<unknown>("/api/insights");
-  if (!Array.isArray(data)) {
+export async function fetchInsights(directionId: string, cursor = ""): Promise<FeedLoad> {
+  const params = new URLSearchParams({ directionId });
+  if (cursor) params.set("cursor", cursor);
+  const data = await request<unknown>(`/api/insights?${params.toString()}`);
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError(copy.cardsMissing);
+  }
+  const record = data as { cards?: unknown; nextCursor?: unknown };
+  if (!Array.isArray(record.cards)) {
+    throw new ApiError(copy.cardsMissing);
+  }
+  if (
+    record.nextCursor !== undefined &&
+    record.nextCursor !== null &&
+    typeof record.nextCursor !== "string"
+  ) {
     throw new ApiError(copy.cardsMissing);
   }
   const cards: InsightCard[] = [];
   let skipped = 0;
-  for (const item of data) {
+  for (const item of record.cards) {
     const card = readCard(item);
     if (card) cards.push(card);
     else skipped += 1;
   }
-  return { cards, partial: skipped > 0 };
+  const nextCursor =
+    typeof record.nextCursor === "string" && record.nextCursor ? record.nextCursor : null;
+  return { cards, partial: skipped > 0, nextCursor: skipped > 0 ? null : nextCursor };
 }
 
-export async function fetchInsight(id: string): Promise<InsightLoad> {
-  const data = await request<unknown>(`/api/insights/${id}`);
+export async function fetchInsight(id: string, directionId: string): Promise<InsightLoad> {
+  const data = await request<unknown>(
+    `/api/insights/${encodeURIComponent(id)}?directionId=${encodeURIComponent(directionId)}`,
+  );
   const card = readCard(data);
   if (!card) {
     throw new ApiError(copy.insightMissing);
@@ -187,6 +307,45 @@ export async function fetchInsight(id: string): Promise<InsightLoad> {
         : [],
     },
   };
+}
+
+export type InsightMarks = {
+  favorites: string[];
+  usefulness: Array<{ insightId: string; useful: boolean }>;
+};
+
+export async function fetchMarks(): Promise<InsightMarks> {
+  const data = await request<unknown>("/api/insights/marks");
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError(copy.cardsMissing);
+  }
+  const record = data as { favorites?: unknown; usefulness?: unknown };
+  if (!Array.isArray(record.favorites) || !Array.isArray(record.usefulness)) {
+    throw new ApiError(copy.cardsMissing);
+  }
+  return {
+    favorites: record.favorites.filter((item): item is string => typeof item === "string"),
+    usefulness: record.usefulness.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const mark = item as { insightId?: unknown; useful?: unknown };
+      if (typeof mark.insightId !== "string" || typeof mark.useful !== "boolean") return [];
+      return [{ insightId: mark.insightId, useful: mark.useful }];
+    }),
+  };
+}
+
+export function saveFavorite(id: string, saved: boolean): Promise<{ ok: boolean }> {
+  return request(`/api/insights/${encodeURIComponent(id)}/favorite`, {
+    method: "POST",
+    body: JSON.stringify({ saved }),
+  });
+}
+
+export function saveUsefulness(id: string, useful: boolean): Promise<{ ok: boolean }> {
+  return request(`/api/insights/${encodeURIComponent(id)}/usefulness`, {
+    method: "POST",
+    body: JSON.stringify({ useful }),
+  });
 }
 
 export function sendFeedback(

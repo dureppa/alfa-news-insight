@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from backend.accounts import clear_users
-from backend.app import action_items, feedback_items
+from backend.app import action_items, favorite_items, feedback_items, usefulness_items
 
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
@@ -28,15 +28,51 @@ def test_insights_require_a_session(client):
     assert detail.status_code == 401
 
 
-def test_feed_returns_three_cards_as_fields(client, register):
-    register(teamId="team-2", directionId="risk")
+def test_direction_query_personalizes_without_a_session(client):
+    listing = client.get("/api/insights", params={"directionId": "risk"})
+    detail = client.get("/api/insights/rate", params={"directionId": "management"})
+    unknown = client.get("/api/insights", params={"directionId": "legal"})
 
-    response = client.get("/api/insights")
+    assert listing.status_code == 200
+    assert "Риски" in json.dumps(listing.json(), ensure_ascii=False)
+    assert detail.status_code == 200
+    assert "Руководство" in _field(detail.json(), "summary")
+    assert unknown.status_code == 400
+    assert unknown.json() == {"error": "Выберите направление из списка."}
 
-    assert response.status_code == 200
-    items = response.json()
-    assert [item["id"] for item in items] == ["rate", "duty", "esg"]
-    assert [_field(item, "impactKind") for item in items] == ["risk", "watch", "opportunity"]
+
+def test_feed_returns_cards_page_by_page(client, register):
+    register(directionId="risk")
+
+    first = client.get("/api/insights")
+    assert first.status_code == 200
+    page = first.json()
+    assert list(page) == ["cards", "nextCursor"]
+    assert [item["id"] for item in page["cards"]] == ["rate", "duty"]
+    assert page["nextCursor"] == "duty"
+
+    items = list(page["cards"])
+    cursor = page["nextCursor"]
+    while cursor:
+        nxt = client.get("/api/insights", params={"cursor": cursor})
+        assert nxt.status_code == 200
+        body = nxt.json()
+        items.extend(body["cards"])
+        cursor = body["nextCursor"]
+
+    assert [item["id"] for item in items] == [
+        "rate",
+        "duty",
+        "esg",
+        "liquidity",
+        "fx",
+        "tender",
+        "energy",
+        "payroll",
+        "logistics",
+        "coverage",
+    ]
+    assert [_field(item, "impactKind") for item in items[:3]] == ["risk", "watch", "opportunity"]
     for item in items:
         assert list(item) == ["id", "fields"]
         assert [field["id"] for field in item["fields"]] == CARD_FIELD_IDS
@@ -44,8 +80,13 @@ def test_feed_returns_three_cards_as_fields(client, register):
         packed = json.dumps(item, ensure_ascii=False)
         assert "{team}" not in packed
         assert "{direction}" not in packed
-    assert "Команда 2" in _field(items[2], "summary")
+        assert "Команда" not in packed
+    assert "компании" in _field(items[2], "summary")
     assert "Риски" in _field(items[0], "summary")
+
+    missing = client.get("/api/insights", params={"cursor": "missing"})
+    assert missing.status_code == 400
+    assert missing.json() == {"error": "Такой страницы ленты нет."}
 
 
 def test_detail_returns_sections_and_followups_for_the_same_card(client, register):
@@ -81,7 +122,8 @@ def test_missing_bank_position_stays_empty(client, register):
     assert bank["evidence"] is None
     assert "отсутствует" in _section(item, "limitations")["body"]
     assert item["followups"][0]["answer"].startswith("Поиск ещё не подключён.")
-    assert "Команда 1" in _section(item, "whyCompany")["body"]
+    assert "Компания" in _section(item, "whyCompany")["body"]
+    assert "Команда" not in _section(item, "whyCompany")["body"]
 
 
 def test_empty_check_next_is_sent_so_the_page_can_hide_it(client, register):
@@ -114,10 +156,7 @@ def test_unknown_card_is_not_found(client, register):
     assert response.json() == {"error": "Такой карточки нет."}
 
 
-def test_feedback_requires_a_session_and_a_known_card(client, register):
-    closed = client.post("/api/insights/rate/feedback", json={"useful": True, "comment": ""})
-    assert closed.status_code == 401
-
+def test_feedback_saves_a_known_card_without_an_account(client, register):
     register()
     user_id = client.get("/api/me").json()["id"]
     missing = client.post(
@@ -141,41 +180,37 @@ def test_feedback_requires_a_session_and_a_known_card(client, register):
 
 
 def test_unknown_direction_is_rejected_and_the_profile_stays(client, register):
-    closed = client.patch("/api/me", json={"teamId": "team-2", "directionId": "risk"})
+    closed = client.patch("/api/me", json={"directionId": "risk"})
     assert closed.status_code == 401
 
     register()
     before = client.get("/api/me").json()
 
-    rejected = client.patch("/api/me", json={"teamId": "team-2", "directionId": "legal"})
-    unknown_team = client.patch("/api/me", json={"teamId": "other", "directionId": "risk"})
+    rejected = client.patch("/api/me", json={"directionId": "legal"})
 
     assert rejected.status_code == 400
-    assert unknown_team.status_code == 400
-    assert rejected.json() == {"error": "Выберите команду и направление из списка."}
+    assert rejected.json() == {"error": "Выберите направление из списка."}
     assert client.get("/api/me").json() == before
-    items = client.get("/api/insights").json()
+    items = client.get("/api/insights").json()["cards"]
     assert "Финансы" in _field(items[0], "summary")
-    assert "Команда 1" in _field(items[2], "summary")
     assert "Риски" not in _field(items[0], "summary")
-    assert "Команда 2" not in _field(items[2], "summary")
+    assert "Команда" not in json.dumps(items, ensure_ascii=False)
 
 
 def test_known_direction_changes_the_user_and_the_next_insights(client, register):
     register()
 
-    response = client.patch("/api/me", json={"teamId": "team-2", "directionId": "risk"})
+    response = client.patch("/api/me", json={"directionId": "risk"})
 
     assert response.status_code == 200
     user = response.json()
     assert user["directionId"] == "risk"
     assert user["directionName"] == "Риски"
-    assert user["teamId"] == "team-2"
-    assert user["teamName"] == "Команда 2"
+    assert "teamId" not in user
     assert client.get("/api/me").json()["directionName"] == "Риски"
-    items = client.get("/api/insights").json()
+    items = client.get("/api/insights").json()["cards"]
     assert "Риски" in _field(items[0], "summary")
-    assert "Команда 2" in _field(items[2], "summary")
+    assert "Команда" not in json.dumps(items, ensure_ascii=False)
 
     client.post("/api/logout")
     relogin = client.post("/api/login", json={"email": "olya@example.com", "password": "secret1"})
@@ -184,13 +219,7 @@ def test_known_direction_changes_the_user_and_the_next_insights(client, register
     assert relogin.json()["directionName"] == "Риски"
 
 
-def test_action_requires_a_session_known_card_and_known_action(client, register):
-    closed = client.post(
-        "/api/insights/rate/actions",
-        json={"actionId": "contact-manager", "comment": ""},
-    )
-    assert closed.status_code == 401
-
+def test_action_saves_a_known_card_without_checking_the_screen_account(client, register):
     register()
     user_id = client.get("/api/me").json()["id"]
     missing = client.post(
@@ -220,3 +249,112 @@ def test_action_requires_a_session_known_card_and_known_action(client, register)
             "comment": "после обеда",
         }
     ]
+
+
+def test_source_text_comes_from_the_api(client):
+    found = client.get("/api/sources/money-market")
+    missing = client.get("/api/sources/unknown")
+
+    assert found.status_code == 200
+    assert found.json() == {
+        "id": "money-market",
+        "title": "Обзор денежного рынка (демо)",
+        "publishedAt": "10 октября 2026",
+        "page": 4,
+        "excerpt": (
+            "Жёсткая денежно-кредитная политика может дольше удерживать высокие ставки "
+            "для корпоративных заёмщиков."
+        ),
+    }
+    assert missing.status_code == 404
+    assert missing.json() == {"error": "Такой источник не найден."}
+
+
+def test_favorite_and_usefulness_are_separate_from_the_review(client):
+    missing = client.post("/api/insights/missing/favorite", json={"saved": True})
+    assert missing.status_code == 404
+
+    saved = client.post("/api/insights/rate/favorite", json={"saved": True})
+    removed = client.post("/api/insights/rate/favorite", json={"saved": False})
+    useful = client.post("/api/insights/rate/usefulness", json={"useful": True})
+    changed = client.post("/api/insights/rate/usefulness", json={"useful": False})
+    marks = client.get("/api/insights/marks")
+
+    assert saved.status_code == 200
+    assert removed.status_code == 200
+    assert useful.status_code == 200
+    assert changed.status_code == 200
+    assert marks.status_code == 200
+    assert marks.json() == {"favorites": [], "usefulness": [{"insightId": "rate", "useful": False}]}
+    assert [item.model_dump(by_alias=True) for item in favorite_items()] == [
+        {"insightId": "rate", "userId": "jury", "saved": True},
+        {"insightId": "rate", "userId": "jury", "saved": False},
+    ]
+    assert [item.model_dump(by_alias=True) for item in usefulness_items()] == [
+        {"insightId": "rate", "userId": "jury", "useful": True},
+        {"insightId": "rate", "userId": "jury", "useful": False},
+    ]
+    assert feedback_items() == []
+
+
+def test_demo_profile_stays_in_this_browser_session(client):
+    missing = client.get("/api/profile")
+    empty_name = client.post("/api/profile", json={"name": " ", "directionId": "finance"})
+    unknown = client.post("/api/profile", json={"name": "Оля", "directionId": "legal"})
+    unknown_company = client.post(
+        "/api/profile",
+        json={"name": "Оля", "directionId": "finance", "companyId": "fake"},
+    )
+    created = client.post("/api/profile", json={"name": " Оля ", "directionId": "risk"})
+    again = client.get("/api/profile")
+    client.cookies.clear()
+    other_browser = client.get("/api/profile")
+
+    assert missing.status_code == 404
+    assert empty_name.status_code == 400
+    assert unknown.status_code == 400
+    assert unknown_company.status_code == 400
+    assert unknown_company.json() == {"error": "Такой компании нет."}
+    assert created.status_code == 200
+    assert created.json()["name"] == "Оля"
+    assert created.json()["companyId"] is None
+    assert created.json()["companyName"] is None
+    assert created.json()["directionId"] == "risk"
+    assert created.json()["directionName"] == "Риски"
+    assert created.json()["history"] == []
+    assert again.json()["name"] == "Оля"
+    assert other_browser.status_code == 404
+
+
+def test_history_records_only_an_opened_insight(client):
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    missing = client.post("/api/profile/history", json={"insightId": "missing"})
+    opened = client.post("/api/profile/history", json={"insightId": "rate"})
+    client.post("/api/insights/rate/favorite", json={"saved": True})
+    saved = client.get("/api/profile")
+    client.post("/api/insights/rate/favorite", json={"saved": False})
+    removed = client.get("/api/profile")
+
+    assert missing.status_code == 404
+    assert opened.status_code == 200
+    assert opened.json()["history"] == [
+        {
+            "insightId": "rate",
+            "title": "Ставка может изменить стоимость уже взятых кредитов",
+        }
+    ]
+    assert saved.json()["favorites"] == [
+        {
+            "insightId": "rate",
+            "title": "Ставка может изменить стоимость уже взятых кредитов",
+        }
+    ]
+    assert removed.json()["favorites"] == []
+    assert removed.json()["history"][0]["insightId"] == "rate"
+
+
+def test_company_search_waits_for_the_list(client):
+    found = client.get("/api/companies", params={"q": "север"})
+
+    assert found.status_code == 200
+    assert found.json() == {"ready": False, "companies": []}

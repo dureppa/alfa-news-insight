@@ -10,7 +10,7 @@ import secrets
 from pydantic import BaseModel, ConfigDict
 
 from backend.models import User
-from backend.stubs import DIRECTIONS, TEAMS, find_option
+from backend.stubs import DIRECTIONS, find_option
 
 
 class _StoredUser(BaseModel):
@@ -38,26 +38,23 @@ def _check_password(password: str, stored: str) -> bool:
 
 
 def register(
-    name: str, email: str, password: str, team_id: str, direction_id: str
+    name: str, email: str, password: str, direction_id: str
 ) -> tuple[User | None, str | None]:
     clean_name = name.strip()
     clean_email = email.strip().lower()
-    team = find_option(TEAMS, team_id)
     direction = find_option(DIRECTIONS, direction_id)
     if not clean_name or not clean_email or not password:
         return None, "Заполните имя, почту и пароль."
     if len(password) < 6:
         return None, "Пароль должен быть не короче 6 символов."
-    if team is None or direction is None:
-        return None, "Выберите команду и направление из списка."
+    if direction is None:
+        return None, "Выберите направление из списка."
     if clean_email in _users_by_email:
         return None, "Аккаунт с такой почтой уже есть. Войдите."
     user = User(
         id=secrets.token_hex(8),
         name=clean_name,
         email=clean_email,
-        team_id=team.id,
-        team_name=team.name,
         direction_id=direction.id,
         direction_name=direction.name,
     )
@@ -86,21 +83,18 @@ def get_user(user_id: str) -> User | None:
     return stored.user
 
 
-def update_profile(user_id: str, team_id: str, direction_id: str) -> tuple[User | None, str | None]:
+def update_profile(user_id: str, direction_id: str) -> tuple[User | None, str | None]:
     stored = _users_by_id.get(user_id)
     if stored is None:
         return None, "Нужно войти."
-    team = find_option(TEAMS, team_id)
     direction = find_option(DIRECTIONS, direction_id)
-    if team is None or direction is None:
-        return None, "Выберите команду и направление из списка."
+    if direction is None:
+        return None, "Выберите направление из списка."
     current = stored.user
     user = User(
         id=current.id,
         name=current.name,
         email=current.email,
-        team_id=team.id,
-        team_name=team.name,
         direction_id=direction.id,
         direction_name=direction.name,
     )

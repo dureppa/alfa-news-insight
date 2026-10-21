@@ -20,8 +20,6 @@ class User(ApiModel):
     id: str
     name: str
     email: str
-    team_id: str = Field(alias="teamId")
-    team_name: str = Field(alias="teamName")
     direction_id: str = Field(alias="directionId")
     direction_name: str = Field(alias="directionName")
 
@@ -31,6 +29,16 @@ class Evidence(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     url: str | None = None
+
+
+class SourceDocument(ApiModel):
+    """Фрагмент первоисточника. Текст приходит из API, не из страницы."""
+
+    id: str
+    title: str
+    published_at: str | None = Field(default=None, alias="publishedAt")
+    page: int | None = None
+    excerpt: str | None = None
 
 
 class CardField(ApiModel):
@@ -59,13 +67,32 @@ class InsightCard(ApiModel):
     fields: tuple[CardField, ...]
 
 
+class InsightFeed(ApiModel):
+    """Порция ленты. nextCursor пустой, когда следующей порции нет."""
+
+    cards: tuple[InsightCard, ...]
+    next_cursor: str | None = Field(default=None, alias="nextCursor")
+
+
 class Insight(InsightCard):
     sections: tuple[Section, ...]
     followups: tuple[FollowUp, ...]
 
 
+class CompanyHit(ApiModel):
+    id: str
+    name: str
+    roles: tuple[Option, ...] = ()
+
+
+class CompanySearchOut(ApiModel):
+    """Поиск компании. Пока список не подключён, ready остаётся false."""
+
+    ready: bool
+    companies: tuple[CompanyHit, ...] = ()
+
+
 class OptionsOut(ApiModel):
-    teams: tuple[Option, ...]
     directions: tuple[Option, ...]
 
 
@@ -78,6 +105,45 @@ class FeedbackRecord(ApiModel):
     user_id: str = Field(alias="userId")
     useful: bool
     comment: str
+
+
+class FavoriteRecord(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    user_id: str = Field(alias="userId")
+    saved: bool
+
+
+class UsefulnessRecord(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    user_id: str = Field(alias="userId")
+    useful: bool
+
+
+class UsefulnessMark(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    useful: bool
+
+
+class InsightMarks(ApiModel):
+    favorites: tuple[str, ...] = ()
+    usefulness: tuple[UsefulnessMark, ...] = ()
+
+
+class HistoryItem(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    title: str
+
+
+class DemoProfile(ApiModel):
+    """Демонстрационный пользователь этой вкладки. Почты и пароля нет."""
+
+    name: str
+    company_id: str | None = Field(default=None, alias="companyId")
+    company_name: str | None = Field(default=None, alias="companyName")
+    direction_id: str = Field(alias="directionId")
+    direction_name: str = Field(alias="directionName")
+    history: tuple[HistoryItem, ...] = ()
+    favorites: tuple[HistoryItem, ...] = ()
 
 
 class ActionRecord(ApiModel):

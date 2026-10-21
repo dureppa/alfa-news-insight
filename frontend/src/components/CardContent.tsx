@@ -28,12 +28,16 @@ export function CardContent({
   fields,
   surface,
   titleAs,
+  hideMeta = false,
 }: {
   fields: CardField[];
   surface: CardSurface;
   titleAs: "h1" | "h2";
+  hideMeta?: boolean;
 }) {
-  const view = cardFieldsForView(fields, surface);
+  const view = cardFieldsForView(fields, surface).filter(
+    (field) => !hideMeta || (field.role !== "badge" && field.role !== "time"),
+  );
   const blocks: Array<
     { kind: "meta"; items: CardFieldView[] } | { kind: "line"; item: CardFieldView }
   > = [];

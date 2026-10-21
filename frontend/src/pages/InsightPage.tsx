@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, fetchInsight } from "../api";
-import { useAuth } from "../auth";
+import { ApiError, fetchInsight, recordHistory } from "../api";
+import { useProfile } from "../profile";
 import { copy } from "../copy";
 import { CardContent } from "../components/CardContent";
+import { CardMarks } from "../components/CardMarks";
+import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
 import { Feedback } from "../components/Feedback";
 import { InsightActions } from "../components/InsightActions";
 import { RetryNotice } from "../components/RetryNotice";
-import { SkeletonStack } from "../components/SkeletonStack";
 import { sectionsForView } from "../protocol";
 import type { Insight, InsightCard } from "../types";
 
@@ -20,15 +21,16 @@ type DetailSnapshot =
 
 export function InsightPage() {
   const { insightId = "" } = useParams();
-  const { user } = useAuth();
-  const profileKey = `${user?.teamId ?? ""}:${user?.directionId ?? ""}`;
+  const { profile, replaceProfile } = useProfile();
+  const directionId = profile?.directionId ?? "";
+  const profileKey = directionId;
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<DetailSnapshot | null>(null);
   const requestKey = `${insightId}:${attempt}:${profileKey}`;
 
   useEffect(() => {
     let active = true;
-    fetchInsight(insightId)
+    fetchInsight(insightId, directionId)
       .then((result) => {
         if (!active) return;
         setSnapshot(
@@ -36,6 +38,13 @@ export function InsightPage() {
             ? { key: requestKey, status: "partial", card: result.card }
             : { key: requestKey, status: "ready", insight: result.insight },
         );
+        void recordHistory(insightId)
+          .then((next) => {
+            if (active) replaceProfile(next);
+          })
+          .catch(() => {
+            // История не блокирует уже открытый разбор.
+          });
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -48,7 +57,7 @@ export function InsightPage() {
     return () => {
       active = false;
     };
-  }, [insightId, requestKey]);
+  }, [directionId, insightId, replaceProfile, requestKey]);
 
   function retry() {
     setAttempt((current) => current + 1);
@@ -68,7 +77,9 @@ export function InsightPage() {
       {current?.status === "partial" ? (
         <>
           <header className="page-head">
-            <CardContent fields={current.card.fields} surface="detail" titleAs="h1" />
+            <CardMarks insightId={current.card.id} fields={current.card.fields}>
+              <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
+            </CardMarks>
           </header>
           <section className="blocks">
             <RetryNotice message={copy.analysisMissing} onRetry={retry} />
@@ -78,7 +89,9 @@ export function InsightPage() {
       {current?.status === "ready" ? (
         <div className="rise" key={current.insight.id}>
           <header className="page-head">
-            <CardContent fields={current.insight.fields} surface="detail" titleAs="h1" />
+            <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+              <CardContent fields={current.insight.fields} surface="detail" titleAs="h1" hideMeta />
+            </CardMarks>
           </header>
           <p className="disclaimer">{copy.notAdvice}</p>
           <p className="disclaimer">{copy.modelOrigin}</p>
@@ -103,9 +116,7 @@ export function InsightPage() {
           <Feedback insightId={current.insight.id} />
         </div>
       ) : null}
-      {!current ? (
-        <SkeletonStack heights={["96px", "140px", "140px"]} label={copy.openingInsight} />
-      ) : null}
+      {!current ? <CatSpinner label={copy.openingInsight} /> : null}
     </main>
   );
 }
