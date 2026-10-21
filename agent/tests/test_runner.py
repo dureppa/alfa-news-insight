@@ -549,3 +549,85 @@ def test_concurrent_runs_do_not_share_their_correction_budget(
         assert second.model_calls == 3 and not second.correction_used
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_semantic_review_can_block_correctly_cited_funding_claim(
+    context: AgentContext, draft: AnalysisDraft, fixed: bool
+) -> None:
+    """A scripted verdict tests routing, not the LLM's economic understanding."""
+    fact = context.company.facts[0].model_copy(
+        update={"text": "Синтетический тест: в профиле отмечен депозитный продукт."}
+    )
+    context = context.model_copy(
+        update={"company": context.company.model_copy(update={"facts": (fact,)})}
+    )
+    hypothesis = draft.hypotheses[0].model_copy(
+        update={
+            "mechanism": "Синтетический ошибочный вывод: депозит изменит структуру фондирования."
+        }
+    )
+    claims = tuple(
+        claim.model_copy(
+            update={
+                "citations": tuple(
+                    citation.model_copy(update={"quote": fact.text})
+                    if citation.evidence_id == fact.id
+                    else citation
+                    for citation in claim.citations
+                ),
+                "text": "Синтетический ошибочный вывод: депозит изменит структуру фондирования."
+                if claim.kind == "interpretation"
+                else claim.text,
+            }
+        )
+        for claim in draft.claims
+    )
+    bad = draft.model_copy(update={"hypotheses": (hypothesis,), "claims": claims})
+    good = bad.model_copy(
+        update={
+            "hypotheses": (
+                hypothesis.model_copy(
+                    update={
+                        "mechanism": "Синтетический условный канал изменения доходности депозита."
+                    }
+                ),
+            ),
+            "claims": tuple(
+                claim.model_copy(
+                    update={
+                        "text": "Синтетический условный вывод о доходности при пролонгации; срок неизвестен."
+                    }
+                )
+                if claim.kind == "interpretation"
+                else claim
+                for claim in claims
+            ),
+        }
+    )
+    revision = ReviewResult(
+        decision=VerifyDecision(
+            action="revise_analysis",
+            reason="claim:interpretation и hypothesis:1: депозит не доказывает изменение фондирования; сузить вывод до доходности при пролонгации.",
+        )
+    )
+    model = model_for(
+        bad,
+        drafts=(bad, good if fixed else bad),
+        reviews=(revision, review("finalize") if fixed else revision),
+    )
+    tools = ScriptedTools()
+    result = asyncio.run(run_agent(context, model, tools))
+
+    # Both drafts cite valid text. The semantic verdict must still control release.
+    assert all(report.passed for report in model.groundings)
+    assert model.previous_drafts == [None, bad]
+    feedback = model.feedbacks[1]
+    assert feedback is not None and feedback.decision == revision.decision
+    assert feedback.grounding.passed
+    assert result.correction_used and result.model_calls == 5
+    assert result.tool_calls == 0 and not tools.searches
+    if fixed:
+        assert result.status == "finalized" and result.draft == good
+    else:
+        assert result.status == "insufficient_data" and result.draft is None
