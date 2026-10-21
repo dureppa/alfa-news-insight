@@ -1,0 +1,46 @@
+"""Explicit schema initialization and import of an already prepared PDF bundle."""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+import psycopg
+
+from alfa_pdf_ingestion.database import import_manifest, initialize_database
+from alfa_pdf_ingestion.manifest import ManifestError, load_manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Загрузить готовый результат PDF в PostgreSQL без OCR.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init", help="Создать отдельную схему pdf_ingestion и начальные таблицы.")
+    importer = commands.add_parser("import", help="Проверить и импортировать document.json вместе с source.pdf.")
+    importer.add_argument("manifest", type=Path)
+    args = parser.parse_args(argv)
+
+    dsn = os.environ.get("DATABASE_URL")
+    if not dsn:
+        print("Ошибка: задайте DATABASE_URL в окружении.", file=sys.stderr)
+        return 1
+    try:
+        if args.command == "init":
+            initialize_database(dsn)
+            print("Схема pdf_ingestion подготовлена.")
+        else:
+            result = import_manifest(dsn, load_manifest(args.manifest))
+            print(f"Документ: {result.document_id}; публикация: {result.publication_id}; "
+                  f"результат обработки: {result.processing_result_id}.")
+            print(f"Страниц: {result.page_count}.")
+            print("Результат добавлен." if result.created_result else "Готовый результат уже есть; страницы не дублировались.")
+            print("Текст не изменён: review_status=unreviewed.")
+    except ManifestError as exc:
+        print(f"Ошибка данных: {exc}", file=sys.stderr)
+        return 1
+    except psycopg.Error as exc:
+        # Driver exception strings may contain credentials from a malformed DSN.
+        state = f" SQLSTATE={exc.sqlstate}." if exc.sqlstate else ""
+        print("Ошибка PostgreSQL: проверьте соединение, права и выполнение init." + state,
+              file=sys.stderr)
+        return 1
+    return 0

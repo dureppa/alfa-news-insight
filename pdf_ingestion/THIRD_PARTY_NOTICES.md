@@ -4,6 +4,8 @@
 |---|---|---|
 | OCRmyPDF | 17.13.0 | Оркестрация OCR и поисковый PDF: https://github.com/ocrmypdf/OCRmyPDF |
 | pypdf | 6.21.1 | Постраничное извлечение текста и чтение PDF: https://github.com/py-pdf/pypdf |
+| Psycopg / psycopg-binary | 3.3.6 | Драйвер PostgreSQL для импорта; бинарная сборка включает libpq: https://www.psycopg.org/psycopg3/docs/basic/install.html |
+| PostgreSQL | Docker-проверка 17.11; digest в compose.pdf-db.yaml | Хранение подготовленных документов: https://hub.docker.com/_/postgres |
 | Tesseract | Локально 5.5.3; Docker-проверка 5.5.0 | Системный движок OCR, языки rus/eng: https://github.com/tesseract-ocr/tesseract |
 | Ghostscript | Локально 10.08.0; Docker-проверка 10.05.1 | Системная зависимость окружения OCR: https://ghostscript.com/ |
 | Python / Debian | Docker: Python 3.12.14, Debian 13; digest в Dockerfile | Основа образа: https://hub.docker.com/_/python |

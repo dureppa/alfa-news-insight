@@ -1,16 +1,18 @@
 [project]
 name = "alfa-pdf-ingestion"
-version = "0.2.0"
+version = "0.3.0"
 description = "Prepare bank research PDFs for Alfa News Insight"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "ocrmypdf==17.13.0",
+    "psycopg[binary]==3.3.6",
     "pypdf==6.21.1",
 ]
 
 [project.scripts]
 alfa-pdf = "alfa_pdf_ingestion.cli:main"
+alfa-pdf-db = "alfa_pdf_ingestion.db_cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -18,3 +20,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+alfa_pdf_ingestion = ["sql/*.sql"]

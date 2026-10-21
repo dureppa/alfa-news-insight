@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_DB: alfa_pdf
+      POSTGRES_USER: pdf_ingestion
+      POSTGRES_PASSWORD: "${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:${PDF_DB_PORT:-55432}:5432"
+    volumes:
+      - pdf_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pdf_ingestion -d alfa_pdf"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  pdf-importer:
+    profiles: ["tools"]
+    build:
+      context: ./pdf_ingestion
+    image: alfa-news-insight/pdf-parser:local
+    entrypoint: ["alfa-pdf-db"]
+    command: ["--help"]
+    init: true
+    user: "${PDF_UID:-1000}:${PDF_GID:-1000}"
+    environment:
+      DATABASE_URL: "host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion"
+      PGPASSWORD: "${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: "${PDF_OUTPUT_DIR:-./pdf_ingestion/data/output}"
+        target: /prepared
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  pdf_postgres_data:

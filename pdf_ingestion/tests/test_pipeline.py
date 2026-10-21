@@ -100,7 +100,7 @@ class PreparationTests(unittest.TestCase):
         saved = json.loads((self.output / "document.json").read_text())
 
         self.assertEqual(saved["schema_version"], 2)
-        self.assertEqual(saved["processing"]["pipeline_version"], "0.2.0")
+        self.assertEqual(saved["processing"]["pipeline_version"], "0.3.0")
         self.assertEqual([page["text"] for page in saved["pages"]], texts)
         self.assertEqual(saved["quality"]["ruleset_version"], "0.1.0")
         self.assertEqual(len(saved["quality"]["issues"]), 3)

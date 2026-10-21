@@ -103,7 +103,9 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
   -m unittest discover -s /opt/parser-tests -v
 ```
 
-В списке языков должны быть `rus`, `eng`, `osd`; ожидаются 24 успешных теста.
+В списке языков должны быть `rus`, `eng`, `osd`; без БД ожидаются 38 успешных
+unit-тестов и 9 пропущенных интеграционных тестов PostgreSQL.
+[Запуск полного набора с БД](pdf-postgres.md).
 Unit-тесты подменяют OCR. Реальную работу Tesseract проверяет запуск на PDF
 из предыдущего раздела и сверка `searchable.pdf` / `document.json` с оригиналом.
 
