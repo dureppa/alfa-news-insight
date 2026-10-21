@@ -37,6 +37,13 @@ TypeScript:
 
 Материалы для сдачи:
 
-- Если меняются зависимости, способ запуска, Docker, тестовые данные или форма API, обновить `README.md`, `THIRD_PARTY_NOTICES`, `backend/requirements.txt`, `backend/requirements-dev.txt`, `backend/requirements.lock` (`pip freeze` из `.venv`), `frontend/package.json`, `frontend/package-lock.json`, `.python-version`, `.nvmrc`, `docker-compose.yml` и `docs/verification.md`.
-- `docs/architecture.md`, `docs/openapi.md`, `docs/data-model.md` и `docs/e2e.md` — заготовки. Дописывать их по факту. Не заполнять выдуманной схемой, спецификацией, базой или браузерным прогоном.
-- До сдачи доступ к репозиторию для аккаунта жюри `alfa-hack-2026` не выдавать самому: это делает человек. В описании сдачи указывают хеш коммита или тег. Коммиты после этой отметки не учитываются.
+Канон для агентов разработки — этот файл. Каталог `.cursor/` — локальная настройка Cursor. Другие агенты его не читают. Он в `.gitignore` и в общий репозиторий не входит.
+
+Файлы сдачи и когда их обновлять:
+
+- Изменились зависимости → обновить прямой список и lock. Python: `backend/requirements.txt`, `backend/requirements-dev.txt` и заново снять `backend/requirements.lock` командой `pip freeze` из `.venv`. Node: `frontend/package.json` и `frontend/package-lock.json`. Версии языков: `.python-version` (3.12.7) и `.nvmrc` (22, образ страниц; локальный Node может быть новее). В том же изменении обновить `THIRD_PARTY_NOTICES`. Ruff и mypy остаются в dev-списке и в lock, не в образе API.
+- Изменились API, способ запуска, переменные окружения или сценарий проверки → обновить корневой `README.md` и, если меняется путь по экранам, `docs/verification.md`. Контракт полей остаётся в `docs/frontend/README.md`.
+- Появился новый сервис или меняется общий запуск в Docker → обновить заготовку `compose.yaml`. Сейчас это не способ запуска: сервисов в файле нет, `docker compose up` его не поднимает. Перед сдачей заменить файл одним проверенным способом поднять frontend и backend. Сервис API в этом способе обязан называться `backend`: nginx пересылает `/api` на `backend:8000`. Образы по отдельности описаны в `README.md` (`docker build`).
+- Отдельного файла с тестовыми данными нет. Карточки — в `backend/stubs.py`, аккаунт проверяющий создаёт регистрацией. Если это изменится, обновить `README.md`, `docs/verification.md` и `THIRD_PARTY_NOTICES`. Выдуманный датасет, компанию или позицию банка не добавлять.
+- `docs/architecture.md`, `docs/openapi.md`, `docs/data-model.md` и `docs/e2e.md` — заготовки. Дописывать по факту. Живая схема API — `/docs` у запущенного FastAPI. Большой статический дамп OpenAPI не сохранять.
+- Замороженная версия для жюри → хеш коммита или тег записывать только когда человек сказал, что версия заморожена. До этого хеш не выдумывать и не подставлять текущий HEAD. Коммиты после этой отметки не учитываются. Доступ аккаунту жюри `alfa-hack-2026` выдаёт человек, не агент.

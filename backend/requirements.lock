@@ -1,4 +1,5 @@
 # Полное дерево пакетов из .venv на Python 3.12.7.
+# Воспроизводимое окружение: pip install -r backend/requirements.lock
 # Образ API ставит только requirements.txt, не этот файл.
 # В файле есть и зависимости разработки: pytest, ruff, mypy.
 annotated-doc==0.0.5
