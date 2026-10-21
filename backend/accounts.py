@@ -6,24 +6,16 @@
 import hashlib
 import hmac
 import secrets
-from dataclasses import dataclass
 
+from pydantic import BaseModel, ConfigDict
+
+from backend.models import User
 from backend.stubs import DIRECTIONS, TEAMS, find_option
 
 
-@dataclass(frozen=True)
-class User:
-    id: str
-    name: str
-    email: str
-    team_id: str
-    team_name: str
-    direction_id: str
-    direction_name: str
+class _StoredUser(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
-
-@dataclass
-class _StoredUser:
     user: User
     password_hash: str
 
@@ -45,7 +37,9 @@ def _check_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(_hash_password(password, salt), stored)
 
 
-def register(name: str, email: str, password: str, team_id: str, direction_id: str) -> tuple[User | None, str | None]:
+def register(
+    name: str, email: str, password: str, team_id: str, direction_id: str
+) -> tuple[User | None, str | None]:
     clean_name = name.strip()
     clean_email = email.strip().lower()
     team = find_option(TEAMS, team_id)
@@ -67,7 +61,7 @@ def register(name: str, email: str, password: str, team_id: str, direction_id: s
         direction_id=direction.id,
         direction_name=direction.name,
     )
-    stored = _StoredUser(user, _hash_password(password))
+    stored = _StoredUser(user=user, password_hash=_hash_password(password))
     _users_by_email[clean_email] = stored
     _users_by_id[user.id] = stored
     return user, None

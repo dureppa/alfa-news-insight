@@ -9,4 +9,4 @@ alwaysApply: true
 
 Перед изменением страниц или API прочитать `docs/frontend/README.md`. Папка `agent/` — новостной агент команды, не эти инструкции.
 
-Новый тест API класть в `backend/tests`, тест страницы — в `frontend/tests`. Перед завершением запустить `just project-check`.
+Новый тест API класть в `backend/tests`, тест страницы — в `frontend/tests`. Модели Python — классы Pydantic, типы обязательны, `ruff` и `mypy` входят в `just project-check`. Перед завершением запустить `just project-check`.

@@ -10,11 +10,20 @@
 # Все проверки перед push
 default: project-check
 
-# Тесты API, тесты страниц и сборка фронтенда
-project-check: test-backend test-frontend build
+# Линтер и типы Python, тесты API, тесты страниц и сборка фронтенда
+project-check: lint typecheck test-backend test-frontend build
 
 # То же, что project-check
 check: project-check
+
+# Ruff: стиль и импорты Python
+lint:
+    .venv/bin/ruff check .
+    .venv/bin/ruff format --check .
+
+# mypy: аннотации и классы Pydantic
+typecheck:
+    .venv/bin/mypy
 
 # Тесты JSON API. Pytest сам берёт все файлы backend/tests.
 test-backend:

@@ -6,24 +6,23 @@
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.accounts import authenticate, get_user, register
+from backend.models import ApiModel, FeedbackRecord, Insight, InsightCard, OkOut, OptionsOut, User
 from backend.stubs import directions, get_insight, list_insights, teams
 
 app = FastAPI(title="Alfa News Insight")
 app.add_middleware(SessionMiddleware, secret_key="dev-only-alfa-news-insight", same_site="lax")
 
 
-class LoginIn(BaseModel):
+class LoginIn(ApiModel):
     email: str = ""
     password: str = ""
 
 
-class RegisterIn(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
+class RegisterIn(ApiModel):
     name: str = ""
     email: str = ""
     password: str = ""
@@ -31,158 +30,110 @@ class RegisterIn(BaseModel):
     direction_id: str = Field("", alias="directionId")
 
 
-def current_user(request: Request):
-    user_id = request.session.get("user_id")
-    if not user_id:
-        return None
-    user = get_user(user_id)
-    if user is None:
-        request.session.clear()
-    return user
-
-
-def user_payload(user) -> dict:
-    return {
-        "id": user.id,
-        "name": user.name,
-        "email": user.email,
-        "teamId": user.team_id,
-        "teamName": user.team_name,
-        "directionId": user.direction_id,
-        "directionName": user.direction_name,
-    }
-
-
-def evidence_payload(evidence) -> dict | None:
-    if evidence is None:
-        return None
-    return {
-        "label": evidence.label,
-        "publishedAt": evidence.published_at,
-        "page": evidence.page,
-        "url": evidence.url,
-    }
-
-
-def insight_payload(item, *, brief: bool) -> dict:
-    payload = {
-        "id": item.id,
-        "fields": [{"id": field.id, "value": field.value} for field in item.fields],
-    }
-    if brief:
-        return payload
-    payload["sections"] = [
-        {
-            "id": section.id,
-            "body": section.body,
-            "evidence": evidence_payload(section.evidence),
-        }
-        for section in item.sections
-    ]
-    payload["followups"] = [
-        {
-            "question": followup.question,
-            "answer": followup.answer,
-            "evidence": evidence_payload(followup.evidence),
-        }
-        for followup in item.followups
-    ]
-    return payload
-
-
-class FeedbackIn(BaseModel):
+class FeedbackIn(ApiModel):
     useful: bool
     comment: str = ""
 
 
-_feedback: list[dict] = []
+_feedback: list[FeedbackRecord] = []
 
 
 def clear_feedback() -> None:
     _feedback.clear()
 
 
-def feedback_items() -> list[dict]:
+def feedback_items() -> list[FeedbackRecord]:
     return list(_feedback)
+
+
+def current_user(request: Request) -> User | None:
+    raw_id = request.session.get("user_id")
+    if not isinstance(raw_id, str) or not raw_id:
+        return None
+    user = get_user(raw_id)
+    if user is None:
+        request.session.clear()
+    return user
 
 
 def error(message: str, status_code: int) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status_code)
 
 
+def as_card(item: Insight) -> InsightCard:
+    return InsightCard(id=item.id, fields=item.fields)
+
+
 @app.get("/api/options")
-def options():
-    return {
-        "teams": [{"id": item.id, "name": item.name} for item in teams()],
-        "directions": [{"id": item.id, "name": item.name} for item in directions()],
-    }
+def options() -> OptionsOut:
+    return OptionsOut(teams=teams(), directions=directions())
 
 
-@app.get("/api/me")
-def me(request: Request):
+@app.get("/api/me", response_model=User)
+def me(request: Request) -> User | JSONResponse:
     user = current_user(request)
     if user is None:
         return error("Нужно войти.", 401)
-    return user_payload(user)
+    return user
 
 
-@app.post("/api/login")
-def login(request: Request, body: LoginIn):
+@app.post("/api/login", response_model=User)
+def login(request: Request, body: LoginIn) -> User | JSONResponse:
     user, message = authenticate(body.email, body.password)
     if message or user is None:
         return error(message or "Неверная почта или пароль.", 400)
     request.session["user_id"] = user.id
-    return user_payload(user)
+    return user
 
 
-@app.post("/api/register")
-def signup(request: Request, body: RegisterIn):
+@app.post("/api/register", response_model=User)
+def signup(request: Request, body: RegisterIn) -> User | JSONResponse:
     user, message = register(body.name, body.email, body.password, body.team_id, body.direction_id)
     if message or user is None:
         return error(message or "Не удалось создать аккаунт.", 400)
     request.session["user_id"] = user.id
-    return user_payload(user)
+    return user
 
 
 @app.post("/api/logout")
-def logout(request: Request):
+def logout(request: Request) -> OkOut:
     request.session.clear()
-    return {"ok": True}
+    return OkOut()
 
 
-@app.get("/api/insights")
-def insights(request: Request):
+@app.get("/api/insights", response_model=list[InsightCard])
+def insights(request: Request) -> list[InsightCard] | JSONResponse:
     user = current_user(request)
     if user is None:
         return error("Нужно войти.", 401)
     items = list_insights(user.team_name, user.direction_name)
-    return [insight_payload(item, brief=True) for item in items]
+    return [as_card(item) for item in items]
 
 
-@app.post("/api/insights/{insight_id}/feedback")
-def insight_feedback(request: Request, insight_id: str, body: FeedbackIn):
+@app.post("/api/insights/{insight_id}/feedback", response_model=OkOut)
+def insight_feedback(request: Request, insight_id: str, body: FeedbackIn) -> OkOut | JSONResponse:
     user = current_user(request)
     if user is None:
         return error("Нужно войти.", 401)
     if get_insight(insight_id, user.team_name, user.direction_name) is None:
         return error("Такой карточки нет.", 404)
     _feedback.append(
-        {
-            "insightId": insight_id,
-            "userId": user.id,
-            "useful": body.useful,
-            "comment": body.comment.strip(),
-        }
+        FeedbackRecord(
+            insight_id=insight_id,
+            user_id=user.id,
+            useful=body.useful,
+            comment=body.comment.strip(),
+        )
     )
-    return {"ok": True}
+    return OkOut()
 
 
-@app.get("/api/insights/{insight_id}")
-def insight(request: Request, insight_id: str):
+@app.get("/api/insights/{insight_id}", response_model=Insight)
+def insight(request: Request, insight_id: str) -> Insight | JSONResponse:
     user = current_user(request)
     if user is None:
         return error("Нужно войти.", 401)
     item = get_insight(insight_id, user.team_name, user.direction_name)
     if item is None:
         return error("Такой карточки нет.", 404)
-    return insight_payload(item, brief=False)
+    return item

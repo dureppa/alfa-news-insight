@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from backend.accounts import clear_users
 from backend.app import feedback_items
@@ -7,12 +8,16 @@ CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
 
 
-def _field(item: dict, field_id: str) -> str:
-    return next(field["value"] for field in item["fields"] if field["id"] == field_id)
+def _field(item: dict[str, Any], field_id: str) -> str:
+    value = next(field["value"] for field in item["fields"] if field["id"] == field_id)
+    assert isinstance(value, str)
+    return value
 
 
-def _section(item: dict, section_id: str) -> dict:
-    return next(section for section in item["sections"] if section["id"] == section_id)
+def _section(item: dict[str, Any], section_id: str) -> dict[str, Any]:
+    section = next(section for section in item["sections"] if section["id"] == section_id)
+    assert isinstance(section, dict)
+    return section
 
 
 def test_insights_require_a_session(client):
@@ -115,13 +120,17 @@ def test_feedback_requires_a_session_and_a_known_card(client, register):
 
     register()
     user_id = client.get("/api/me").json()["id"]
-    missing = client.post("/api/insights/missing/feedback", json={"useful": False, "comment": "Мало фактов"})
-    saved = client.post("/api/insights/rate/feedback", json={"useful": False, "comment": "  Мало фактов  "})
+    missing = client.post(
+        "/api/insights/missing/feedback", json={"useful": False, "comment": "Мало фактов"}
+    )
+    saved = client.post(
+        "/api/insights/rate/feedback", json={"useful": False, "comment": "  Мало фактов  "}
+    )
 
     assert missing.status_code == 404
     assert saved.status_code == 200
     assert saved.json() == {"ok": True}
-    assert feedback_items() == [
+    assert [item.model_dump(by_alias=True) for item in feedback_items()] == [
         {
             "insightId": "rate",
             "userId": user_id,
