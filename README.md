@@ -7,6 +7,8 @@
 - [`pdf_ingestion/`](pdf_ingestion/README.md) — подготовка PDF к импорту.
 - `agent/` — каталог будущего агентного компонента.
 
+[План агента для MVP: инструменты, сценарий и порядок реализации](docs/agent-mvp-plan.md).
+
 ## Запуск PDF-парсера
 
 Для команды основной способ запуска — Docker: Python, Tesseract и Ghostscript
