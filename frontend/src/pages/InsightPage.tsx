@@ -6,73 +6,98 @@ import { CardContent } from "../components/CardContent";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
 import { Feedback } from "../components/Feedback";
-import { Header } from "../components/Header";
+import { RetryNotice } from "../components/RetryNotice";
+import { SkeletonStack } from "../components/SkeletonStack";
 import { sectionsForView } from "../protocol";
-import type { Insight } from "../types";
+import type { Insight, InsightCard } from "../types";
+
+type DetailSnapshot =
+  | { key: string; status: "ready"; insight: Insight }
+  | { key: string; status: "partial"; card: InsightCard }
+  | { key: string; status: "error"; message: string };
 
 export function InsightPage() {
   const { insightId = "" } = useParams();
-  const [insight, setInsight] = useState<Insight | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loadedId, setLoadedId] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [snapshot, setSnapshot] = useState<DetailSnapshot | null>(null);
+  const requestKey = `${insightId}:${attempt}`;
 
   useEffect(() => {
     let active = true;
     fetchInsight(insightId)
-      .then((item) => {
+      .then((result) => {
         if (!active) return;
-        setInsight(item);
-        setError(null);
-        setLoadedId(insightId);
+        setSnapshot(
+          result.partial
+            ? { key: requestKey, status: "partial", card: result.card }
+            : { key: requestKey, status: "ready", insight: result.insight },
+        );
       })
       .catch((reason: unknown) => {
         if (!active) return;
-        setInsight(null);
-        setError(reason instanceof ApiError ? reason.message : copy.insightMissing);
-        setLoadedId(insightId);
+        setSnapshot({
+          key: requestKey,
+          status: "error",
+          message: reason instanceof ApiError ? reason.message : copy.insightMissing,
+        });
       });
     return () => {
       active = false;
     };
-  }, [insightId]);
+  }, [insightId, requestKey]);
 
-  const ready = loadedId === insightId;
-  const shown = ready ? insight : null;
-  const shownError = ready ? error : null;
-  const sections = shown ? sectionsForView(shown.sections) : [];
+  function retry() {
+    setAttempt((current) => current + 1);
+  }
+
+  const current = snapshot?.key === requestKey ? snapshot : null;
+  const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
 
   return (
-    <>
-      <Header />
-      <main className="page article">
-        <Link className="back" to="/home">
-          {copy.backToCards}
-        </Link>
-        {shownError ? <p className="form-error">{shownError}</p> : null}
-        {!shown && !shownError ? <p className="status">{copy.openingInsight}</p> : null}
-        {shown ? (
-          <div className="rise" key={shown.id}>
-            <header className="page-head">
-              <CardContent fields={shown.fields} surface="detail" titleAs="h1" />
-            </header>
-            <section className="blocks">
-              {sections.map((section) => (
-                <article key={section.id}>
-                  <h2>{section.title}</h2>
-                  {section.body ? (
-                    <p>{section.body}</p>
-                  ) : (
-                    <p className="missing">{section.emptyText}</p>
-                  )}
-                  {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
-                </article>
-              ))}
-            </section>
-            {shown.followups.length > 0 ? <FollowUps items={shown.followups} /> : null}
-            <Feedback insightId={shown.id} />
-          </div>
-        ) : null}
-      </main>
-    </>
+    <main className="page article">
+      <Link className="back" to="/home">
+        {copy.backToCards}
+      </Link>
+      {current?.status === "error" ? (
+        <RetryNotice message={current.message} onRetry={retry} />
+      ) : null}
+      {current?.status === "partial" ? (
+        <>
+          <header className="page-head">
+            <CardContent fields={current.card.fields} surface="detail" titleAs="h1" />
+          </header>
+          <section className="blocks">
+            <RetryNotice message={copy.analysisMissing} onRetry={retry} />
+          </section>
+        </>
+      ) : null}
+      {current?.status === "ready" ? (
+        <div className="rise" key={current.insight.id}>
+          <header className="page-head">
+            <CardContent fields={current.insight.fields} surface="detail" titleAs="h1" />
+          </header>
+          <section className="blocks">
+            {sections.map((section) => (
+              <article key={section.id}>
+                <h2>{section.title}</h2>
+                {section.body ? (
+                  <p>{section.body}</p>
+                ) : (
+                  <p className="missing">{section.emptyText}</p>
+                )}
+                {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
+              </article>
+            ))}
+          </section>
+          {current.insight.followups.length > 0 ? (
+            <FollowUps items={current.insight.followups} />
+          ) : null}
+          <Feedback insightId={current.insight.id} />
+        </div>
+      ) : null}
+      {!current ? (
+        <SkeletonStack heights={["96px", "140px", "140px"]} label={copy.openingInsight} />
+      ) : null}
+    </main>
   );
 }

@@ -1,5 +1,14 @@
 import { copy } from "./copy";
-import type { Insight, InsightCard, Option, User } from "./types";
+import type {
+  CardField,
+  Evidence,
+  FollowUp,
+  Insight,
+  InsightCard,
+  InsightSection,
+  Option,
+  User,
+} from "./types";
 
 export class ApiError extends Error {}
 
@@ -59,12 +68,118 @@ export function logout(): Promise<{ ok: boolean }> {
   return request("/api/logout", { method: "POST" });
 }
 
-export function fetchInsights(): Promise<InsightCard[]> {
-  return request("/api/insights");
+export type FeedLoad = {
+  cards: InsightCard[];
+  partial: boolean;
+};
+
+export type InsightLoad =
+  { partial: true; card: InsightCard } | { partial: false; insight: Insight };
+
+function readField(value: unknown): CardField | null {
+  if (!value || typeof value !== "object") return null;
+  const field = value as { id?: unknown; value?: unknown };
+  if (typeof field.id !== "string" || typeof field.value !== "string") return null;
+  return { id: field.id, value: field.value };
 }
 
-export function fetchInsight(id: string): Promise<Insight> {
-  return request(`/api/insights/${id}`);
+function readCard(value: unknown): InsightCard | null {
+  if (!value || typeof value !== "object") return null;
+  const card = value as { id?: unknown; fields?: unknown };
+  if (typeof card.id !== "string" || !Array.isArray(card.fields)) return null;
+  return {
+    id: card.id,
+    fields: card.fields.flatMap((item) => {
+      const field = readField(item);
+      return field ? [field] : [];
+    }),
+  };
+}
+
+function readEvidence(value: unknown): Evidence | null {
+  if (!value || typeof value !== "object") return null;
+  const evidence = value as {
+    label?: unknown;
+    publishedAt?: unknown;
+    page?: unknown;
+    url?: unknown;
+  };
+  if (typeof evidence.label !== "string") return null;
+  return {
+    label: evidence.label,
+    publishedAt: typeof evidence.publishedAt === "string" ? evidence.publishedAt : null,
+    page: typeof evidence.page === "number" ? evidence.page : null,
+    url: typeof evidence.url === "string" ? evidence.url : null,
+  };
+}
+
+function readSection(value: unknown): InsightSection | null {
+  if (!value || typeof value !== "object") return null;
+  const section = value as { id?: unknown; body?: unknown; evidence?: unknown; title?: unknown };
+  if (typeof section.id !== "string") return null;
+  if (section.body !== null && section.body !== undefined && typeof section.body !== "string") {
+    return null;
+  }
+  return {
+    id: section.id,
+    body: typeof section.body === "string" ? section.body : null,
+    evidence: readEvidence(section.evidence),
+    ...(typeof section.title === "string" ? { title: section.title } : {}),
+  };
+}
+
+function readFollowUp(value: unknown): FollowUp | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as { question?: unknown; answer?: unknown; evidence?: unknown };
+  if (typeof item.question !== "string" || typeof item.answer !== "string") return null;
+  return {
+    question: item.question,
+    answer: item.answer,
+    evidence: readEvidence(item.evidence),
+  };
+}
+
+export async function fetchInsights(): Promise<FeedLoad> {
+  const data = await request<unknown>("/api/insights");
+  if (!Array.isArray(data)) {
+    throw new ApiError(copy.cardsMissing);
+  }
+  const cards: InsightCard[] = [];
+  let skipped = 0;
+  for (const item of data) {
+    const card = readCard(item);
+    if (card) cards.push(card);
+    else skipped += 1;
+  }
+  return { cards, partial: skipped > 0 };
+}
+
+export async function fetchInsight(id: string): Promise<InsightLoad> {
+  const data = await request<unknown>(`/api/insights/${id}`);
+  const card = readCard(data);
+  if (!card) {
+    throw new ApiError(copy.insightMissing);
+  }
+  const record = data as { sections?: unknown; followups?: unknown };
+  if (!Array.isArray(record.sections)) {
+    return { partial: true, card };
+  }
+  return {
+    partial: false,
+    insight: {
+      ...card,
+      sections: record.sections.flatMap((item) => {
+        const section = readSection(item);
+        return section ? [section] : [];
+      }),
+      followups: Array.isArray(record.followups)
+        ? record.followups.flatMap((item) => {
+            const followUp = readFollowUp(item);
+            return followUp ? [followUp] : [];
+          })
+        : [],
+    },
+  };
 }
 
 export function sendFeedback(

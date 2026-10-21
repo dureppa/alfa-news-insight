@@ -313,4 +313,192 @@ describe("pages", () => {
       await screen.findByText("Спасибо. Оценка сохранена для проверки качества."),
     ).toBeInTheDocument();
   });
+
+  it("reserves space while the feed is loading", async () => {
+    let releaseInsights: (response: Response) => void = () => {};
+    const insightsGate = new Promise<Response>((resolve) => {
+      releaseInsights = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") return insightsGate;
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/home");
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Собираем карточки…");
+    const placeholders = status.querySelectorAll(".skeleton-card");
+    expect(placeholders.length).toBeGreaterThan(1);
+    const reserved = Number.parseFloat((placeholders[0] as HTMLElement).style.minHeight);
+    expect(reserved).toBeGreaterThan(0);
+    releaseInsights(json(feed));
+  });
+
+  it("explains an empty feed instead of leaving a blank list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") return json([]);
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/home");
+
+    expect(
+      await screen.findByText("Сейчас нет приоритетных карточек для вашей команды и направления."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Попробовать снова" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ставка/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a feed error and loads the cards again from the retry button", async () => {
+    let insightCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") {
+          insightCalls += 1;
+          if (insightCalls === 1) return json({ error: "Карточки не загрузились." }, 500);
+          return json(feed);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Карточки не загрузились.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("keeps usable cards and retries when part of the feed is unusable", async () => {
+    let insightCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights") {
+          insightCalls += 1;
+          if (insightCalls === 1) {
+            return json([feed[0], { id: "broken" }, { id: 7, fields: [] }, null]);
+          }
+          return json(feed);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Остальные карточки не загрузились.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "broken" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByText("Остальные карточки не загрузились.")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("reserves space while a card is opening", async () => {
+    let releaseInsight: (response: Response) => void = () => {};
+    const insightGate = new Promise<Response>((resolve) => {
+      releaseInsight = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") return insightGate;
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/insights/rate");
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Открываем разбор…");
+    const reserved = Number.parseFloat(
+      (status.querySelector(".skeleton-card") as HTMLElement).style.minHeight,
+    );
+    expect(reserved).toBeGreaterThan(0);
+    releaseInsight(json(detail));
+  });
+
+  it("shows the card fields and retries when the analysis block is missing", async () => {
+    let insightCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") {
+          insightCalls += 1;
+          if (insightCalls === 1) {
+            return json({ id: "rate", fields: feed[0].fields, followups: detail.followups });
+          }
+          return json(detail);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ставка" }).tagName).toBe("H1");
+    expect(screen.getByRole("alert")).toHaveTextContent("Разбор не загрузился.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Что произошло" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Позиция банка" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Уточнения по этому разбору" }),
+    ).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(screen.queryByText("Разбор не загрузился.")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("shows a full-page detail error and refetches from the retry button", async () => {
+    let insightCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/me") return json(user);
+        if (path === "/api/insights/rate") {
+          insightCalls += 1;
+          if (insightCalls === 1) return json({ error: "Такой карточки нет." }, 404);
+          return json(detail);
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Такой карточки нет.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
 });

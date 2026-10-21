@@ -5,6 +5,7 @@
   --muted: #667085;
   --line: #e4e7ec;
   --red: #ef3124;
+  --red-button: #e22e22;
   --red-dark: #c6281d;
   --shadow: 0 10px 30px rgba(22, 22, 22, 0.06);
   --radius: 18px;
@@ -172,7 +173,7 @@ button {
   border: 0;
   border-radius: 12px;
   padding: 12px 16px;
-  background: var(--red);
+  background: var(--red-button);
   color: white;
   font-weight: 700;
   cursor: pointer;
@@ -188,12 +189,31 @@ button.ghost {
 
 button.ghost:hover { background: #f8f8f8; }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
 .form-error {
   padding: 10px 12px;
   border-radius: 12px;
   background: #fff1f2;
   color: #9f1239;
 }
+
+.retry-alert {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.retry-alert p { margin: 0; }
+
+.cards + .retry-alert { margin-top: 14px; }
 
 .blocks { display: grid; gap: 12px; }
 .blocks article, .followups { padding: 18px 20px; }
@@ -266,6 +286,34 @@ button.ghost:hover { background: #f8f8f8; }
 
 .article { width: min(760px, calc(100% - 32px)); }
 .status { padding: 12px 0; }
+
+.empty-note {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.skeleton-stack { display: grid; gap: 14px; }
+
+.skeleton-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #e7ebf0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 .rise { animation: rise 0.45s ease both; }
 
