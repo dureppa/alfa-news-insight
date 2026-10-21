@@ -1,10 +1,10 @@
 """Sequential, resumable preparation and a separate import of a batch snapshot."""
 
-from contextlib import contextmanager
-from dataclasses import asdict
 import fcntl
 import json
 import os
+from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
@@ -12,14 +12,24 @@ from uuid import uuid4
 import psycopg
 
 from alfa_pdf_ingestion.database import (
-    database_error_message, find_processed_result, import_manifest, reuse_processed_result,
+    database_error_message,
+    find_processed_result,
+    import_manifest,
+    reuse_processed_result,
 )
 from alfa_pdf_ingestion.manifest import (
-    _invalid_constant, _unique_object, canonical_sha256,
-    load_manifest, manifest_processing_profile, with_source_metadata,
+    _invalid_constant,
+    _unique_object,
+    canonical_sha256,
+    load_manifest,
+    manifest_processing_profile,
+    with_source_metadata,
 )
 from alfa_pdf_ingestion.pipeline import (
-    PreparationError, _sha256, get_processing_profile, prepare_pdf,
+    PreparationError,
+    _sha256,
+    get_processing_profile,
+    prepare_pdf,
 )
 
 REPORT_VERSION = 2
@@ -32,8 +42,11 @@ class BatchError(ValueError):
 
 def _read_json(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"),
-                          object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
+        data = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_invalid_constant,
+        )
         if not isinstance(data, dict):
             raise ValueError("Ожидался объект JSON.")
         return data
@@ -45,8 +58,9 @@ def _write_json(path: Path, data: dict) -> None:
     # Replace the report atomically on the same filesystem, including on interruption.
     temp = None
     try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", prefix=".report-",
-                                dir=path.parent, delete=False) as stream:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", prefix=".report-", dir=path.parent, delete=False
+        ) as stream:
             temp = Path(stream.name)
             json.dump(data, stream, ensure_ascii=False, indent=2, allow_nan=False)
             stream.write("\n")
@@ -65,7 +79,9 @@ def _batch_lock(root: Path):
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise BatchError("Эта выходная директория уже занята подготовкой или импортом.") from exc
+            raise BatchError(
+                "Эта выходная директория уже занята подготовкой или импортом."
+            ) from exc
         try:
             yield
         finally:
@@ -115,32 +131,52 @@ def prepare_directory(input_dir: Path, output_dir: Path, *, dsn: str | None = No
         raise BatchError("Входная директория не найдена.")
     if root == source_root:
         raise BatchError("Входная и выходная директории должны различаться.")
-    sources = sorted((p for p in source_root.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"),
-                     key=lambda p: p.name)
+    sources = sorted(
+        (p for p in source_root.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"),
+        key=lambda p: p.name,
+    )
     if not sources:
         raise BatchError("В директории нет PDF; вложенные каталоги не обходятся.")
     root.mkdir(parents=True, exist_ok=True)
     with _batch_lock(root):
         profile = get_processing_profile()
         profile_sha = canonical_sha256(profile)
-        report = {"schema_version": REPORT_VERSION, "complete": False,
-                  "processing_profile": profile, "cache_rejected": 0, "entries": []}
+        report = {
+            "schema_version": REPORT_VERSION,
+            "complete": False,
+            "processing_profile": profile,
+            "cache_rejected": 0,
+            "entries": [],
+        }
         _write_json(root / "batch-report.json", report)
         try:
             for source in sources:
-                entry = {"input_file": source.name, "source": None, "status": "failed",
-                         "manifest": None, "database_result": None,
-                         "error": None, "cache_rejected": 0}
+                entry = {
+                    "input_file": source.name,
+                    "source": None,
+                    "status": "failed",
+                    "manifest": None,
+                    "database_result": None,
+                    "error": None,
+                    "cache_rejected": 0,
+                }
                 report["entries"].append(entry)
                 try:
                     source_sha = _sha256(source)
-                    entry["source"] = {"original_filename": source.name, "sha256": source_sha,
-                                       "title": None, "source_url": None, "published_at": None}
+                    entry["source"] = {
+                        "original_filename": source.name,
+                        "sha256": source_sha,
+                        "title": None,
+                        "source_url": None,
+                        "published_at": None,
+                    }
                     if dsn is not None:
                         stored = find_processed_result(dsn, entry["source"], profile)
                         if stored is not None:
                             if _sha256(source) != source_sha:
-                                raise BatchError("Входной PDF изменился во время проверки PostgreSQL.")
+                                raise BatchError(
+                                    "Входной PDF изменился во время проверки PostgreSQL."
+                                )
                             entry["database_result"] = asdict(stored)
                             entry["status"] = "stored"
                             print(f"{entry['input_file']}: stored", flush=True)
@@ -167,13 +203,20 @@ def prepare_directory(input_dir: Path, output_dir: Path, *, dsn: str | None = No
                         prepare_pdf(source, attempt)
                         manifest_path = attempt / "document.json"
                         manifest = load_manifest(manifest_path)
-                        if (manifest.data["source"]["sha256"] != source_sha or
-                                canonical_sha256(_stored_profile(manifest.data)) != profile_sha):
-                            raise BatchError("Входной файл или профиль изменился во время подготовки.")
-                        _write_json(attempt / "bundle-receipt.json", {
-                            "schema_version": 1,
-                            "sha256": {name: _sha256(attempt / name) for name in BUNDLE_FILES},
-                        })
+                        if (
+                            manifest.data["source"]["sha256"] != source_sha
+                            or canonical_sha256(_stored_profile(manifest.data)) != profile_sha
+                        ):
+                            raise BatchError(
+                                "Входной файл или профиль изменился во время подготовки."
+                            )
+                        _write_json(
+                            attempt / "bundle-receipt.json",
+                            {
+                                "schema_version": 1,
+                                "sha256": {name: _sha256(attempt / name) for name in BUNDLE_FILES},
+                            },
+                        )
                         entry["status"] = "prepared"
                     entry["manifest"] = str(manifest_path.relative_to(root))
                 except psycopg.Error as exc:
@@ -193,32 +236,51 @@ def prepare_directory(input_dir: Path, output_dir: Path, *, dsn: str | None = No
 
 def _preparation_report(root: Path) -> dict:
     report = _read_json(root / "batch-report.json")
-    if type(report.get("schema_version")) is not int or report["schema_version"] not in (1, REPORT_VERSION):
+    if type(report.get("schema_version")) is not int or report["schema_version"] not in (
+        1,
+        REPORT_VERSION,
+    ):
         raise BatchError("Неизвестная версия batch-report.json.")
     if report.get("complete") is not True:
         raise BatchError("Подготовка прервана: сначала повторите prepare.")
-    if not isinstance(report.get("processing_profile"), dict) or not isinstance(report.get("entries"), list):
+    if not isinstance(report.get("processing_profile"), dict) or not isinstance(
+        report.get("entries"), list
+    ):
         raise BatchError("Некорректный отчёт подготовки batch.")
     if not report["entries"]:
         raise BatchError("Отчёт не содержит входных файлов.")
     for entry in report["entries"]:
-        allowed = ("prepared", "reused", "failed", "stored") if report["schema_version"] == 2 else ("prepared", "reused", "failed")
-        if (not isinstance(entry, dict) or not isinstance(entry.get("input_file"), str) or
-                entry.get("status") not in allowed):
+        allowed = (
+            ("prepared", "reused", "failed", "stored")
+            if report["schema_version"] == 2
+            else ("prepared", "reused", "failed")
+        )
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("input_file"), str)
+            or entry.get("status") not in allowed
+        ):
             raise BatchError("Некорректный элемент отчёта подготовки.")
     return report
 
 
 def _database_reference(item: dict) -> dict:
     reference = item.get("database_result")
-    if (item.get("manifest") is not None or not isinstance(reference, dict) or
-            set(reference) != {"document_id", "processing_result_id", "result_sha256", "page_count"}):
+    if (
+        item.get("manifest") is not None
+        or not isinstance(reference, dict)
+        or set(reference) != {"document_id", "processing_result_id", "result_sha256", "page_count"}
+    ):
         raise BatchError("Некорректная ссылка на результат PostgreSQL.")
     for field in ("document_id", "processing_result_id", "page_count"):
         if type(reference[field]) is not int or reference[field] <= 0:
             raise BatchError("Некорректный идентификатор или число страниц PostgreSQL.")
     digest = reference["result_sha256"]
-    if not isinstance(digest, str) or len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
         raise BatchError("Некорректный SHA256 результата PostgreSQL.")
     return reference
 
@@ -242,12 +304,17 @@ def import_directory(dsn: str, root: Path) -> dict:
                     continue
                 try:
                     source = item.get("source")
-                    if not isinstance(source, dict) or source.get("original_filename") != item["input_file"]:
+                    if (
+                        not isinstance(source, dict)
+                        or source.get("original_filename") != item["input_file"]
+                    ):
                         raise BatchError("Метаданные не соответствуют входному файлу.")
                     if item["status"] == "stored":
                         reference = _database_reference(item)
                         result = reuse_processed_result(
-                            dsn, source, prepared["processing_profile"],
+                            dsn,
+                            source,
+                            prepared["processing_profile"],
                             processing_result_id=reference["processing_result_id"],
                             result_sha256=reference["result_sha256"],
                         )
@@ -255,7 +322,9 @@ def import_directory(dsn: str, root: Path) -> dict:
                         path = _within(root, item.get("manifest"))
                         if path.name != "document.json":
                             raise BatchError("Ожидался путь к document.json.")
-                        manifest = _check_bundle(path, source.get("sha256"), prepared["processing_profile"])
+                        manifest = _check_bundle(
+                            path, source.get("sha256"), prepared["processing_profile"]
+                        )
                         result = import_manifest(dsn, with_source_metadata(manifest, source))
                     entry.update(asdict(result))
                     entry["status"] = "imported" if result.created_result else "existing"

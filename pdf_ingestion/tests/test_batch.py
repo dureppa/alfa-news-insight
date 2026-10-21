@@ -1,16 +1,15 @@
 """Batch behavior without native OCR, PostgreSQL, or container side effects."""
 
-from copy import deepcopy
 import fcntl
 import json
-from pathlib import Path
 import shutil
-from tempfile import TemporaryDirectory
 import unittest
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import psycopg
-
 from alfa_pdf_ingestion import batch, pipeline
 from alfa_pdf_ingestion.database import ImportResult
 from alfa_pdf_ingestion.manifest import load_manifest
@@ -25,16 +24,21 @@ class BatchTests(unittest.TestCase):
         self.input = self.root / "input"
         self.input.mkdir()
         self.output = self.root / "batch"
-        self.ocr = self.enterContext(patch(
-            "alfa_pdf_ingestion.pipeline._run_ocr",
-            side_effect=lambda source, destination: (
-                shutil.copyfile(source, destination), "tesseract-test"
-            )[1],
-        ))
-        self.enterContext(patch(
-            "alfa_pdf_ingestion.pipeline._tesseract_version",
-            return_value="tesseract-test",
-        ))
+        self.ocr = self.enterContext(
+            patch(
+                "alfa_pdf_ingestion.pipeline._run_ocr",
+                side_effect=lambda source, destination: (
+                    shutil.copyfile(source, destination),
+                    "tesseract-test",
+                )[1],
+            )
+        )
+        self.enterContext(
+            patch(
+                "alfa_pdf_ingestion.pipeline._tesseract_version",
+                return_value="tesseract-test",
+            )
+        )
 
     def manifest_path(self, entry):
         return self.output / entry["manifest"]
@@ -130,7 +134,9 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(self.ocr.call_count, previous_ocr_calls + 2)
                 self.assertEqual(second["entries"][0]["status"], "prepared")
                 self.assertGreaterEqual(second["cache_rejected"], 1)
-                self.assertNotEqual(second["entries"][0]["manifest"], first["entries"][0]["manifest"])
+                self.assertNotEqual(
+                    second["entries"][0]["manifest"], first["entries"][0]["manifest"]
+                )
                 self.assertEqual(damaged.read_bytes(), damaged_bytes)
                 self.assertEqual(old_receipt.read_bytes(), receipt_before)
                 self.assertTrue((old_manifest.parent / "source.pdf").is_file())
@@ -141,14 +147,16 @@ class BatchTests(unittest.TestCase):
 
         with (self.output / ".batch.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with patch("alfa_pdf_ingestion.batch.get_processing_profile") as profile:
-                with patch("alfa_pdf_ingestion.batch.import_manifest") as importer:
-                    with self.assertRaises(batch.BatchError):
-                        batch.prepare_directory(self.input, self.output)
-                    with self.assertRaises(batch.BatchError):
-                        batch.import_directory("unused-test-dsn", self.output)
-                    profile.assert_not_called()
-                    importer.assert_not_called()
+            with (
+                patch("alfa_pdf_ingestion.batch.get_processing_profile") as profile,
+                patch("alfa_pdf_ingestion.batch.import_manifest") as importer,
+            ):
+                with self.assertRaises(batch.BatchError):
+                    batch.prepare_directory(self.input, self.output)
+                with self.assertRaises(batch.BatchError):
+                    batch.import_directory("unused-test-dsn", self.output)
+                profile.assert_not_called()
+                importer.assert_not_called()
 
         self.ocr.assert_not_called()
         self.assertFalse((self.output / "batch-report.json").exists())
@@ -179,7 +187,9 @@ class BatchTests(unittest.TestCase):
             imported = batch.import_directory("unused-test-dsn", self.output)
         self.assertEqual(importer.call_count, 2)
         self.assertEqual(imported["entries"][0]["status"], "not_prepared")
-        self.assertEqual([entry["status"] for entry in imported["entries"][1:]], ["imported", "imported"])
+        self.assertEqual(
+            [entry["status"] for entry in imported["entries"][1:]], ["imported", "imported"]
+        )
 
     def test_import_retry_reuses_results_and_rebinds_each_source_filename(self):
         source = self.input / "first.pdf"
@@ -241,9 +251,11 @@ class BatchTests(unittest.TestCase):
         interrupted_report = deepcopy(prepared)
         interrupted_report["complete"] = False
         report_path.write_text(json.dumps(interrupted_report), encoding="utf-8")
-        with patch("alfa_pdf_ingestion.batch.import_manifest") as importer:
-            with self.assertRaises(batch.BatchError):
-                batch.import_directory(dsn, self.output)
+        with (
+            patch("alfa_pdf_ingestion.batch.import_manifest") as importer,
+            self.assertRaises(batch.BatchError),
+        ):
+            batch.import_directory(dsn, self.output)
         importer.assert_not_called()
         report_path.write_text(finished_report, encoding="utf-8")
 

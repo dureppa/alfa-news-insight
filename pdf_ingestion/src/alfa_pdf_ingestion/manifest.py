@@ -1,11 +1,11 @@
 """Validate an existing preparation bundle without changing it or running OCR."""
 
-from dataclasses import dataclass
-from datetime import date, datetime
 import hashlib
 import json
-from pathlib import Path
 import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
 
 
 class ManifestError(ValueError):
@@ -20,8 +20,9 @@ class ValidatedManifest:
 
 
 def canonical_sha256(value: object) -> str:
-    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
-                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+    encoded = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -83,8 +84,9 @@ def _validate(data: dict):
     _check_strings(data)
 
     source = data["source"]
-    _object(source, {"original_filename", "sha256", "title", "source_url",
-                     "published_at"}, "source")
+    _object(
+        source, {"original_filename", "sha256", "title", "source_url", "published_at"}, "source"
+    )
     _text(source["original_filename"], "source.original_filename")
     if not source["original_filename"]:
         raise ManifestError("Пустое имя исходного файла.")
@@ -100,17 +102,34 @@ def _validate(data: dict):
             raise ManifestError("Дата публикации должна иметь формат YYYY-MM-DD.") from exc
 
     processing = data["processing"]
-    _object(processing, {"pipeline_version", "ocrmypdf_version", "tesseract_version",
-                         "pypdf_version", "languages", "ocr_settings", "processed_at"}, "processing")
+    _object(
+        processing,
+        {
+            "pipeline_version",
+            "ocrmypdf_version",
+            "tesseract_version",
+            "pypdf_version",
+            "languages",
+            "ocr_settings",
+            "processed_at",
+        },
+        "processing",
+    )
     for field in ("pipeline_version", "ocrmypdf_version", "tesseract_version", "pypdf_version"):
         _text(processing[field], f"processing.{field}")
         if not processing[field]:
             raise ManifestError(f"Пустая версия: processing.{field}.")
     languages = processing["languages"]
-    if not isinstance(languages, list) or not languages or not all(isinstance(v, str) and v for v in languages):
+    if (
+        not isinstance(languages, list)
+        or not languages
+        or not all(isinstance(v, str) and v for v in languages)
+    ):
         raise ManifestError("Нужен непустой список языков OCR.")
     settings = processing["ocr_settings"]
-    if not isinstance(settings, dict) or not all(type(v) in (str, int, bool) for v in settings.values()):
+    if not isinstance(settings, dict) or not all(
+        type(v) in (str, int, bool) for v in settings.values()
+    ):
         raise ManifestError("Неверные настройки OCR.")
     _text(processing["processed_at"], "processing.processed_at")
     try:
@@ -140,7 +159,11 @@ def _validate(data: dict):
     if not quality["ruleset_version"] or not isinstance(quality["issues"], list):
         raise ManifestError("Неверный отчёт качества.")
     for issue in quality["issues"]:
-        _object(issue, {"rule_id", "category", "page_number", "start", "end", "text", "message"}, "quality.issues[]")
+        _object(
+            issue,
+            {"rule_id", "category", "page_number", "start", "end", "text", "message"},
+            "quality.issues[]",
+        )
         for field in ("rule_id", "category", "text", "message"):
             _text(issue[field], f"quality.issues[].{field}")
         for field in ("page_number", "start", "end"):
@@ -163,8 +186,9 @@ def validate_manifest_data(data: dict) -> ValidatedManifest:
         raise ManifestError("Слишком глубокая структура данных документа.") from exc
     # The timestamp is provenance, not a reason to duplicate an identical result.
     result = {key: value for key, value in data.items() if key not in {"source", "processing"}}
-    result["processing"] = {key: value for key, value in data["processing"].items()
-                            if key != "processed_at"}
+    result["processing"] = {
+        key: value for key, value in data["processing"].items() if key != "processed_at"
+    }
     return ValidatedManifest(data, canonical_sha256(data["source"]), canonical_sha256(result))
 
 
@@ -180,8 +204,11 @@ def manifest_processing_profile(data: dict) -> dict:
 def load_manifest(path: Path) -> ValidatedManifest:
     """Read schema 1/2 and verify the sibling source.pdf hash before DB access."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"),
-                          object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
+        data = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_invalid_constant,
+        )
         manifest = validate_manifest_data(data)
         with (path.parent / "source.pdf").open("rb") as stream:
             actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()

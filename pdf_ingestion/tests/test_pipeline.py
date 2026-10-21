@@ -1,21 +1,20 @@
 """Behavior checks; native OCR is exercised separately on real documents."""
 
-from datetime import date
 import hashlib
 import io
 import json
-from pathlib import Path
 import shutil
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
-
-from pypdf import PdfWriter
-from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from alfa_pdf_ingestion.cli import main
 from alfa_pdf_ingestion.pipeline import PreparationError, _publish, _run_ocr, prepare_pdf
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 
 def write_pdf(path: Path, texts: list[str | None], *, password: str | None = None):
@@ -25,14 +24,18 @@ def write_pdf(path: Path, texts: list[str | None], *, password: str | None = Non
         page = writer.add_blank_page(width=595, height=842)
         if text is None:
             continue
-        font = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        })
-        page[NameObject("/Resources")] = DictionaryObject({
-            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-        })
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {
+                NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+            }
+        )
         content = DecodedStreamObject()
         content.set_data(f"BT /F1 12 Tf 40 780 Td ({text}) Tj ET".encode("ascii"))
         page[NameObject("/Contents")] = writer._add_object(content)
@@ -90,8 +93,11 @@ class PreparationTests(unittest.TestCase):
         write_pdf(self.source, ["Example"])
         run_ocr.side_effect = lambda src, dst: (shutil.copyfile(src, dst), "test")[1]
         document = prepare_pdf(
-            self.source, self.output, title="Bank research",
-            source_url="https://example.org/report.pdf", published_at=date(2026, 9, 11),
+            self.source,
+            self.output,
+            title="Bank research",
+            source_url="https://example.org/report.pdf",
+            published_at=date(2026, 9, 11),
         )
         self.assertEqual(document.source.published_at, "2026-09-11")
         self.assertEqual(document.source.title, "Bank research")
@@ -115,7 +121,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(saved["review_status"], "unreviewed")
         for issue in saved["quality"]["issues"]:
             text = saved["pages"][issue["page_number"] - 1]["text"]
-            self.assertEqual(text[issue["start"]:issue["end"]], issue["text"])
+            self.assertEqual(text[issue["start"] : issue["end"]], issue["text"])
 
     @patch("alfa_pdf_ingestion.pipeline._run_ocr")
     def test_no_warnings_does_not_approve_document(self, run_ocr):
@@ -215,9 +221,8 @@ class PreparationTests(unittest.TestCase):
                 raise KeyboardInterrupt
             return real_replace(path, destination)
 
-        with patch.object(Path, "replace", interrupted):
-            with self.assertRaises(KeyboardInterrupt):
-                _publish(staging, self.output)
+        with patch.object(Path, "replace", interrupted), self.assertRaises(KeyboardInterrupt):
+            _publish(staging, self.output)
         self.assertFalse(self.output.exists())
 
 

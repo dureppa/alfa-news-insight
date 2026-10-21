@@ -121,12 +121,12 @@ class QualityTests(unittest.TestCase):
 
         self.assertEqual(len(issues), 2)
         self.assertEqual([issue.page_number for issue in issues], [7, 2])
-        for issue, page, token in zip(issues, pages, ("806n", "112026")):
+        for issue, page, token in zip(issues, pages, ("806n", "112026"), strict=True):
             with self.subTest(page_number=page.page_number):
                 self.assertEqual(issue.start, page.text.index(token))
                 self.assertEqual(issue.end, issue.start + len(token))
                 self.assertEqual(issue.text, token)
-                self.assertEqual(page.text[issue.start:issue.end], issue.text)
+                self.assertEqual(page.text[issue.start : issue.end], issue.text)
 
     def test_warnings_are_deterministic_and_follow_input_page_order(self):
         pages = [

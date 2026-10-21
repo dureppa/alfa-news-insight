@@ -1,0 +1,15 @@
+# ЗАГОТОВКА. Это не способ запуска.
+# Сервисов здесь нет специально: docker compose up этот файл не поднимает.
+#
+# Перед сдачей жюри заменить файл одним проверенным способом
+# запустить frontend и backend вместе.
+# Сервис API в этом файле должен называться backend:
+# nginx в образе страниц пересылает /api на backend:8000.
+#
+# Сейчас запускают два процесса из корня репозитория (см. README.md):
+#   .venv/bin/uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+#   cd frontend && npm run dev
+#
+# Образы по отдельности, без общего запуска:
+#   docker build -t alfa-news-insight-backend backend
+#   docker build -t alfa-news-insight-frontend frontend

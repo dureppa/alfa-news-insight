@@ -1,8 +1,8 @@
 import copy
 import json
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from alfa_pdf_ingestion.manifest import ManifestError, load_manifest
 from manifest_fixtures import make_bundle, write_manifest

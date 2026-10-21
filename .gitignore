@@ -1,9 +1,17 @@
-.DS_Store
 .venv/
 __pycache__/
 *.py[cod]
-*.egg-info/
 .env
+.DS_Store
+node_modules/
+dist/
+.pytest_cache/
+.vite/
+coverage/
+
+# Локальные правила Cursor. Общие инструкции — в AGENTS.md.
+.cursor/
+*.egg-info/
 .env.*
 !.env.example
 pdf_ingestion/data/

@@ -1,13 +1,13 @@
 """Prepare one PDF explicitly, without database, HTTP, or LLM side effects."""
 
-from dataclasses import asdict
-from datetime import date, datetime, timezone
 import hashlib
-from importlib.metadata import version
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from dataclasses import asdict
+from datetime import UTC, date, datetime
+from importlib.metadata import version
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pypdf import PdfReader
@@ -58,8 +58,11 @@ def _sha256(path: Path) -> str:
 def _tesseract_version() -> str:
     try:
         result = subprocess.run(
-            ["tesseract", "--version"], check=True, capture_output=True,
-            text=True, timeout=30,
+            ["tesseract", "--version"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         lines = result.stdout.splitlines()
         if not lines or not lines[0].strip():
@@ -104,8 +107,13 @@ def _run_ocr(source: Path, destination: Path) -> str:
         if exit_code != 0:
             raise PreparationError(f"OCRmyPDF завершился с кодом {exit_code}.")
         return _tesseract_version()
-    except (ExitCodeException, pikepdf.PdfError, pikepdf.PasswordError,
-            OSError, subprocess.SubprocessError) as exc:
+    except (
+        ExitCodeException,
+        pikepdf.PdfError,
+        pikepdf.PasswordError,
+        OSError,
+        subprocess.SubprocessError,
+    ) as exc:
         raise PreparationError(f"Ошибка OCR: {exc}") from exc
 
 
@@ -171,7 +179,7 @@ def prepare_pdf(
                     pypdf_version=version("pypdf"),
                     languages=LANGUAGES,
                     ocr_settings=dict(OCR_SETTINGS),
-                    processed_at=datetime.now(timezone.utc).isoformat(),
+                    processed_at=datetime.now(UTC).isoformat(),
                 ),
                 review_status="unreviewed",
                 pages=pages,

@@ -1,18 +1,17 @@
 """DB-aware batch checks without PostgreSQL or native OCR side effects."""
 
-from contextlib import redirect_stderr, redirect_stdout
-from copy import deepcopy
 import hashlib
 import io
 import json
-from pathlib import Path
 import shutil
-from tempfile import TemporaryDirectory
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import psycopg
-
 from alfa_pdf_ingestion import batch, pipeline
 from alfa_pdf_ingestion.database import ImportResult, ProcessedResult
 from alfa_pdf_ingestion.manifest import ManifestError
@@ -28,16 +27,21 @@ class DatabaseReuseBatchTests(unittest.TestCase):
         self.input.mkdir()
         self.output = self.root / "new-batch"
         self.dsn = "unused-test-dsn"
-        self.ocr = self.enterContext(patch(
-            "alfa_pdf_ingestion.pipeline._run_ocr",
-            side_effect=lambda source, destination: (
-                shutil.copyfile(source, destination), "tesseract-test"
-            )[1],
-        ))
-        self.enterContext(patch(
-            "alfa_pdf_ingestion.pipeline._tesseract_version",
-            return_value="tesseract-test",
-        ))
+        self.ocr = self.enterContext(
+            patch(
+                "alfa_pdf_ingestion.pipeline._run_ocr",
+                side_effect=lambda source, destination: (
+                    shutil.copyfile(source, destination),
+                    "tesseract-test",
+                )[1],
+            )
+        )
+        self.enterContext(
+            patch(
+                "alfa_pdf_ingestion.pipeline._tesseract_version",
+                return_value="tesseract-test",
+            )
+        )
 
     def saved_report(self, filename):
         return json.loads((self.output / filename).read_text(encoding="utf-8"))
@@ -57,17 +61,24 @@ class DatabaseReuseBatchTests(unittest.TestCase):
         self.assertFalse((self.output / "artifacts").exists())
         self.ocr.assert_not_called()
         names = ["first.pdf", "renamed.pdf"]
-        for entry, expected_name in zip(prepared["entries"], names):
+        for entry, expected_name in zip(prepared["entries"], names, strict=True):
             self.assertEqual(entry["status"], "stored")
             self.assertIsNone(entry["manifest"])
             self.assertEqual(entry["source"]["original_filename"], expected_name)
-            self.assertEqual(entry["source"]["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
+            self.assertEqual(
+                entry["source"]["sha256"], hashlib.sha256(source.read_bytes()).hexdigest()
+            )
             for field in ("title", "source_url", "published_at"):
                 self.assertIsNone(entry["source"][field])
-            self.assertEqual(entry["database_result"], {
-                "document_id": 8, "processing_result_id": 21,
-                "result_sha256": "a" * 64, "page_count": 3,
-            })
+            self.assertEqual(
+                entry["database_result"],
+                {
+                    "document_id": 8,
+                    "processing_result_id": 21,
+                    "result_sha256": "a" * 64,
+                    "page_count": 3,
+                },
+            )
         self.assertEqual(len(prepared["entries"]), 2)
         prepare_bytes = (self.output / "batch-report.json").read_bytes()
         imported_sources = []
@@ -80,16 +91,22 @@ class DatabaseReuseBatchTests(unittest.TestCase):
             imported_sources.append(deepcopy(source_metadata))
             return ImportResult(8, len(imported_sources), 21, 3, False)
 
-        with patch("alfa_pdf_ingestion.batch.reuse_processed_result", side_effect=fake_reuse):
-            with patch("alfa_pdf_ingestion.batch.import_manifest") as ordinary_import:
-                imported = batch.import_directory(self.dsn, self.output)
+        with (
+            patch("alfa_pdf_ingestion.batch.reuse_processed_result", side_effect=fake_reuse),
+            patch("alfa_pdf_ingestion.batch.import_manifest") as ordinary_import,
+        ):
+            imported = batch.import_directory(self.dsn, self.output)
 
         ordinary_import.assert_not_called()
         self.assertTrue(imported["complete"])
-        self.assertEqual([entry["status"] for entry in imported["entries"]], ["existing", "existing"])
+        self.assertEqual(
+            [entry["status"] for entry in imported["entries"]], ["existing", "existing"]
+        )
         self.assertEqual([entry["processing_result_id"] for entry in imported["entries"]], [21, 21])
         self.assertEqual([metadata["original_filename"] for metadata in imported_sources], names)
-        self.assertNotEqual(imported["entries"][0]["publication_id"], imported["entries"][1]["publication_id"])
+        self.assertNotEqual(
+            imported["entries"][0]["publication_id"], imported["entries"][1]["publication_id"]
+        )
         self.assertEqual((self.output / "batch-report.json").read_bytes(), prepare_bytes)
         self.assertEqual(self.saved_report("import-report.json"), imported)
         self.assertFalse(list(self.output.rglob("*.pdf")))
@@ -109,15 +126,21 @@ class DatabaseReuseBatchTests(unittest.TestCase):
                 return stored
             return None
 
-        with patch("alfa_pdf_ingestion.batch.find_processed_result", side_effect=lookup_result) as lookup:
+        with patch(
+            "alfa_pdf_ingestion.batch.find_processed_result", side_effect=lookup_result
+        ) as lookup:
             first = batch.prepare_directory(self.input, self.output, dsn=self.dsn)
-            self.assertEqual([entry["status"] for entry in first["entries"]], ["stored", "prepared"])
+            self.assertEqual(
+                [entry["status"] for entry in first["entries"]], ["stored", "prepared"]
+            )
             self.assertEqual(self.ocr.call_count, 1)
             with patch.object(pipeline, "PDF_PROCESSING_VERSION", "0.3.2"):
                 changed = batch.prepare_directory(self.input, self.output, dsn=self.dsn)
 
         self.assertEqual(lookup.call_count, 4)
-        self.assertEqual([entry["status"] for entry in changed["entries"]], ["prepared", "prepared"])
+        self.assertEqual(
+            [entry["status"] for entry in changed["entries"]], ["prepared", "prepared"]
+        )
         self.assertEqual(self.ocr.call_count, 3)
         self.assertNotEqual(first["processing_profile"], changed["processing_profile"])
         self.assertNotEqual(first["entries"][1]["manifest"], changed["entries"][1]["manifest"])
@@ -132,12 +155,15 @@ class DatabaseReuseBatchTests(unittest.TestCase):
         dsn = f"postgresql://reader:{secret}@db/alfa"
         stdout, stderr = io.StringIO(), io.StringIO()
 
-        with patch(
-            "alfa_pdf_ingestion.batch.find_processed_result",
-            side_effect=psycopg.OperationalError(f"Failed using {dsn}"),
-        ) as lookup:
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                report = batch.prepare_directory(self.input, self.output, dsn=dsn)
+        with (
+            patch(
+                "alfa_pdf_ingestion.batch.find_processed_result",
+                side_effect=psycopg.OperationalError(f"Failed using {dsn}"),
+            ) as lookup,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            report = batch.prepare_directory(self.input, self.output, dsn=dsn)
 
         self.assertFalse(report["complete"])
         self.assertEqual(lookup.call_count, 1)
@@ -158,7 +184,10 @@ class DatabaseReuseBatchTests(unittest.TestCase):
         write_pdf(self.input / "b-valid.pdf", ["Second"])
         with patch(
             "alfa_pdf_ingestion.batch.find_processed_result",
-            side_effect=[ManifestError("Stored pages are incomplete"), ProcessedResult(8, 21, "a" * 64, 1)],
+            side_effect=[
+                ManifestError("Stored pages are incomplete"),
+                ProcessedResult(8, 21, "a" * 64, 1),
+            ],
         ) as lookup:
             report = batch.prepare_directory(self.input, self.output, dsn=self.dsn)
 
@@ -180,13 +209,15 @@ class DatabaseReuseBatchTests(unittest.TestCase):
             batch.prepare_directory(self.input, self.output, dsn=self.dsn)
         prepare_bytes = (self.output / "batch-report.json").read_bytes()
 
-        with patch(
-            "alfa_pdf_ingestion.batch.reuse_processed_result",
-            side_effect=ManifestError("Stored result no longer exists"),
-        ) as reuse:
-            with patch("alfa_pdf_ingestion.batch.import_manifest") as ordinary_import:
-                with patch("alfa_pdf_ingestion.batch.prepare_pdf") as prepare:
-                    imported = batch.import_directory(self.dsn, self.output)
+        with (
+            patch(
+                "alfa_pdf_ingestion.batch.reuse_processed_result",
+                side_effect=ManifestError("Stored result no longer exists"),
+            ) as reuse,
+            patch("alfa_pdf_ingestion.batch.import_manifest") as ordinary_import,
+            patch("alfa_pdf_ingestion.batch.prepare_pdf") as prepare,
+        ):
+            imported = batch.import_directory(self.dsn, self.output)
 
         self.assertTrue(imported["complete"])
         self.assertEqual(reuse.call_count, 1)
