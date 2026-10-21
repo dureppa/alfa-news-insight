@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx2
 import pytest
 from langsmith.run_helpers import get_tracing_context
-from openai import APIStatusError
+from openai import APIStatusError, AuthenticationError
 from pydantic import SecretStr, ValidationError
 
 from agent.__main__ import main
@@ -17,8 +17,15 @@ from agent.gateway import CallUsage, LangChainGatewayModel
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, PRIMARY_BASE_URL, RESERVE_BASE_URL, GatewaySettings
+from agent.usage import UsageJournal, UsagePersistenceError, UsageRecord
 
 TEST_KEY = "sk-unit-test-not-a-real-key"
+
+
+@pytest.fixture(autouse=True)
+def isolated_usage_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ALFA_LLM_USAGE_DIR", raising=False)
 
 
 def settings() -> GatewaySettings:
@@ -108,6 +115,15 @@ def test_three_adapter_phases_execute_the_actual_controller(
             settings(), transport=httpx2.MockTransport(handle), on_usage=usages.append
         ) as model:
             result = await run_agent(context, model, UnusedTools())
+        records = [
+            UsageRecord.model_validate_json(line)
+            for line in model.usage_journal.path.read_text().splitlines()
+        ]
+        assert [record.stage for record in records] == ["PLAN", "ANALYZE", "VERIFY"]
+        assert sum(record.total_tokens or 0 for record in records) == 45
+        assert len({record.run_id for record in records}) == 1
+        assert len({record.call_id for record in records}) == 3
+        assert all(record.model == DEFAULT_MODEL for record in records)
         assert result.status == "finalized"
         assert result.draft == draft and result.model_calls == 3
 
@@ -371,3 +387,115 @@ def test_sdk_timeout_is_exposed_as_a_controller_timeout(context: AgentContext) -
 
     asyncio.run(scenario())
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("with_usage", [True, False])
+def test_rejected_output_is_persisted_without_content_or_secrets(
+    context: AgentContext, with_usage: bool
+) -> None:
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(),
+            transport=httpx2.MockTransport(
+                lambda request: response("PRIVATE_INVALID_OUTPUT", with_usage=with_usage)
+            ),
+        ) as model:
+            with pytest.raises(ModelOutputError):
+                await model.plan(context)
+        text = model.usage_journal.path.read_text()
+        record = UsageRecord.model_validate_json(text)
+        assert record.total_tokens == (15 if with_usage else None)
+        assert record.input_tokens == (12 if with_usage else None)
+        assert record.output_tokens == (3 if with_usage else None)
+        assert record.stage == "PLAN" and record.finish_reason == "stop"
+        assert record.recorded_at.utcoffset() is not None
+        assert "PRIVATE_INVALID_OUTPUT" not in text and TEST_KEY not in text
+        assert context.company.facts[0].text not in text
+
+    asyncio.run(scenario())
+
+
+def test_journals_survive_reopening_and_concurrent_runs_do_not_overwrite(tmp_path: Path) -> None:
+    first = UsageJournal(tmp_path)
+    second = UsageJournal(tmp_path)
+    usage = CallUsage(stage="VERIFY", model=DEFAULT_MODEL, total_tokens=5)
+
+    async def scenario() -> None:
+        await asyncio.gather(
+            *(journal.append(usage, finish_reason="stop") for journal in [first, second] * 10)
+        )
+
+    asyncio.run(scenario())
+    assert first.path != second.path
+    for path in [first.path, second.path]:
+        records = [UsageRecord.model_validate_json(line) for line in path.read_text().splitlines()]
+        assert len(records) == 10 and len({record.call_id for record in records}) == 10
+        assert sum(record.total_tokens or 0 for record in records) == 50
+
+
+def test_unwritable_journal_fails_before_request(tmp_path: Path) -> None:
+    blocked = tmp_path / "file"
+    blocked.write_text("not a directory")
+    configured = GatewaySettings(api_key=SecretStr(TEST_KEY), usage_dir=blocked)
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return response("OK")
+
+    with pytest.raises(UsagePersistenceError):
+        LangChainGatewayModel(configured, transport=httpx2.MockTransport(handle))
+    assert requests == []
+
+
+def test_write_failure_does_not_repeat_paid_request() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return response("OK")
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle)
+        ) as model:
+            model.usage_journal.path.unlink()
+            model.usage_journal.path.mkdir()
+            with pytest.raises(UsagePersistenceError):
+                await model.check_api()
+
+    asyncio.run(scenario())
+    assert len(requests) == 1
+
+
+def test_cli_reports_journal_failure_without_secrets(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ALFA_LLM_API_KEY", TEST_KEY)
+
+    async def check(configured: GatewaySettings) -> None:
+        raise UsagePersistenceError(TEST_KEY)
+
+    monkeypatch.setattr("agent.__main__._check", check)
+    assert main(["check-api"]) == 1
+    captured = capsys.readouterr()
+    assert "ALFA_LLM_USAGE_DIR" in captured.err and TEST_KEY not in captured.err
+
+
+def test_cli_authentication_error_does_not_expose_provider_body(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ALFA_LLM_API_KEY", TEST_KEY)
+
+    async def check(configured: GatewaySettings) -> None:
+        raise AuthenticationError(
+            TEST_KEY,
+            response=httpx2.Response(401, request=httpx2.Request("POST", PRIMARY_BASE_URL)),
+            body={"error": {"message": TEST_KEY}},
+        )
+
+    monkeypatch.setattr("agent.__main__._check", check)
+    assert main(["check-api"]) == 1
+    captured = capsys.readouterr()
+    assert "HTTP 401" in captured.err
+    assert TEST_KEY not in captured.out + captured.err

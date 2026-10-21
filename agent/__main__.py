@@ -8,11 +8,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from dotenv import dotenv_values
+from openai import AuthenticationError
 from pydantic import ValidationError
 
 from agent.gateway import LangChainGatewayModel
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
+from agent.usage import UsagePersistenceError
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -49,6 +51,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         asyncio.run(_check(settings))
+    except AuthenticationError:
+        print(
+            "Шлюз отклонил ключ (HTTP 401). Проверьте ключ команды в .env и его активацию у организаторов.",
+            file=sys.stderr,
+        )
+        return 1
+    except UsagePersistenceError:
+        print(
+            "Не удалось сохранить журнал токенов. Проверьте ALFA_LLM_USAGE_DIR; запроса повторно не будет.",
+            file=sys.stderr,
+        )
+        return 1
     except ModelBudgetExceededError:
         print("Общий бюджет ключа исчерпан. Сброс по инструкции — в 03:00 МСК.", file=sys.stderr)
         return 1
@@ -68,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 async def _check(settings: GatewaySettings) -> None:
     async with LangChainGatewayModel(settings) as model:
+        print("Журнал токенов: " + str(model.usage_journal.path))
         async with asyncio.timeout(settings.timeout_seconds):
             usage = await model.check_api()
     print("API доступен. Модель: " + settings.model)

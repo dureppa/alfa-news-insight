@@ -8,29 +8,21 @@ import json
 import re
 from collections.abc import Callable
 from types import TracebackType
-from typing import Annotated, Literal, Self
+from typing import Literal, Self
 
 import httpx2
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langsmith.run_helpers import tracing_context
 from openai import APIStatusError, APITimeoutError, DefaultAsyncHttpxClient, DefaultHttpxClient
-from pydantic import Field
 
 from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
 from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
-
-
-class CallUsage(AgentModel):
-    stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"]
-    model: str
-    prompt_version: str = prompts.PROMPT_VERSION
-    input_tokens: Annotated[int, Field(ge=0)] | None = None
-    output_tokens: Annotated[int, Field(ge=0)] | None = None
-    total_tokens: Annotated[int, Field(ge=0)] | None = None
+from agent.usage import CallUsage as CallUsage
+from agent.usage import UsageJournal
 
 
 class LangChainGatewayModel:
@@ -41,6 +33,7 @@ class LangChainGatewayModel:
         transport: httpx2.AsyncBaseTransport | None = None,
         on_usage: Callable[[CallUsage], None] | None = None,
     ) -> None:
+        self.usage_journal = UsageJournal(settings.usage_dir)
         self._settings = settings
         self._on_usage = on_usage
         self._http = DefaultHttpxClient(follow_redirects=False)
@@ -183,9 +176,13 @@ class LangChainGatewayModel:
             output_tokens=metadata["output_tokens"] if metadata else None,
             total_tokens=metadata["total_tokens"] if metadata else None,
         )
+        finish_reason = response.response_metadata.get("finish_reason")
+        # Save before format validation or callbacks: rejected output still costs tokens.
+        await self.usage_journal.append(
+            usage, finish_reason=finish_reason if isinstance(finish_reason, str) else None
+        )
         if self._on_usage is not None:
             self._on_usage(usage)
-        finish_reason = response.response_metadata.get("finish_reason")
         if finish_reason not in {None, "stop"} or not str(response.text).strip():
             raise ModelOutputError("The model response was empty, truncated or refused")
         return response, usage

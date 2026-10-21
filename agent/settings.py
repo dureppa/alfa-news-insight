@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Annotated, Final, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator
@@ -26,6 +27,7 @@ GatewayModelName = Literal[
 
 class GatewaySettings(AgentModel):
     api_key: SecretStr = Field(repr=False)
+    usage_dir: Path = Path("agent/data/usage")
     base_url: GatewayURL = PRIMARY_BASE_URL
     model: GatewayModelName = DEFAULT_MODEL
     max_output_tokens: Annotated[int, Field(ge=64, le=4096)] = 2048
@@ -50,6 +52,7 @@ class GatewaySettings(AgentModel):
         return cls.model_validate(
             {
                 "api_key": SecretStr(values.get("ALFA_LLM_API_KEY", "")),
+                "usage_dir": values.get("ALFA_LLM_USAGE_DIR", "agent/data/usage"),
                 "base_url": values.get("ALFA_LLM_BASE_URL", PRIMARY_BASE_URL),
                 "model": values.get("ALFA_LLM_MODEL", DEFAULT_MODEL),
                 "max_output_tokens": values.get("ALFA_LLM_MAX_OUTPUT_TOKENS", "2048"),
