@@ -3,9 +3,9 @@
 import json
 from datetime import datetime, timedelta
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from agent.contracts import AgentModel, AudienceRole, NonBlank
 from recommendations.extraction import PROMPT_VERSION, materialize, validate_batch
@@ -48,11 +48,36 @@ class JudgedArticle(AgentModel):
     note: NonBlank
 
 
+Grade = Annotated[int, Field(ge=0, le=3, strict=True)]
+
+
+class AudienceGrades(AgentModel):
+    management: Grade
+    finance: Grade
+    risk: Grade
+
+    def for_role(self, role: AudienceRole) -> int:
+        return {"management": self.management, "finance": self.finance, "risk": self.risk}[role]
+
+
 class CompanyArticleJudgment(AgentModel):
     company_id: NonBlank
     article_key: NonBlank
     relevant: bool
     reason: NonBlank
+    audience_grades: AudienceGrades | None = None
+
+    @model_validator(mode="after")
+    def consistent_grades(self) -> "CompanyArticleJudgment":
+        if self.audience_grades is not None:
+            grades = (
+                self.audience_grades.management,
+                self.audience_grades.finance,
+                self.audience_grades.risk,
+            )
+            if any((grade > 0) != self.relevant for grade in grades):
+                raise ValueError("Role changes priority, never company applicability")
+        return self
 
 
 class Benchmark(AgentModel):
@@ -63,6 +88,7 @@ class Benchmark(AgentModel):
     as_of: AwareDatetime
     articles: tuple[JudgedArticle, ...]
     cases: tuple[CompanyArticleJudgment, ...]
+    evaluation_scope: Literal["mvp", "business"] = "mvp"
 
     @model_validator(mode="after")
     def validate_judgments(self) -> "Benchmark":
