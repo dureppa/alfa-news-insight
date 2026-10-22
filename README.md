@@ -43,6 +43,12 @@
 сохраняется до записи в БД. Настройка, восстановление и SQL-тесты с
 `AGENT_TEST_DATABASE_URL` описаны в [docs/agent/postgres.md](docs/agent/postgres.md).
 
+Подключён запуск на ML-отборе: `.venv/bin/python -m agent analyze-recommended
+--env-file .env --company-id U_264 --role finance --store-db` выбирает одно событие
+через существующий `RecommendationService`. Нужны заранее импортированные профили
+и извлечённые новости, подключение `RECOMMENDATIONS_DATABASE_URL`. Пустая выдача
+не вызывает LLM. [Настройка и сценарий](docs/agent/recommendations.md).
+
 ## Что нужно для запуска
 
 - Python 3.12.7. Версия записана в `.python-version`.

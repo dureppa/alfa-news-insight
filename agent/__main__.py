@@ -5,17 +5,20 @@ import asyncio
 import os
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
+import psycopg
 from dotenv import dotenv_values
 from openai import AuthenticationError
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr, TypeAdapter, ValidationError
 
-from agent.contracts import AgentContext
+from agent.contracts import AgentContext, AudienceRole
 from agent.debug import DebugLoggingError, configure_console_logging
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
 from agent.ports import ModelBudgetExceededError, ModelOutputError
+from agent.recommendations import recommendation_service, select_recommended_context
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository, RunStorageError
 from agent.usage import UsagePersistenceError
@@ -25,13 +28,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Проверка API агента Альфа-Хака")
     parser.add_argument(
         "command",
-        choices=("check-api", "analyze", "init-db"),
+        choices=("check-api", "analyze", "analyze-recommended", "init-db"),
         help="Проверка API, анализ подготовленного JSON или инициализация БД",
     )
     parser.add_argument(
         "--env-file", type=Path, help="Локальный файл настроек; окружение имеет приоритет"
     )
     parser.add_argument("--context-file", type=Path, help="JSON по схеме AgentContext для analyze")
+    parser.add_argument("--company-id", help="Разрешённая компания для analyze-recommended")
+    parser.add_argument("--role", choices=("management", "finance", "risk"))
+    parser.add_argument(
+        "--as-of", type=datetime.fromisoformat, help="Момент отбора с часовым поясом"
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("agent/data/runs"))
     parser.add_argument(
         "--debug-llm",
@@ -44,8 +52,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Сохранить analyze в PostgreSQL (ALFA_AGENT_DATABASE_URL)",
     )
     arguments = parser.parse_args(argv)
-    if arguments.store_db and arguments.command != "analyze":
-        parser.error("--store-db используется только с analyze")
+    if arguments.store_db and arguments.command not in {"analyze", "analyze-recommended"}:
+        parser.error("--store-db используется только с analyze или analyze-recommended")
+    if arguments.command == "analyze-recommended":
+        if not arguments.company_id:
+            parser.error("analyze-recommended требует --company-id")
+    elif any(
+        value is not None for value in (arguments.company_id, arguments.role, arguments.as_of)
+    ):
+        parser.error("--company-id, --role и --as-of используются только с analyze-recommended")
     context: AgentContext | None = None
     if arguments.command == "analyze":
         if arguments.context_file is None:
@@ -100,6 +115,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print("Схема agent_analysis готова. LLM не вызывалась.")
         return 0
+    if arguments.command == "analyze-recommended":
+        try:
+            role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(
+                arguments.role
+            )
+            context = asyncio.run(
+                select_recommended_context(
+                    recommendation_service(values),
+                    arguments.company_id,
+                    role,
+                    as_of=arguments.as_of,
+                )
+            )
+        except (ValueError, KeyError, RuntimeError, psycopg.Error):
+            print(
+                "Не удалось получить ML-контекст: проверьте RECOMMENDATIONS_DATABASE_URL, импорт данных, компанию и дату отбора. LLM не вызывалась.",
+                file=sys.stderr,
+            )
+            return 2
+        if context is None:
+            print("Подходящих событий нет. LLM не вызывалась; запуск анализа не создан.")
+            return 0
+        print(
+            "Выбрано ML: компания="
+            + context.company.company_id
+            + " событие="
+            + context.event.event_id
+            + " роль="
+            + (context.audience_role or "не задана")
+        )
     try:
         settings = GatewaySettings.from_env(values)
     except ValidationError as error:
