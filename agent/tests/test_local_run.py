@@ -10,7 +10,7 @@ from pydantic import SecretStr
 
 from agent.__main__ import main
 from agent.contracts import AgentContext, AnalysisDraft
-from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
+from agent.execution import FetchRequest
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import PreparedContextTools, SavedRun, analyze_prepared
 from agent.settings import DEFAULT_MODEL, GatewaySettings
@@ -24,11 +24,10 @@ def test_saved_analysis_uses_real_runner_and_keeps_usage_link(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     outcome: str,
+    wire_outputs: tuple[str, str, str],
 ) -> None:
     configured = GatewaySettings(api_key=SecretStr("sk-offline-test"), usage_dir=tmp_path / "usage")
-    plan = AnalysisPlan(action="analyze", reason="Test", hypotheses=draft.hypotheses)
-    review = ReviewResult.model_validate({"decision": {"action": "finalize", "reason": "Test"}})
-    outputs = [plan.model_dump_json(), draft.model_dump_json(), review.model_dump_json()]
+    outputs = wire_outputs
     requests: list[httpx2.Request] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:

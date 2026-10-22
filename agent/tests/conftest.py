@@ -1,5 +1,7 @@
 """Synthetic technical fixtures shared by reference and execution tests."""
 
+import json
+
 import pytest
 
 from agent.contracts import (
@@ -78,4 +80,29 @@ def draft(context: AgentContext) -> AnalysisDraft:
                 citations=(company_citation, event_citation),
             ),
         ),
+    )
+
+
+@pytest.fixture
+def wire_outputs(draft: AnalysisDraft) -> tuple[str, str, str]:
+    """Independent model JSON, using the short evidence protocol."""
+    hypothesis = {
+        **draft.hypotheses[0].model_dump(mode="json"),
+        "company_fact_ids": ["C1"],
+        "event_fact_ids": ["E1"],
+    }
+    claims = [
+        {
+            "id": claim.id,
+            "kind": claim.kind,
+            "text": claim.text,
+            "hypothesis_id": claim.hypothesis_id,
+            "evidence_ids": refs,
+        }
+        for claim, refs in zip(draft.claims, (["E1"], ["C1"], ["C1", "E1"]), strict=True)
+    ]
+    return (
+        json.dumps({"action": "analyze", "reason": "Test", "hypotheses": [hypothesis]}),
+        json.dumps({"hypotheses": [hypothesis], "claims": claims}),
+        json.dumps({"action": "finalize", "reason": "Test", "fetch": {}}),
     )

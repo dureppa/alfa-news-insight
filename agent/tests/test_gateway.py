@@ -13,8 +13,9 @@ from pydantic import SecretStr, ValidationError
 from agent.__main__ import main
 from agent.contracts import AgentContext, AnalysisDraft, AudienceRole, SourceFragment
 from agent.debug import DebugEvent, DebugLoggingError
-from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
+from agent.execution import FetchRequest
 from agent.gateway import CallUsage, LangChainGatewayModel
+from agent.local_run import PreparedContextTools
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, PRIMARY_BASE_URL, RESERVE_BASE_URL, GatewaySettings
@@ -89,26 +90,34 @@ def test_smoke_uses_only_the_selected_gateway_and_a_small_token_limit(base_url: 
 
 @pytest.mark.parametrize("role", [None, "management", "finance", "risk"])
 def test_three_adapter_phases_execute_the_actual_controller(
-    context: AgentContext, draft: AnalysisDraft, role: AudienceRole | None
+    context: AgentContext,
+    draft: AnalysisDraft,
+    role: AudienceRole | None,
+    wire_outputs: tuple[str, str, str],
 ) -> None:
     original = context
     context = context.model_copy(update={"audience_role": role})
-    plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
-    review = ReviewResult.model_validate(
-        {"decision": {"action": "finalize", "reason": "Synthetic review"}}
-    )
-    outputs = [plan.model_dump_json(), draft.model_dump_json(), review.model_dump_json()]
+    outputs = wire_outputs
     requests: list[dict[str, object]] = []
     usages: list[CallUsage] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
         requests.append(payload)
-        assert payload["max_tokens"] == settings().max_output_tokens
+        expected_limit = (
+            settings().verify_max_output_tokens
+            if len(requests) == 3
+            else settings().max_output_tokens
+        )
+        assert payload["max_tokens"] == expected_limit
         data = json.loads(payload["messages"][1]["content"])
         assert data["context"]["audience_role"] == role
-        assert data["context"]["company"] == original.company.model_dump(mode="json")
-        assert data["context"]["event"] == original.event.model_dump(mode="json")
+        assert data["context"]["company"]["company_id"] == original.company.company_id
+        assert data["context"]["company"]["facts"][0]["id"] == "C1"
+        assert data["context"]["company"]["facts"][0]["text"] == original.company.facts[0].text
+        assert data["context"]["event"]["facts"][0]["id"] == "E1"
+        assert data["context"]["event"]["facts"][0]["text"] == original.event.facts[0].text
+        assert "unit-test-profile" not in payload["messages"][1]["content"]
         assert data["context"]["bank_materials"] == []
         system = payload["messages"][0]["content"]
         assert "предпочтение аудитории, не факт компании и не право доступа" in system
@@ -138,11 +147,112 @@ def test_three_adapter_phases_execute_the_actual_controller(
         assert all(record.model == DEFAULT_MODEL for record in records)
         assert result.status == "finalized"
         assert result.draft == draft and result.model_calls == 3
+        assert result.context == context
 
     asyncio.run(scenario())
 
     assert len(requests) == 3
     assert [usage.stage for usage in usages] == ["PLAN", "ANALYZE", "VERIFY"]
+
+
+def test_stage_token_overrides_are_sent_independently(
+    context: AgentContext, wire_outputs: tuple[str, str, str]
+) -> None:
+    calls = 0
+    configured = GatewaySettings.from_env(
+        {
+            "ALFA_LLM_API_KEY": TEST_KEY,
+            "ALFA_LLM_MAX_OUTPUT_TOKENS": "128",
+            "ALFA_LLM_VERIFY_MAX_OUTPUT_TOKENS": "256",
+        }
+    )
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        index = calls
+        calls += 1
+        assert json.loads(request.content)["max_tokens"] == (128, 128, 256)[index]
+        return response(wire_outputs[index])
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            configured, transport=httpx2.MockTransport(handle)
+        ) as model:
+            result = await run_agent(context, model, PreparedContextTools(context))
+        assert result.status == "finalized" and result.model_calls == 3
+
+    asyncio.run(scenario())
+
+
+def test_wire_correction_round_trip_keeps_citations_and_internal_context(
+    context: AgentContext, draft: AnalysisDraft, wire_outputs: tuple[str, str, str]
+) -> None:
+    broken = json.loads(wire_outputs[1])
+    broken["claims"][1]["kind"] = "bank_position"
+    outputs = [
+        wire_outputs[0],
+        json.dumps(broken),
+        '{"action":"revise_analysis","reason":"Wrong bank attribution"}',
+        wire_outputs[1],
+        wire_outputs[2],
+    ]
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        index = len(requests)
+        requests.append(request)
+        data = json.loads(json.loads(request.content)["messages"][1]["content"])
+        if index == 2:
+            assert data["grounding"]["issues"][0]["code"] == "wrong_evidence_kind"
+        if index == 3:
+            assert data["previous_draft"]["claims"][1]["evidence_ids"] == ["C1"]
+            assert data["feedback"]["decision"]["action"] == "revise_analysis"
+            assert data["plan"]["hypotheses"][0]["event_fact_ids"] == ["E1"]
+        return response(outputs[index])
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle)
+        ) as model:
+            result = await run_agent(context, model, PreparedContextTools(context))
+        assert result.status == "finalized" and result.correction_used
+        assert result.model_calls == 5
+        assert result.context == context and result.draft == draft
+
+    asyncio.run(scenario())
+
+
+def test_wire_quote_restoration_never_skips_substantive_review(
+    context: AgentContext, wire_outputs: tuple[str, str, str]
+) -> None:
+    bad = json.loads(wire_outputs[1])
+    bad["claims"][2]["text"] = "Неподтверждённое следствие."
+    outputs = [
+        wire_outputs[0],
+        json.dumps(bad),
+        '{"action":"insufficient_data","reason":"Unsupported interpretation"}',
+    ]
+    calls = 0
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        current = calls
+        calls += 1
+        if current == 2:
+            data = json.loads(json.loads(request.content)["messages"][1]["content"])
+            assert data["grounding"]["passed"] is True
+            assert data["draft"]["claims"][2]["text"] == "Неподтверждённое следствие."
+        return response(outputs[current])
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle)
+        ) as model:
+            result = await run_agent(context, model, PreparedContextTools(context))
+        assert result.status == "insufficient_data"
+        assert result.draft is None and result.model_calls == 3
+
+    asyncio.run(scenario())
 
 
 def test_document_text_is_data_and_sdk_environment_cannot_redirect_the_key(
@@ -292,6 +402,8 @@ def test_budget_exhaustion_has_a_distinct_safe_error() -> None:
         {"ALFA_LLM_API_KEY": TEST_KEY, "ALFA_LLM_MODEL": "unapproved/model"},
         {"ALFA_LLM_API_KEY": TEST_KEY, "ALFA_LLM_BASE_URL": "https://unrelated.invalid/v1"},
         {"ALFA_LLM_API_KEY": TEST_KEY, "ALFA_LLM_MAX_OUTPUT_TOKENS": "999999"},
+        {"ALFA_LLM_API_KEY": TEST_KEY, "ALFA_LLM_VERIFY_MAX_OUTPUT_TOKENS": "999999"},
+        {"ALFA_LLM_API_KEY": TEST_KEY, "ALFA_LLM_VERIFY_MAX_OUTPUT_TOKENS": "0"},
     ],
 )
 def test_invalid_settings_fail_before_network(values: dict[str, str]) -> None:

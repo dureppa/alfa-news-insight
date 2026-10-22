@@ -28,6 +28,7 @@ from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
 from agent.usage import CallUsage as CallUsage
 from agent.usage import UsageJournal
+from agent.wire import EvidenceCatalog, WireDraft, WireReview
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +88,14 @@ class LangChainGatewayModel:
             self._http.close()
 
     async def plan(self, context: AgentContext) -> AnalysisPlan:
-        return await self._structured(
-            "PLAN", prompts.PLAN, AnalysisPlan, {"context": context.model_dump(mode="json")}
+        catalog = EvidenceCatalog(context)
+        plan = await self._structured(
+            "PLAN",
+            prompts.PLAN,
+            AnalysisPlan,
+            {"context": catalog.context().model_dump(mode="json")},
         )
+        return catalog.decode_plan(plan)
 
     async def analyze(
         self,
@@ -99,33 +105,37 @@ class LangChainGatewayModel:
         previous_draft: AnalysisDraft | None,
         feedback: RevisionFeedback | None,
     ) -> AnalysisDraft:
-        return await self._structured(
+        catalog = EvidenceCatalog(context)
+        draft = await self._structured(
             "ANALYZE",
             prompts.ANALYZE,
-            AnalysisDraft,
+            WireDraft,
             {
-                "context": context.model_dump(mode="json"),
-                "plan": plan.model_dump(mode="json"),
-                "previous_draft": previous_draft.model_dump(mode="json")
+                "context": catalog.context().model_dump(mode="json"),
+                "plan": catalog.encode_plan(plan).model_dump(mode="json"),
+                "previous_draft": catalog.encode_draft(previous_draft).model_dump(mode="json")
                 if previous_draft
                 else None,
                 "feedback": feedback.model_dump(mode="json") if feedback else None,
             },
         )
+        return catalog.decode_draft(draft)
 
     async def verify(
         self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
     ) -> ReviewResult:
-        return await self._structured(
+        catalog = EvidenceCatalog(context)
+        review = await self._structured(
             "VERIFY",
             prompts.VERIFY,
-            ReviewResult,
+            WireReview,
             {
-                "context": context.model_dump(mode="json"),
-                "draft": draft.model_dump(mode="json"),
+                "context": catalog.context().model_dump(mode="json"),
+                "draft": catalog.encode_draft(draft).model_dump(mode="json"),
                 "grounding": {**grounding.model_dump(mode="json"), "passed": grounding.passed},
             },
         )
+        return catalog.decode_review(review)
 
     async def check_api(self) -> CallUsage:
         """One small paid connectivity check; no company/document data is sent."""
@@ -155,6 +165,9 @@ class LangChainGatewayModel:
             schema,
             data,
             prompt_version=prompts.PROMPT_VERSION,
+            max_output_tokens=self._settings.verify_max_output_tokens
+            if stage == "VERIFY"
+            else None,
         )
 
     async def generate_structured[T: AgentModel](
@@ -165,14 +178,19 @@ class LangChainGatewayModel:
         data: dict[str, object],
         *,
         prompt_version: str,
+        max_output_tokens: int | None = None,
     ) -> T:
         """One validated request over the same allowed gateway and usage journal."""
-        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        schema_json = json.dumps(
+            schema.model_json_schema(), ensure_ascii=False, separators=(",", ":")
+        )
         response, _, call_id = await self._invoke(
             stage,
             instruction + "\nJSON Schema:\n" + schema_json,
-            json.dumps(data, ensure_ascii=False),
-            max_output_tokens=self._settings.max_output_tokens,
+            json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+            max_output_tokens=max_output_tokens
+            if max_output_tokens is not None
+            else self._settings.max_output_tokens,
             prompt_version=prompt_version,
         )
         text = str(response.text).strip()
