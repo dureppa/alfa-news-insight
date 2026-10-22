@@ -1,6 +1,8 @@
 """Application-facing functions; the caller supplies an authorized company ID."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from pydantic import TypeAdapter
 
@@ -9,10 +11,12 @@ from recommendations.models import (
     CompanyRecord,
     RankedEvent,
     RecommendationResult,
+    SemanticEvidence,
     SourceRecord,
     StoredEvent,
 )
 from recommendations.rules import RULES_VERSION, match_rules
+from recommendations.semantic import SemanticSearch
 from recommendations.storage import Repository
 
 ROLE_ADAPTER = TypeAdapter[AudienceRole | None](AudienceRole | None)
@@ -29,8 +33,9 @@ class AmbiguousProfileError(ValueError):
 
 
 class RecommendationService:
-    def __init__(self, repository: Repository) -> None:
+    def __init__(self, repository: Repository, semantic: SemanticSearch | None = None) -> None:
         self.repository = repository
+        self.semantic = semantic
 
     def _company(self, company_id: str) -> CompanyRecord:
         company = self.repository.get_company(company_id)
@@ -55,6 +60,7 @@ class RecommendationService:
         as_of: datetime | None = None,
         limit: int = 10,
         window_days: int = 30,
+        ranking: Literal["rules", "hybrid"] = "rules",
     ) -> RecommendationResult:
         role = ROLE_ADAPTER.validate_python(role)
         now = check_time(as_of or datetime.now(UTC))
@@ -66,6 +72,16 @@ class RecommendationService:
         ):
             raise ValueError("limit must be 1..100 and window_days must be 1..365")
         company = self._company(company_id)
+        if ranking not in {"rules", "hybrid"}:
+            raise ValueError("Unknown ranking mode")
+        events = self.repository.list_events(now - timedelta(days=window_days), now)
+        scores: dict[str, SemanticEvidence] | None = None
+        if ranking == "hybrid":
+            if self.semantic is None:
+                raise ValueError("Hybrid ranking requires a local encoder")
+            # Eligibility is decided before semantic scoring; no top-K truncation can hide a match.
+            applicable = tuple(event for event in events if match_rules(company, event, role)[2])
+            scores = self.semantic.score_events(company, role, applicable)
         # No recommendation cache: every call reads the active company/corpus and applies its role.
         return RecommendationResult(
             company_id=company_id,
@@ -74,12 +90,17 @@ class RecommendationService:
             rules_version=RULES_VERSION,
             events=rank_events(
                 company,
-                self.repository.list_events(now - timedelta(days=window_days), now),
+                events,
                 role,
                 as_of=now,
                 limit=limit,
                 window_days=window_days,
+                semantic_scores=scores,
             ),
+            ranking_version="hybrid-e5-v1" if ranking == "hybrid" else "rules-v1",
+            embedding_model=self.semantic.encoder.model_id
+            if ranking == "hybrid" and self.semantic
+            else None,
         )
 
     def build_agent_context(
@@ -112,9 +133,10 @@ def rank_events(
     as_of: datetime,
     limit: int = 10,
     window_days: int = 30,
+    semantic_scores: Mapping[str, SemanticEvidence] | None = None,
 ) -> tuple[RankedEvent, ...]:
     """Use the same ordering for the application and a frozen evaluation corpus."""
-    candidates: list[tuple[tuple[int, int, int, float, str], RankedEvent]] = []
+    candidates: list[tuple[tuple[int, int, int, float, float, str], RankedEvent]] = []
     for event in events:
         if (
             event.published_at is None
@@ -124,6 +146,7 @@ def rank_events(
         strength, priority, reasons, role_reasons = match_rules(company, event, role)
         if not reasons:
             continue
+        semantic = semantic_scores[event.event_id] if semantic_scores is not None else None
         candidate = RankedEvent(
             event_id=event.event_id,
             rank=1,
@@ -131,11 +154,13 @@ def rank_events(
             role_priority=priority,
             company_reasons=reasons,
             role_reasons=role_reasons,
+            semantic=semantic,
         )
         key = (
             -strength,
             -priority,
             -len({reason.rule_id for reason in reasons}),
+            -semantic.score if semantic else 0.0,
             -event.published_at.timestamp(),
             event.event_id,
         )

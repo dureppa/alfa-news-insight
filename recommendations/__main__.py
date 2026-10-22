@@ -5,7 +5,7 @@ import asyncio
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -17,10 +17,13 @@ from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
 from recommendations.benchmark import Benchmark, collect_benchmark, evaluate_benchmark
 from recommendations.companies import read_companies
+from recommendations.encoder import DEFAULT_ENCODER_DIR, LocalE5Encoder, download_encoder
 from recommendations.evaluation import EvaluationCase, evaluate
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
+from recommendations.semantic import SemanticSearch
+from recommendations.semantic_evaluation import evaluate_semantic
 from recommendations.service import AmbiguousProfileError, RecommendationService, check_time
 from recommendations.settings import extraction_model, gateway_settings
 from recommendations.storage import PostgresRepository
@@ -35,6 +38,10 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init-db", help="Создать изолированную схему recommendations")
+    encoder = commands.add_parser(
+        "download-encoder", help="Явно скачать закреплённую локальную E5, без ключа и БД"
+    )
+    encoder.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
     company = commands.add_parser("import-companies")
     company.add_argument("input", type=Path)
     for name in ("collect-news", "update-news"):
@@ -70,6 +77,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "recommend":
             selection.add_argument("--limit", type=int, default=10)
             selection.add_argument("--window-days", type=int, default=30)
+            selection.add_argument("--ranking", choices=("rules", "hybrid"), default="rules")
+            selection.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
         else:
             selection.add_argument("--event-id", required=True)
             selection.add_argument("--output", type=Path)
@@ -91,7 +100,77 @@ def parser() -> argparse.ArgumentParser:
     scored.add_argument("--model")
     scored.add_argument("--role", choices=("management", "finance", "risk"))
     scored.add_argument("--split", choices=("development", "holdout"))
+    semantic = commands.add_parser(
+        "evaluate-semantic", help="Сравнить поиск, правила, hybrid и хронологию без LLM"
+    )
+    semantic.add_argument("input", type=Path)
+    semantic.add_argument("--articles-file", type=Path, required=True)
+    semantic.add_argument("--role", choices=("management", "finance", "risk"))
+    semantic.add_argument(
+        "--model", help="Разрешённая модель ранее сохранённого извлечения; новых вызовов нет"
+    )
+    semantic.add_argument("--k", type=int, default=5)
+    semantic.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
+    search = commands.add_parser(
+        "search-news", help="Смысловые кандидаты перед извлечением; это ещё не рекомендации"
+    )
+    search.add_argument("--company-id", required=True)
+    search.add_argument("--role", choices=("management", "finance", "risk"))
+    search.add_argument("--articles-file", type=Path, required=True)
+    search.add_argument("--as-of", type=datetime.fromisoformat, required=True)
+    search.add_argument("--limit", type=int, default=20)
+    search.add_argument("--window-days", type=int, default=30)
+    search.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
+    search.add_argument(
+        "--output",
+        type=Path,
+        help="Сохранить выбранные статьи для update-news; не перезаписывает файл",
+    )
     return result
+
+
+def search_news(repository: PostgresRepository, args: argparse.Namespace) -> None:
+    if not 1 <= args.limit <= 100 or not 1 <= args.window_days <= 365:
+        raise ValueError("Invalid search limit/window")
+    now = check_time(args.as_of)
+    role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
+    company = repository.get_company(args.company_id)
+    if company.ambiguous:
+        raise AmbiguousProfileError("Ambiguous company profile")
+    items: tuple[Article, ...] = TypeAdapter(tuple[Article, ...]).validate_json(
+        args.articles_file.read_text()
+    )
+    unique = {
+        item.content_sha256: item
+        for item in items
+        if item.source.published_at
+        and now - timedelta(days=args.window_days) <= item.source.published_at <= now
+    }
+    articles = tuple(unique.values())
+    search = SemanticSearch(LocalE5Encoder(args.encoder_dir), repository)
+    hits = search.search_articles(company, role, articles)[: args.limit]
+    if args.output:
+        indexed = {article.source.source_id: article for article in articles}
+        with args.output.open("x", encoding="utf-8") as output:
+            output.write(
+                TypeAdapter[tuple[Article, ...]](tuple[Article, ...])
+                .dump_json(tuple(indexed[hit.document_id] for hit in hits), indent=2)
+                .decode()
+                + "\n"
+            )
+    print(
+        json.dumps(
+            {
+                "kind": "unverified_candidates",
+                "company_id": company.company_id,
+                "audience_role": role,
+                "as_of": now.isoformat(),
+                "hits": [hit.model_dump(mode="json") for hit in hits],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
 
 async def collect_control(repository: PostgresRepository, args: argparse.Namespace) -> int:
@@ -174,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.env_file:
             load_dotenv(args.env_file, override=False)
+        if args.command == "download-encoder":
+            with httpx2.Client(timeout=60, follow_redirects=True, trust_env=False) as client:
+                downloaded = download_encoder(args.encoder_dir, client)
+            print(json.dumps({"downloaded_assets": downloaded}))
+            return 0
         dsn = os.environ.get("RECOMMENDATIONS_DATABASE_URL", "")
         if not dsn:
             raise ValueError("Set RECOMMENDATIONS_DATABASE_URL")
@@ -217,6 +301,25 @@ def main(argv: list[str] | None = None) -> int:
                     repository, benchmark, articles, model, role, split=args.split
                 ).model_dump_json(indent=2)
             )
+        elif args.command == "evaluate-semantic":
+            benchmark = Benchmark.model_validate_json(args.input.read_text())
+            articles = TypeAdapter(tuple[Article, ...]).validate_json(
+                args.articles_file.read_text()
+            )
+            role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
+            search = SemanticSearch(LocalE5Encoder(args.encoder_dir), repository)
+            model = (
+                extraction_model({"RECOMMENDATIONS_LLM_MODEL": args.model})
+                if args.model
+                else extraction_model()
+            )
+            print(
+                evaluate_semantic(
+                    repository, search, benchmark, articles, role, extraction_model=model, k=args.k
+                ).model_dump_json(indent=2)
+            )
+        elif args.command == "search-news":
+            search_news(repository, args)
         elif args.command == "source":
             print(service.get_source(args.source_id).model_dump_json(indent=2))
         elif args.command == "evaluate":
@@ -227,6 +330,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
             if args.command == "recommend":
+                if args.ranking == "hybrid":
+                    service = RecommendationService(
+                        repository, SemanticSearch(LocalE5Encoder(args.encoder_dir), repository)
+                    )
                 print(
                     service.recommend_events(
                         args.company_id,
@@ -234,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                         as_of=args.as_of,
                         limit=args.limit,
                         window_days=args.window_days,
+                        ranking=args.ranking,
                     ).model_dump_json(indent=2)
                 )
             else:
@@ -248,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except KeyboardInterrupt:
         return 130
-    except (ValueError, KeyError, OSError, RuntimeError, psycopg.Error) as error:
+    except (ValueError, KeyError, OSError, RuntimeError, psycopg.Error, httpx2.HTTPError) as error:
         code = "invalid_input" if isinstance(error, ValidationError) else "operation_failed"
         if isinstance(error, AmbiguousProfileError):
             code = "ambiguous_profile"

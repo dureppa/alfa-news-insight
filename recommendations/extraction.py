@@ -16,6 +16,7 @@ from recommendations.evidence import (
     EvidenceError,
     ReferencedBatch,
     fragment_text,
+    has_currency_rate_evidence,
     resolve_references,
 )
 from recommendations.models import (
@@ -186,6 +187,8 @@ def validate_batch(batch: ExtractedBatch, article: Article) -> ExtractedBatch:
             event.subject.quote.casefold().split()
         ):
             raise EvidenceError("subject_not_in_evidence")
+        if event.topic == "fx" and not has_currency_rate_evidence(event):
+            raise EvidenceError("fx_evidence_mismatch")
         if any(
             tag.value.replace(",", ".") not in tag.quote.replace(",", ".")
             for tag in event.key_values
