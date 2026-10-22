@@ -11,7 +11,7 @@ from openai import APIStatusError, AuthenticationError
 from pydantic import SecretStr, ValidationError
 
 from agent.__main__ import main
-from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
+from agent.contracts import AgentContext, AnalysisDraft, AudienceRole, SourceFragment
 from agent.debug import DebugEvent, DebugLoggingError
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import CallUsage, LangChainGatewayModel
@@ -87,9 +87,12 @@ def test_smoke_uses_only_the_selected_gateway_and_a_small_token_limit(base_url: 
     assert TEST_KEY not in usage.model_dump_json()
 
 
+@pytest.mark.parametrize("role", [None, "management", "finance", "risk"])
 def test_three_adapter_phases_execute_the_actual_controller(
-    context: AgentContext, draft: AnalysisDraft
+    context: AgentContext, draft: AnalysisDraft, role: AudienceRole | None
 ) -> None:
+    original = context
+    context = context.model_copy(update={"audience_role": role})
     plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
     review = ReviewResult.model_validate(
         {"decision": {"action": "finalize", "reason": "Synthetic review"}}
@@ -102,6 +105,14 @@ def test_three_adapter_phases_execute_the_actual_controller(
         payload = json.loads(request.content)
         requests.append(payload)
         assert payload["max_tokens"] == settings().max_output_tokens
+        data = json.loads(payload["messages"][1]["content"])
+        assert data["context"]["audience_role"] == role
+        assert data["context"]["company"] == original.company.model_dump(mode="json")
+        assert data["context"]["event"] == original.event.model_dump(mode="json")
+        assert data["context"]["bank_materials"] == []
+        system = payload["messages"][0]["content"]
+        assert "предпочтение аудитории, не факт компании и не право доступа" in system
+        assert "не выдумывай различия ради персонализации" in system
         return response(outputs[len(requests) - 1])
 
     class UnusedTools:

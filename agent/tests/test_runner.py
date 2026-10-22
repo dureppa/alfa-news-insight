@@ -7,6 +7,7 @@ import pytest
 from agent.contracts import (
     AgentContext,
     AnalysisDraft,
+    AudienceRole,
     Citation,
     Claim,
     CompanyProfile,
@@ -146,14 +147,16 @@ def test_plan_can_stop_without_analysis(context: AgentContext, action: str) -> N
     assert not model.analyze_contexts
 
 
+@pytest.mark.parametrize("role", [None, "management", "finance", "risk"])
 def test_empty_profile_does_not_spend_model_calls(
-    context: AgentContext, draft: AnalysisDraft
+    context: AgentContext, draft: AnalysisDraft, role: AudienceRole | None
 ) -> None:
     context = AgentContext(
         company=CompanyProfile(
             company_id=context.company.company_id, missing_fields=("test-field",)
         ),
         event=context.event,
+        audience_role=role,
     )
     result = asyncio.run(run_agent(context, model_for(draft), ScriptedTools()))
 
