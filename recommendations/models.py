@@ -121,6 +121,15 @@ class RelevanceReason(AgentModel):
     event_fact_ids: tuple[NonBlank, ...]
 
 
+class SemanticEvidence(AgentModel):
+    model_id: NonBlank
+    text_version: NonBlank
+    score: Annotated[float, Field(ge=-1, le=1, allow_inf_nan=False)]
+    query_sha256: NonBlank
+    passage_sha256: NonBlank
+    matched_text: NonBlank
+
+
 class RankedEvent(AgentModel):
     event_id: NonBlank
     rank: int
@@ -128,6 +137,7 @@ class RankedEvent(AgentModel):
     role_priority: int
     company_reasons: tuple[RelevanceReason, ...]
     role_reasons: tuple[RelevanceReason, ...]
+    semantic: SemanticEvidence | None = None
 
 
 class RecommendationResult(AgentModel):
@@ -136,6 +146,8 @@ class RecommendationResult(AgentModel):
     as_of: datetime
     rules_version: NonBlank
     events: tuple[RankedEvent, ...]
+    ranking_version: NonBlank = "rules-v1"
+    embedding_model: str | None = None
 
 
 class UpdateReport(AgentModel):

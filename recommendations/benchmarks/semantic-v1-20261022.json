@@ -1,0 +1,58 @@
+{
+  "benchmark_version": "mvp-20261022-v1",
+  "annotation_note": "Первичная разметка агентом по сохранённым источникам до LLM-прогона v3. Независимая экспертная проверка не проводилась. development содержит два материала прошлых опытов; holdout — новые для LLM материалы. Четыре темы MVP, без оценки универсальной полезности новостей.",
+  "embedding_model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78:int8:masked-mean:l2:512:v1",
+  "extraction_model": "google/gemma-4-26b-a4b-it",
+  "extraction_prompt_version": "news-extract-v3-fragments",
+  "extractions_missing": 0,
+  "extractions_failed": 0,
+  "text_version": "company-news-e5-v1",
+  "rules_version": "company-role-v2-coverage",
+  "company_snapshot": "cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983",
+  "event_snapshot_sha256": "8c2a33cbffadc0c6e37e4cac4aa4f27797977bcf843be2a3bb994e7efb786211",
+  "as_of": "2026-10-22T12:00:00+03:00",
+  "audience_role": "finance",
+  "k": 5,
+  "companies": 5,
+  "corpus_articles": 10,
+  "methods": [
+    {
+      "method": "semantic_candidates",
+      "relevant": 0,
+      "irrelevant": 25,
+      "unjudged": 0,
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mean_ndcg_at_k": 0.0
+    },
+    {
+      "method": "chronological",
+      "relevant": 8,
+      "irrelevant": 17,
+      "unjudged": 0,
+      "precision_at_k": 0.32,
+      "recall_at_k": 1.0,
+      "mean_ndcg_at_k": 0.9197207891481876
+    },
+    {
+      "method": "rules",
+      "relevant": 8,
+      "irrelevant": 0,
+      "unjudged": 0,
+      "precision_at_k": 0.32,
+      "recall_at_k": 1.0,
+      "mean_ndcg_at_k": 1.0
+    },
+    {
+      "method": "hybrid",
+      "relevant": 8,
+      "irrelevant": 0,
+      "unjudged": 0,
+      "precision_at_k": 0.32,
+      "recall_at_k": 1.0,
+      "mean_ndcg_at_k": 1.0
+    }
+  ],
+  "elapsed_ms": 3793,
+  "evaluation_note": "Регрессионный набор, разметка агентом уже использовалась при разработке. v1: один запрос-описание профиля. Смысловое сокращение корпуса до top-5 не пригодно: потеряны все положительные пары. Гибрид по правилам не улучшил метрики."
+}

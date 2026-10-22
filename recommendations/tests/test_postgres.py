@@ -12,10 +12,12 @@ import pytest
 from recommendations.extraction import update_articles
 from recommendations.models import ExtractedBatch
 from recommendations.news import digest
+from recommendations.semantic import SemanticSearch, VectorRecord
 from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
 from recommendations.tests.conftest import NOW, article, company, extracted, stored
 from recommendations.tests.test_extraction import Extractor
+from recommendations.tests.test_semantic import TestEncoder
 
 
 @pytest.fixture
@@ -48,6 +50,24 @@ def test_atomic_profile_import_snapshot_switch_and_original_source(
     with pytest.raises(KeyError):
         postgres.get_company(record.company_id)
     assert postgres.get_source(record.source.source_id) == record.source
+
+
+def test_embedding_cache_roundtrip_and_repeated_search_reuse(postgres: PostgresRepository) -> None:
+    record = VectorRecord(
+        key="unit-key", model_id="unit-model", input_sha256="input", values=(1.0, 0.0, 0.0)
+    )
+    postgres.save_vectors((record,))
+    postgres.save_vectors((record,))
+    assert postgres.get_vectors(("unit-key", "absent")) == (record,)
+    assert postgres.get_vectors(()) == ()
+    encoder = TestEncoder()
+    search = SemanticSearch(encoder, postgres)
+    first = search.search(company(), "finance", (("a", ("Ключевая ставка",)),))
+    assert len(encoder.calls) == 1
+    assert search.search(company(), "finance", (("a", ("Ключевая ставка",)),)) == first
+    assert len(encoder.calls) == 1
+    search.search(company(), "risk", (("a", ("Ключевая ставка",)),))
+    assert len(encoder.calls[-1]) == 1
 
 
 def test_profile_import_rolls_back_on_database_error(postgres: PostgresRepository) -> None:
