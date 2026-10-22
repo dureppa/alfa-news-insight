@@ -21,7 +21,7 @@ class DebugEvent(AgentModel):
     run_id: UUID
     call_id: UUID
     recorded_at: datetime
-    stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"]
+    stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"]
     event: Literal["request", "response", "error", "invalid_response"]
     model: str
     prompt_version: str = prompts.PROMPT_VERSION

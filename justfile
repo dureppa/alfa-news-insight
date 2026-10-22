@@ -12,7 +12,7 @@
 default: project-check
 
 # Линтеры и типы Python и TypeScript, тесты API, тесты страниц и сборка фронтенда
-project-check: lint typecheck test-backend test-agent test-frontend test-pdf build
+project-check: lint typecheck test-backend test-agent test-recommendations test-frontend test-pdf build
 
 # То же, что project-check
 check: project-check
@@ -36,6 +36,10 @@ test-backend:
 # Контракты и программная проверка агента; API-ключ и БД не нужны.
 test-agent:
     .venv/bin/python -m pytest agent/tests
+
+# Рекомендации без сети; SQL-проверки включаются через RECOMMENDATIONS_TEST_DATABASE_URL.
+test-recommendations:
+    .venv/bin/python -m pytest recommendations/tests
 
 # Тесты страниц. Vitest сам берёт все файлы frontend/tests.
 test-frontend:

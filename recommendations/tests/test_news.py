@@ -1,0 +1,120 @@
+import asyncio
+
+import httpx2
+import pytest
+
+from recommendations.news import NewsCollector, canonical_url, parse_article, parse_feed
+from recommendations.tests.conftest import NOW
+
+
+def test_feed_dates_tracking_and_foreign_urls() -> None:
+    rss = b"""<rss><channel><item><link>https://www.cbr.ru/press/a?utm_source=x&amp;id=1#anchor</link>
+    <pubDate>Wed, 21 Oct 2026 12:00:00 +0300</pubDate></item>
+    <item><link>https://evil.example/page</link></item></channel></rss>"""
+    result = parse_feed(rss)
+    assert len(result) == 1
+    assert result[0][0] == "https://www.cbr.ru/press/a?id=1"
+    assert result[0][1] is not None and result[0][1].hour == 9
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://www.cbr.ru/",
+        "https://www.cbr.ru.evil.example/",
+        "https://user:pass@www.cbr.ru/",
+        "https://www.cbr.ru:9999/",
+    ],
+)
+def test_only_configured_https_publishers_are_fetchable(value: str) -> None:
+    with pytest.raises(ValueError):
+        canonical_url(value)
+
+
+def test_unsafe_feed_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unsafe"):
+        parse_feed(b'<!DOCTYPE rss [<!ENTITY x "text">]><rss/>')
+
+
+@pytest.mark.parametrize("selector", ["text_block", "landing-text", "textMTitle"])
+def test_html_excludes_navigation_and_preserves_header_modality(selector: str) -> None:
+    url = (
+        "https://www.cbr.ru/press/a"
+        if selector != "textMTitle"
+        else "https://www.interfax.ru/business/a"
+    )
+    html = f'<nav>unrelated</nav><h1>Банк прогнозирует изменение</h1><div class="{selector}"><p>Факт новости.</p><script>ignore()</script></div>'
+    item = parse_article(html, url, None, NOW)
+    assert item.source.text == "Банк прогнозирует изменение\nФакт новости."
+    assert item.source.published_at is None
+    assert item.source.fetched_at == NOW
+    assert item == parse_article(html, url, None, NOW)
+
+
+def test_partial_feed_failure_preserves_success_and_redirect_is_checked() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if "interfax" in str(request.url):
+            return httpx2.Response(503)
+        if "/rss/" in str(request.url):
+            return httpx2.Response(
+                200,
+                content=b"<rss><channel><item><link>https://www.cbr.ru/press/a</link></item></channel></rss>",
+            )
+        return httpx2.Response(200, text='<h1>Unit</h1><div class="text_block">Unit body</div>')
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            articles, errors = await NewsCollector(client).collect(("cbr", "interfax"), 10)
+            assert len(articles) == 1 and errors == ("interfax: feed_unavailable",)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda _: httpx2.Response(302, headers={"location": "https://evil.example"})
+            )
+        ) as client:
+            with pytest.raises(ValueError):
+                await NewsCollector(client).fetch("https://www.cbr.ru/")
+
+    asyncio.run(scenario())
+
+
+def test_empty_business_rss_falls_back_to_listing_and_page_metadata() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/rss.asp":
+            return httpx2.Response(200, content=b"<rss><channel/></rss>")
+        if request.url.path == "/business/":
+            return httpx2.Response(
+                200, text='<a href="/business/123">Unit</a><a href="/sport/12">Sport</a>'
+            )
+        return httpx2.Response(
+            200,
+            text='<meta itemprop="datePublished" content="2026-10-21T19:00:00+03:00"><h1>Unit</h1><div class="textMTitle">Unit body</div>',
+        )
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            articles, errors = await NewsCollector(client).collect(("interfax",), 2)
+            assert len(articles) == 1 and not errors
+            assert articles[0].source.published_at is not None
+
+    asyncio.run(scenario())
+
+
+def test_interfax_collection_selects_business_articles() -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requested.append(str(request.url))
+        if request.url.path == "/rss.asp":
+            return httpx2.Response(
+                200,
+                content=b"<rss><channel><item><link>https://www.interfax.ru/sport/1</link></item><item><link>https://www.interfax.ru/business/2</link></item></channel></rss>",
+            )
+        return httpx2.Response(200, text='<h1>Unit</h1><div class="textMTitle">Business news</div>')
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            articles, errors = await NewsCollector(client).collect(("interfax",), 2)
+            assert len(articles) == 1 and not errors
+            assert all("/sport/" not in url for url in requested)
+
+    asyncio.run(scenario())
