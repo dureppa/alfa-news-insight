@@ -42,7 +42,7 @@ class ReviewOutput(AgentModel):
     """Flat wire format, distinct from the archived ReviewResult."""
 
     action: VerifyAction
-    reason: Annotated[NonBlank, Field(max_length=1600)]
+    reason: Annotated[NonBlank, Field(max_length=600)]
     fetch: FetchRequest = Field(default_factory=FetchRequest)
 
     def assemble(self) -> ReviewResult:

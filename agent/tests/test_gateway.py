@@ -629,3 +629,41 @@ def test_cli_debug_flag_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("agent.__main__._check", check)
     assert main(["check-api", "--debug-llm"]) == 0
     assert seen == [True]
+
+
+def test_verbose_review_is_rejected_after_accounting_without_retry(
+    context: AgentContext,
+    draft: AnalysisDraft,
+) -> None:
+    calls = 0
+    usages: list[CallUsage] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        data = json.loads(request.content)
+        # Wire instruction and context are distinct; source text is unchanged.
+        assert json.loads(data["messages"][1]["content"])["context"] == context.model_dump(
+            mode="json"
+        )
+        assert '"maxLength": 600' in data["messages"][0]["content"]
+        return response(json.dumps({"action": "revise_analysis", "reason": "x" * 601}))
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle), on_usage=usages.append
+        ) as model:
+            from agent.ports import ModelOutputError
+            from agent.verification import verify_grounding
+
+            with pytest.raises(ModelOutputError):
+                await model.verify(context, draft, verify_grounding(context, draft))
+            records = [
+                UsageRecord.model_validate_json(line)
+                for line in model.usage_journal.path.read_text().splitlines()
+            ]
+            assert len(records) == 1 and records[0].stage == "VERIFY"
+            assert records[0].total_tokens == 15
+
+    asyncio.run(scenario())
+    assert calls == len(usages) == 1

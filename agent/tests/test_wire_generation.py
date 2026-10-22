@@ -76,3 +76,16 @@ def test_bank_context_does_not_become_bank_position(
     result = assemble_draft(context, plan, output)
     assert result.claims[-1].kind == "bank_position"
     assert verify_grounding(context, result).passed
+
+
+def test_short_review_wire_does_not_invalidate_archived_feedback() -> None:
+    # New outputs fail closed, but historical reviews retain their original text.
+    long_reason = "Diagnostic " * 70
+    with pytest.raises(ValidationError):
+        ReviewOutput(action="revise_analysis", reason=long_reason)
+    archived = ReviewResult.model_validate(
+        {
+            "decision": {"action": "revise_analysis", "reason": long_reason},
+        }
+    )
+    assert archived.decision.reason == long_reason
