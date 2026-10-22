@@ -142,3 +142,41 @@ def test_grounding_is_rechecked_not_trusted_from_saved_flag(snapshot: RunSnapsho
 
 def test_export_is_deterministic(snapshot: RunSnapshot) -> None:
     assert export(snapshot) == export(snapshot)
+
+
+def test_actionable_checks_preserve_raw_gaps_sources_and_saved_draft(snapshot: RunSnapshot) -> None:
+    original = snapshot.model_dump_json()
+    draft = snapshot.result.draft
+    assert draft is not None
+    hypothesis = draft.hypotheses[0].model_copy(
+        update={
+            "missing_company_fields": (
+                "profile_as_of",
+                "тип ставки и дата пересмотра",
+                "revenue_unit",
+                "unknown_code",
+            ),
+        }
+    )
+    updated = snapshot.model_copy(
+        update={
+            "result": snapshot.result.model_copy(
+                update={
+                    "draft": draft.model_copy(update={"hypotheses": (hypothesis,)}),
+                }
+            ),
+        }
+    )
+    unchanged = updated.model_dump_json()
+    bundle = export(updated)
+    sections = {s.id: s for s in bundle.insight.sections}
+    assert sections["checkNext"].body is not None
+    assert sections["checkNext"].body.startswith("1. Если есть действующий договор")
+    assert sections["limitations"].body is not None
+    for gap in hypothesis.missing_company_fields:
+        assert gap in sections["limitations"].body
+        assert gap not in sections["checkNext"].body
+    assert bundle.sources == export(snapshot).sources
+    assert bundle.bindings == export(snapshot).bindings
+    assert updated.model_dump_json() == unchanged
+    assert snapshot.model_dump_json() == original

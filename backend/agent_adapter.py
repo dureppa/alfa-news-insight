@@ -15,6 +15,7 @@ from pydantic import field_validator
 from agent.contracts import AgentModel, AudienceRole, NonBlank
 from agent.run_records import RunSnapshot
 from agent.verification import verify_grounding
+from backend.agent_checks import hypothesis_checks
 from backend.models import CardField, Evidence, Insight, Section, SourceDocument
 
 
@@ -161,7 +162,7 @@ def completed_run_to_insight(
             Section(
                 id="bankPosition", body=text("bank_position"), evidence=evidence("bank_position")
             ),
-            Section(id="checkNext", body="Уточнить: " + "; ".join(missing) if missing else None),
+            Section(id="checkNext", body=hypothesis_checks(draft.hypotheses)),
             Section(id="limitations", body="\n".join(limitations) or None),
         ),
         followups=(),
