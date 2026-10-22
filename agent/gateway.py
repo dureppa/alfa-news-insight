@@ -24,6 +24,12 @@ from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
 from agent.debug import DebugEvent, DebugJournal, now_utc
 from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
+from agent.explanation import (
+    EXPLANATION_PROMPT,
+    EXPLANATION_PROMPT_VERSION,
+    ExplanationOutput,
+    ExplanationRequest,
+)
 from agent.generation import CompactAnalysisPlan, InterpretationOutput, ReviewOutput, assemble_draft
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.product_codes import agent_context_payload
@@ -139,6 +145,16 @@ class LangChainGatewayModel:
         except ValueError:
             raise ModelOutputError("The model returned an invalid review action/fetch") from None
 
+    async def explain(self, request: ExplanationRequest) -> ExplanationOutput:
+        """One request, no plan, retrieval, correction or semantic verifier."""
+        return await self.generate_structured(
+            "EXPLAIN",
+            EXPLANATION_PROMPT,
+            ExplanationOutput,
+            request.model_dump(mode="json"),
+            prompt_version=EXPLANATION_PROMPT_VERSION,
+        )
+
     async def check_api(self) -> CallUsage:
         """One small paid connectivity check; no company/document data is sent."""
         _, usage, _ = await self._invoke(
@@ -171,7 +187,7 @@ class LangChainGatewayModel:
 
     async def generate_structured[T: AgentModel](
         self,
-        stage: Literal["PLAN", "ANALYZE", "VERIFY", "EXTRACT"],
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "EXTRACT", "EXPLAIN"],
         instruction: str,
         schema: type[T],
         data: dict[str, object],
@@ -209,7 +225,7 @@ class LangChainGatewayModel:
 
     async def _invoke(
         self,
-        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"],
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT", "EXPLAIN"],
         system: str,
         data: str,
         *,
@@ -322,7 +338,7 @@ class LangChainGatewayModel:
 
     async def _debug(
         self,
-        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"],
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT", "EXPLAIN"],
         call_id: UUID,
         event: Literal["request", "response", "error", "invalid_response"],
         *,
