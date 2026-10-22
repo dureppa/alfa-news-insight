@@ -21,6 +21,7 @@ export type ProfileVisit = {
 
 /** Демонстрационный пользователь вкладки. Почты и пароля нет. */
 export type DemoProfile = {
+  id: string;
   name: string;
   companyId: string | null;
   companyName: string | null;

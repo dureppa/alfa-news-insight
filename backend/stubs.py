@@ -340,6 +340,16 @@ def insight_page(direction_name: str, cursor: str) -> tuple[list[Insight], str |
     return page, next_cursor
 
 
+def explain_fragment(fragment: str) -> str:
+    """Заглушка, пока агент разбора не подключён. Это не позиция банка."""
+
+    return (
+        "Агент разбора ещё не подключён. "
+        f"Когда он появится, здесь будет объяснение фрагмента «{fragment}» простыми словами. "
+        "Это не позиция банка."
+    )
+
+
 def get_insight(insight_id: str, direction_name: str) -> Insight | None:
     for item in _INSIGHTS:
         if item.id == insight_id:

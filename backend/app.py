@@ -19,6 +19,8 @@ from backend.models import (
     DemoProfile,
     FavoriteRecord,
     FeedbackRecord,
+    FragmentIn,
+    FragmentOut,
     HistoryItem,
     Insight,
     InsightCard,
@@ -34,6 +36,7 @@ from backend.models import (
 from backend.stubs import (
     DIRECTIONS,
     directions,
+    explain_fragment,
     find_option,
     get_insight,
     get_source,
@@ -154,12 +157,23 @@ def usefulness_items() -> list[UsefulnessRecord]:
     return list(_usefulness)
 
 
-def current_marks() -> InsightMarks:
+def mark_owner(request: Request) -> str:
+    stored = profile_id(request)
+    if stored is not None:
+        return stored
+    return actor_id(request)
+
+
+def current_marks(owner: str | None = None) -> InsightMarks:
     saved: dict[str, bool] = {}
     for item in _favorites:
+        if owner is not None and item.user_id != owner:
+            continue
         saved[item.insight_id] = item.saved
     useful: dict[str, bool] = {}
     for mark in _usefulness:
+        if owner is not None and mark.user_id != owner:
+            continue
         useful[mark.insight_id] = mark.useful
     return InsightMarks(
         favorites=tuple(insight_id for insight_id, on in saved.items() if on),
@@ -221,9 +235,9 @@ def insight_title(insight_id: str) -> str | None:
     return ""
 
 
-def favorite_visits() -> tuple[HistoryItem, ...]:
+def favorite_visits(owner: str) -> tuple[HistoryItem, ...]:
     visits: list[HistoryItem] = []
-    for insight_id in current_marks().favorites:
+    for insight_id in current_marks(owner).favorites:
         title = insight_title(insight_id)
         visits.append(HistoryItem(insight_id=insight_id, title=title or ""))
     return tuple(visits)
@@ -239,13 +253,14 @@ def profile_id(request: Request) -> str | None:
 def profile_view(stored_id: str) -> DemoProfile:
     stored = _profiles[stored_id]
     return DemoProfile(
+        id=stored_id,
         name=stored.name,
         company_id=stored.company_id,
         company_name=stored.company_name,
         direction_id=stored.direction_id,
         direction_name=stored.direction_name,
         history=tuple(_history.get(stored_id, ())),
-        favorites=favorite_visits(),
+        favorites=favorite_visits(stored_id),
         service_prompt_at=stored.service_prompt_at,
     )
 
@@ -340,10 +355,8 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
             company_key, company_name = named
         else:
             company_key = ""
-    stored_id = profile_id(request)
-    if stored_id is None:
-        stored_id = secrets.token_hex(16)
-        request.session["profile_id"] = stored_id
+    stored_id = secrets.token_hex(16)
+    request.session["profile_id"] = stored_id
     _profiles[stored_id] = StoredProfile(
         name=name,
         company_id=company_key or None,
@@ -445,8 +458,8 @@ def insight_action(request: Request, insight_id: str, body: ActionIn) -> OkOut |
 
 
 @app.get("/api/insights/marks", response_model=InsightMarks)
-def insight_marks() -> InsightMarks:
-    return current_marks()
+def insight_marks(request: Request) -> InsightMarks:
+    return current_marks(mark_owner(request))
 
 
 @app.post("/api/insights/{insight_id}/favorite", response_model=OkOut)
@@ -454,7 +467,7 @@ def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkO
     if get_insight(insight_id, "Финансы") is None:
         return error("Такой карточки нет.", 404)
     _favorites.append(
-        FavoriteRecord(insight_id=insight_id, user_id=actor_id(request), saved=body.saved)
+        FavoriteRecord(insight_id=insight_id, user_id=mark_owner(request), saved=body.saved)
     )
     return OkOut()
 
@@ -466,9 +479,21 @@ def insight_usefulness(
     if get_insight(insight_id, "Финансы") is None:
         return error("Такой карточки нет.", 404)
     _usefulness.append(
-        UsefulnessRecord(insight_id=insight_id, user_id=actor_id(request), useful=body.useful)
+        UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
     )
     return OkOut()
+
+
+@app.post("/api/insights/{insight_id}/explain", response_model=FragmentOut)
+def insight_explain(insight_id: str, body: FragmentIn) -> FragmentOut | JSONResponse:
+    fragment = " ".join(body.fragment.split())
+    if not fragment:
+        return error("Фрагмент пустой.", 400)
+    if len(fragment) > 400:
+        return error("Фрагмент слишком длинный.", 400)
+    if get_insight(insight_id, "Финансы") is None:
+        return error("Такой карточки нет.", 404)
+    return FragmentOut(explanation=explain_fragment(fragment))
 
 
 @app.get("/api/insights/{insight_id}", response_model=Insight)

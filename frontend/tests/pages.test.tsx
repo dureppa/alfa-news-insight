@@ -86,6 +86,14 @@ function installFetch(handler: (path: string, init?: RequestInit) => Promise<Res
   );
 }
 
+function selectText(element: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -172,6 +180,9 @@ describe("pages", () => {
       "aria-pressed",
       "true",
     );
+    expect(screen.getByRole("button", { name: "Новость полезна" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Новость бесполезна" })).toBeDisabled();
+    expect(screen.getByText("Как хорошо, что вам понравилось.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ставка" })).toBeInTheDocument();
 
     await actor.click(screen.getByRole("link", { name: /Ставка/ }));
@@ -622,6 +633,8 @@ describe("pages", () => {
       screen.getByRole("heading", { name: "Введите настройки своего пользователя" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Список компаний ещё не подключён/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Создать пользователя" })).toBeDisabled();
+    expect(screen.getByText("Необходимо выбрать направление")).toBeInTheDocument();
     const company = screen.getByRole("combobox", { name: "Компания" });
     await actor.click(company);
     expect(screen.getByRole("option", { name: "Компания 1" })).toBeInTheDocument();
@@ -631,7 +644,8 @@ describe("pages", () => {
     await actor.click(screen.getByRole("option", { name: "Компания 2" }));
 
     await actor.type(screen.getByLabelText("Имя"), "Оля");
-    await actor.selectOptions(await screen.findByLabelText("Направление"), "risk");
+    await actor.click(await screen.findByRole("button", { name: "Направление" }));
+    await actor.click(screen.getByRole("option", { name: "Риски" }));
     await actor.click(screen.getByRole("button", { name: "Создать пользователя" }));
 
     expect(
@@ -863,6 +877,39 @@ describe("pages", () => {
     await actor.click(screen.getByRole("link", { name: "Избранное" }));
     expect(await screen.findByRole("heading", { name: "Избранное" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ставка" })).toBeInTheDocument();
+  });
+
+  it("explains one selected fragment without a chat box", async () => {
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate" && method === "GET") return json(detail);
+      if (route(path) === "/api/insights/rate/explain") {
+        expect(JSON.parse(String(init?.body))).toEqual({ fragment: "Регулятор повысил ставку." });
+        return json({ explanation: "Это демо-объяснение." });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    const title = await screen.findByRole("heading", { name: "Что произошло" });
+    selectText(title);
+    title.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    expect(screen.queryByRole("button", { name: "Уточнить у агента" })).not.toBeInTheDocument();
+
+    const paragraph = screen.getByText("Регулятор повысил ставку.");
+    selectText(paragraph);
+    paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await actor.click(await screen.findByRole("button", { name: "Уточнить у агента" }));
+
+    expect(
+      screen.getByText("Объясни мне этот фрагмент «Регулятор повысил ставку.»"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Агент думает…")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(await screen.findByText("Это демо-объяснение.")).toBeInTheDocument();
+    expect(screen.queryByText("Агент думает…")).not.toBeInTheDocument();
   });
 
   it("shows the source fragment from the response", async () => {

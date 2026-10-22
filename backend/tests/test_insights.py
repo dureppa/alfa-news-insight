@@ -399,6 +399,40 @@ def test_service_rating_follows_opened_card_steps(client):
     assert client.get("/api/profile").json()["servicePromptAt"] == 5
 
 
+def test_fragment_explain_is_one_answer_for_the_selected_text(client):
+    missing = client.post("/api/insights/missing/explain", json={"fragment": "ставка"})
+    empty = client.post("/api/insights/rate/explain", json={"fragment": "  "})
+    long = client.post("/api/insights/rate/explain", json={"fragment": "а" * 401})
+    explained = client.post("/api/insights/rate/explain", json={"fragment": " ключевую ставку "})
+
+    assert missing.status_code == 404
+    assert empty.status_code == 400
+    assert long.status_code == 400
+    assert explained.status_code == 200
+    assert explained.json()["explanation"].count("ключевую ставку") == 1
+    assert "не позиция банка" in explained.json()["explanation"]
+
+
+def test_a_new_profile_starts_without_the_previous_marks(client):
+    first = client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    client.post("/api/insights/rate/favorite", json={"saved": True})
+    client.post("/api/insights/rate/usefulness", json={"useful": False})
+    client.post("/api/profile/history", json={"insightId": "rate"})
+    second = client.post(
+        "/api/profile",
+        json={"name": "Катя", "directionId": "risk", "companyName": "Компания 2"},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["id"] != second.json()["id"]
+    assert second.json()["name"] == "Катя"
+    assert second.json()["history"] == []
+    assert second.json()["favorites"] == []
+    assert client.get("/api/insights/marks").json() == {"favorites": [], "usefulness": []}
+    assert client.get("/api/profile").json()["id"] == second.json()["id"]
+
+
 def test_company_search_waits_for_the_list(client):
     found = client.get("/api/companies", params={"q": "север"})
 

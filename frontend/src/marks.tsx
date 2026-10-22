@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { fetchMarks, saveFavorite, saveUsefulness } from "./api";
+import { fetchMarks, fetchProfile, saveFavorite, saveUsefulness } from "./api";
+import { useProfile } from "./profile";
 
 type MarksValue = {
   favorites: ReadonlySet<string>;
@@ -11,6 +12,12 @@ type MarksValue = {
 const MarksContext = createContext<MarksValue | null>(null);
 
 export function MarksProvider({ children }: { children: ReactNode }) {
+  const { profile } = useProfile();
+  return <MarksStore key={profile?.id || "none"}>{children}</MarksStore>;
+}
+
+function MarksStore({ children }: { children: ReactNode }) {
+  const { replaceProfile } = useProfile();
   const [favorites, setFavorites] = useState<ReadonlySet<string>>(new Set());
   const [usefulness, setUsefulness] = useState<ReadonlyMap<string, boolean>>(new Map());
 
@@ -37,6 +44,8 @@ export function MarksProvider({ children }: { children: ReactNode }) {
       async toggleFavorite(id: string) {
         const saved = !favorites.has(id);
         await saveFavorite(id, saved);
+        const fresh = await fetchProfile().catch(() => null);
+        if (fresh) replaceProfile(fresh);
         setFavorites((current) => {
           const next = new Set(current);
           if (saved) next.add(id);
@@ -53,7 +62,7 @@ export function MarksProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [favorites, usefulness],
+    [favorites, replaceProfile, usefulness],
   );
 
   return <MarksContext.Provider value={value}>{children}</MarksContext.Provider>;

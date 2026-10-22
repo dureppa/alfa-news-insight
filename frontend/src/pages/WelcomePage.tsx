@@ -32,7 +32,6 @@ export function WelcomePage() {
       .then((next) => {
         if (!active) return;
         setOptions(next);
-        setDirectionId((current) => current || next.directions[0]?.id || "");
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -59,7 +58,8 @@ export function WelcomePage() {
   const catalog = companies && "ready" in companies ? companies : null;
   const companyOptions = catalog?.ready ? catalog.companies : placeholderCompanies;
   const selected = catalog?.companies.find((company) => company.id === companyId) ?? null;
-  const canCreate = name.trim().length > 0 && directionId.length > 0 && !pending;
+  const canCreate =
+    name.trim().length > 0 && companyId.length > 0 && directionId.length > 0 && !pending;
 
   function onStart() {
     const target = document.getElementById("user-settings");
@@ -123,20 +123,7 @@ export function WelcomePage() {
                 : copy.companyRolesMissing}
             </p>
           ) : null}
-          <label>
-            {copy.profileDirection}
-            <select
-              className="direction-select"
-              value={directionId}
-              onChange={(event) => setDirectionId(event.target.value)}
-            >
-              {directions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DirectionField options={directions} value={directionId} onChange={setDirectionId} />
           {options && "message" in options ? (
             <p className="form-error" role="alert">
               {options.message}
@@ -153,6 +140,76 @@ export function WelcomePage() {
         </form>
       </section>
     </div>
+  );
+}
+
+function DirectionField({
+  options,
+  value,
+  onChange,
+}: {
+  options: Option[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.id === value);
+
+  return (
+    <div className="company-picker">
+      <span id="direction-label">{copy.profileDirection}</span>
+      <button
+        className="direction-picker"
+        type="button"
+        aria-labelledby="direction-label"
+        aria-expanded={open}
+        aria-controls="direction-options"
+        onClick={() => setOpen((current) => !current)}
+        onBlur={() => {
+          window.setTimeout(() => setOpen(false), 150);
+        }}
+      >
+        <span className={selected ? undefined : "picker-placeholder"}>
+          {selected?.name ?? copy.directionPlaceholder}
+        </span>
+        <ChevronDown />
+      </button>
+      {open ? (
+        <ul id="direction-options" role="listbox">
+          {options.map((option) => (
+            <li key={option.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.id === value}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onChange(option.id);
+                  setOpen(false);
+                }}
+              >
+                {option.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function ChevronDown() {
+  return (
+    <svg className="direction-chevron" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M3.5 6L8 10.5 12.5 6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -182,28 +239,31 @@ function CompanyField({
     <div className="company-picker">
       <label>
         {copy.companyLabel}
-        <input
-          role="combobox"
-          aria-expanded={open}
-          aria-controls="company-options"
-          aria-autocomplete="list"
-          value={query}
-          placeholder={copy.profileNoCompany}
-          onFocus={() => setOpen(true)}
-          onChange={(event) => {
-            const next = event.target.value;
-            setQuery(next);
-            setOpen(true);
-            const exact = options.find(
-              (company) =>
-                company.name.toLocaleLowerCase("ru") === next.trim().toLocaleLowerCase("ru"),
-            );
-            onChange(exact?.id ?? "");
-          }}
-          onBlur={() => {
-            window.setTimeout(() => setOpen(false), 150);
-          }}
-        />
+        <span className="picker-field">
+          <input
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="company-options"
+            aria-autocomplete="list"
+            value={query}
+            placeholder={copy.profileNoCompany}
+            onFocus={() => setOpen(true)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setQuery(next);
+              setOpen(true);
+              const exact = options.find(
+                (company) =>
+                  company.name.toLocaleLowerCase("ru") === next.trim().toLocaleLowerCase("ru"),
+              );
+              onChange(exact?.id ?? "");
+            }}
+            onBlur={() => {
+              window.setTimeout(() => setOpen(false), 150);
+            }}
+          />
+          <ChevronDown />
+        </span>
       </label>
       {open ? (
         <ul id="company-options" role="listbox">

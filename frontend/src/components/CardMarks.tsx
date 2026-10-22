@@ -37,6 +37,7 @@ export function CardMarks({
   }
 
   async function onRate(useful: boolean) {
+    if (usefulness.has(insightId)) return;
     setError(null);
     try {
       await rateNews(insightId, useful);
@@ -88,6 +89,7 @@ export function CardMarks({
       <div className="card-bottom">
         <IconButton
           pressed={vote === true}
+          locked={vote !== undefined}
           label={copy.cardUsefulName}
           tip={copy.cardUseful}
           onClick={() => void onRate(true)}
@@ -96,6 +98,7 @@ export function CardMarks({
         </IconButton>
         <IconButton
           pressed={vote === false}
+          locked={vote !== undefined}
           label={copy.cardNotUsefulName}
           tip={copy.cardNotUseful}
           onClick={() => void onRate(false)}
@@ -105,6 +108,8 @@ export function CardMarks({
         <IconButton label={copy.cardShare} tip={copy.cardShare} onClick={() => void onShare()}>
           <ShareIcon />
         </IconButton>
+        {vote === true ? <p className="hint">{copy.cardUsefulThanks}</p> : null}
+        {vote === false ? <p className="hint">{copy.cardNotUsefulThanks}</p> : null}
         {copied ? <p className="hint">{copy.cardShareDone}</p> : null}
         {error ? (
           <p className="form-error" role="alert">
@@ -118,12 +123,14 @@ export function CardMarks({
 
 function IconButton({
   pressed,
+  locked = false,
   label,
   tip,
   onClick,
   children,
 }: {
   pressed?: boolean;
+  locked?: boolean;
   label: string;
   tip: string;
   onClick: () => void;
@@ -135,6 +142,7 @@ function IconButton({
       type="button"
       aria-pressed={pressed}
       aria-label={label}
+      disabled={locked}
       onClick={onClick}
     >
       {children}

@@ -47,6 +47,7 @@ function readProfile(value: unknown): DemoProfile {
     throw new ApiError(copy.profileMissing);
   }
   const profile = value as {
+    id?: unknown;
     name?: unknown;
     companyId?: unknown;
     companyName?: unknown;
@@ -68,6 +69,7 @@ function readProfile(value: unknown): DemoProfile {
     throw new ApiError(copy.profileMissing);
   }
   return {
+    id: typeof profile.id === "string" ? profile.id : "",
     name: profile.name,
     companyId: profile.companyId,
     companyName: profile.companyName,
@@ -351,6 +353,21 @@ export function saveFavorite(id: string, saved: boolean): Promise<{ ok: boolean 
     method: "POST",
     body: JSON.stringify({ saved }),
   });
+}
+
+export async function explainFragment(id: string, fragment: string): Promise<string> {
+  const data = await request<unknown>(`/api/insights/${encodeURIComponent(id)}/explain`, {
+    method: "POST",
+    body: JSON.stringify({ fragment }),
+  });
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError(copy.askAgentFailed);
+  }
+  const explanation = (data as { explanation?: unknown }).explanation;
+  if (typeof explanation !== "string" || !explanation.trim()) {
+    throw new ApiError(copy.askAgentFailed);
+  }
+  return explanation;
 }
 
 export function saveUsefulness(id: string, useful: boolean): Promise<{ ok: boolean }> {

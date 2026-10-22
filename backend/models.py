@@ -100,6 +100,14 @@ class OkOut(ApiModel):
     ok: bool = True
 
 
+class FragmentIn(ApiModel):
+    fragment: str = ""
+
+
+class FragmentOut(ApiModel):
+    explanation: str
+
+
 class FeedbackRecord(ApiModel):
     insight_id: str = Field(alias="insightId")
     user_id: str = Field(alias="userId")
@@ -137,6 +145,7 @@ class HistoryItem(ApiModel):
 class DemoProfile(ApiModel):
     """Демонстрационный пользователь этой вкладки. Почты и пароля нет."""
 
+    id: str = ""
     name: str
     company_id: str | None = Field(default=None, alias="companyId")
     company_name: str | None = Field(default=None, alias="companyName")

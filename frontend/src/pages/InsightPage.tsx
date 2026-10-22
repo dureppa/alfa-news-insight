@@ -8,6 +8,7 @@ import { CardMarks } from "../components/CardMarks";
 import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
+import { FragmentAsk } from "../components/FragmentAsk";
 import { RetryNotice } from "../components/RetryNotice";
 import { sectionsForView, type SectionView } from "../protocol";
 import type { Insight, InsightCard } from "../types";
@@ -102,20 +103,22 @@ export function InsightPage() {
             </header>
             <p className="disclaimer">{copy.notAdvice}</p>
             <p className="disclaimer">{copy.modelOrigin}</p>
-            <section className="blocks">
-              {sections.map((section) => (
-                <article id={section.id} key={section.id}>
-                  <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
-                  <h2>{section.title}</h2>
-                  {section.body ? (
-                    <p>{section.body}</p>
-                  ) : (
-                    <p className="missing">{section.emptyText}</p>
-                  )}
-                  {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
-                </article>
-              ))}
-            </section>
+            <FragmentAsk insightId={current.insight.id}>
+              <section className="blocks">
+                {sections.map((section) => (
+                  <article id={section.id} key={section.id}>
+                    <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
+                    <h2>{section.title}</h2>
+                    {section.body ? (
+                      <p className="agent-text">{section.body}</p>
+                    ) : (
+                      <p className="missing">{section.emptyText}</p>
+                    )}
+                    {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
+                  </article>
+                ))}
+              </section>
+            </FragmentAsk>
             {current.insight.followups.length > 0 ? (
               <FollowUps items={current.insight.followups} />
             ) : null}
