@@ -142,6 +142,17 @@ class HistoryItem(ApiModel):
     title: str
 
 
+class StoredProfile(ApiModel):
+    """Профиль в хранилище. Это не ответ API: история и избранное собираются отдельно."""
+
+    name: str
+    company_id: str | None = None
+    company_name: str | None = None
+    direction_id: str
+    direction_name: str
+    service_prompt_at: int = 0
+
+
 class DemoProfile(ApiModel):
     """Демонстрационный пользователь этой вкладки. Почты и пароля нет."""
 

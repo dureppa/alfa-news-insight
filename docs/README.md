@@ -1,15 +1,13 @@
 # Документация
 
-- [Рекомендации по компании и роли](recommendations.md) — импорт CSV, внешние новости, правила, CLI, контекст агента и проверки.
-- [Контроль качества рекомендаций](recommendations-quality.md) — фрагменты, тип ставки, охват меры, разметка и воспроизводимый живой прогон.
-
+- [Рекомендации](recommendations/README.md) — импорт CSV, новости, правила, CLI, контекст агента и проверки качества.
 - [Фронтенд](frontend/README.md) — как устроены страницы и какой JSON они ждут от карточек и от агента.
-- [Бэкенд](backend/README.md) — пока почти пусто: API ещё заглушка, контракт полей описан на стороне фронтенда.
+- [Бэкенд](backend/README.md) — API экранов, PostgreSQL, каталог компаний и место подключения агента. Контракт полей по-прежнему на стороне фронтенда.
 - [Агент](agent/README.md) — план, локальный прогон, критерии VERIFY, LLM API и передача результатов ML-команды. Код модуля: [agent/](../agent/README.md).
 - [PDF](pdf/README.md) — подготовка документов, Docker, пакетная обработка, PostgreSQL и качество текста.
 - [Проверка сценария](verification.md) — демо-карточки и путь через страницу знакомства.
-- [Схема](architecture.md), [OpenAPI](openapi.md), [модель данных](data-model.md), [браузерный прогон](e2e.md) — заготовки, содержимого ещё нет.
+- [Схема](architecture.md), [OpenAPI](openapi.md), [браузерный прогон](e2e.md) — заготовки, содержимого ещё нет. [Модель данных](data-model.md) описывает таблицы `app` и границу со схемой `recommendations`.
 
-Файлы сдачи в корне репозитория, не карта полей: [README.md](../README.md), [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES), `compose.yaml` (заготовка без сервисов), `backend/requirements.lock`, `frontend/package-lock.json`. Хеш замороженной версии туда не подставлен.
+Файлы сдачи в корне репозитория, не карта полей: [README.md](../README.md), [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES), `compose.yaml` (страницы, API и PostgreSQL), `backend/requirements.lock`, `frontend/package-lock.json`. Хеш замороженной версии туда не подставлен.
 
 Перед push и pull request из корня репозитория запускается `just project-check`: линтеры и типы Python и TypeScript, тесты API, агента, страниц и PDF-модуля, а также сборка фронтенда. Агент разработки читает это из `AGENTS.md` в корне.
