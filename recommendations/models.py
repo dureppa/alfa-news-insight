@@ -1,0 +1,138 @@
+"""Internal immutable contracts. Role preferences are never company evidence."""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, Field
+
+from agent.contracts import AgentModel, AudienceRole, CompanyProfile, EventContext, NonBlank
+
+Topic = Literal["interest_rate", "fx", "trade_restriction", "industry_regulation"]
+Channel = Literal["financing", "liquidity", "currency", "trade", "strategy", "compliance"]
+Sector = Literal[
+    "agriculture",
+    "mining",
+    "manufacturing",
+    "energy",
+    "utilities",
+    "construction",
+    "wholesale",
+    "retail",
+    "transport",
+    "hospitality",
+    "it",
+    "finance",
+    "real_estate",
+    "professional",
+    "healthcare",
+    "education",
+]
+
+
+class SourceRecord(AgentModel):
+    source_id: NonBlank
+    kind: Literal["company_csv", "news"]
+    title: NonBlank
+    text: str
+    url: str | None = None
+    published_at: AwareDatetime | None = None
+    fetched_at: AwareDatetime | None = None
+    file_sha256: str | None = None
+    row_numbers: tuple[int, ...] = ()
+
+
+class CompanyRecord(AgentModel):
+    company_id: NonBlank
+    source: SourceRecord
+    raw_rows: tuple[dict[str, str], ...]
+    profile: CompanyProfile
+    flags: dict[str, bool | None]
+    okved: str | None = None
+    sector: Sector | None = None
+    countries: tuple[str, ...] = ()
+    ambiguous: bool = False
+    warnings: tuple[str, ...] = ()
+
+
+class Article(AgentModel):
+    source: SourceRecord
+    content_sha256: NonBlank
+
+
+class GroundedTag(AgentModel):
+    value: NonBlank
+    quote: NonBlank
+
+
+class SectorTag(AgentModel):
+    value: Sector
+    quote: NonBlank
+
+
+class ExtractedEvent(AgentModel):
+    topic: Topic
+    channels: Annotated[tuple[Channel, ...], Field(min_length=1, max_length=6)]
+    status: Literal["occurred", "announced", "forecast"]
+    scope: Literal["business", "general", "retail"] = "general"
+    scope_quote: NonBlank | None = None
+    subject: GroundedTag
+    action: NonBlank
+    status_quote: NonBlank
+    occurred_at: date | None = None
+    date_quote: str | None = None
+    key_values: tuple[GroundedTag, ...] = ()
+    sectors: tuple[SectorTag, ...] = ()
+    countries: tuple[GroundedTag, ...] = ()
+    facts: Annotated[tuple[NonBlank, ...], Field(min_length=1, max_length=8)]
+
+
+class ExtractedBatch(AgentModel):
+    events: Annotated[tuple[ExtractedEvent, ...], Field(max_length=5)] = ()
+
+
+class ExtractionRecord(AgentModel):
+    state: Literal["completed", "failed"]
+    model: NonBlank
+    prompt_version: NonBlank
+    batch: ExtractedBatch | None = None
+    error_type: str | None = None
+
+
+class StoredEvent(AgentModel):
+    event_id: NonBlank
+    details: ExtractedEvent
+    context: EventContext
+    published_at: AwareDatetime | None = None
+
+
+class RelevanceReason(AgentModel):
+    rule_id: NonBlank
+    text: NonBlank
+    company_fact_ids: tuple[NonBlank, ...]
+    event_fact_ids: tuple[NonBlank, ...]
+
+
+class RankedEvent(AgentModel):
+    event_id: NonBlank
+    rank: int
+    company_relevance: int
+    role_priority: int
+    company_reasons: tuple[RelevanceReason, ...]
+    role_reasons: tuple[RelevanceReason, ...]
+
+
+class RecommendationResult(AgentModel):
+    company_id: NonBlank
+    audience_role: AudienceRole | None
+    as_of: datetime
+    rules_version: NonBlank
+    events: tuple[RankedEvent, ...]
+
+
+class UpdateReport(AgentModel):
+    articles: int = 0
+    extracted: int = 0
+    reused: int = 0
+    failed: int = 0
+    budget_exceeded: bool = False
+    errors: tuple[str, ...] = ()

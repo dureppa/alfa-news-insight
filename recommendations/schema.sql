@@ -1,0 +1,30 @@
+CREATE SCHEMA IF NOT EXISTS recommendations;
+CREATE TABLE IF NOT EXISTS recommendations.state (
+    name text PRIMARY KEY,
+    value text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.companies (
+    snapshot text NOT NULL,
+    company_id text NOT NULL,
+    source_id text NOT NULL UNIQUE,
+    payload jsonb NOT NULL,
+    PRIMARY KEY (snapshot, company_id)
+);
+CREATE TABLE IF NOT EXISTS recommendations.articles (
+    source_id text PRIMARY KEY,
+    payload jsonb NOT NULL,
+    extraction_key text
+);
+CREATE TABLE IF NOT EXISTS recommendations.extractions (
+    key text PRIMARY KEY,
+    payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.events (
+    event_id text NOT NULL,
+    source_id text NOT NULL REFERENCES recommendations.articles(source_id),
+    extraction_key text NOT NULL REFERENCES recommendations.extractions(key),
+    published_at timestamptz,
+    payload jsonb NOT NULL,
+    PRIMARY KEY (event_id, source_id, extraction_key)
+);
+CREATE INDEX IF NOT EXISTS recommendation_event_date ON recommendations.events(published_at);

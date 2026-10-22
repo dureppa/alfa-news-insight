@@ -15,4 +15,8 @@ coverage/
 .env.*
 !.env.example
 pdf_ingestion/data/
+drive-download-*/
+recommendations/data/
+.mypy_cache/
+.ruff_cache/
 agent/data/

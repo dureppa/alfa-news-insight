@@ -1,0 +1,183 @@
+"""Explicit CLI actions; --help and imports never access the network or database."""
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import httpx2
+import psycopg
+from dotenv import load_dotenv
+from pydantic import TypeAdapter, ValidationError
+
+from agent.contracts import AudienceRole
+from agent.gateway import LangChainGatewayModel
+from agent.settings import GatewaySettings
+from recommendations.companies import read_companies
+from recommendations.evaluation import EvaluationCase, evaluate
+from recommendations.extraction import GatewayEventExtractor, update_articles
+from recommendations.models import Article
+from recommendations.news import FEEDS, NewsCollector
+from recommendations.service import AmbiguousProfileError, RecommendationService, check_time
+from recommendations.storage import PostgresRepository
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(
+        description="Рекомендации для компании и роли; команда запускается явно."
+    )
+    result.add_argument(
+        "--env-file", type=Path, help="Явно загрузить локальный dotenv; окружение имеет приоритет"
+    )
+    commands = result.add_subparsers(dest="command", required=True)
+    commands.add_parser("init-db", help="Создать изолированную схему recommendations")
+    company = commands.add_parser("import-companies")
+    company.add_argument("input", type=Path)
+    for name in ("collect-news", "update-news"):
+        news = commands.add_parser(name)
+        news.add_argument("--sources", nargs="+", choices=tuple(FEEDS), default=list(FEEDS))
+        news.add_argument("--limit", type=int, default=30)
+        news.add_argument(
+            "--articles-file", type=Path, help="Использовать сохранённый JSON статей вместо сети"
+        )
+        news.add_argument(
+            "--output",
+            type=Path,
+            help="Сохранить снимок статей; существующий файл не перезаписывается",
+        )
+        if name == "update-news":
+            news.add_argument("--retry-failed", action="store_true")
+    for name in ("recommend", "export-context"):
+        selection = commands.add_parser(name)
+        selection.add_argument("--company-id", required=True)
+        selection.add_argument("--role", choices=("management", "finance", "risk"))
+        selection.add_argument("--as-of", type=datetime.fromisoformat)
+        if name == "recommend":
+            selection.add_argument("--limit", type=int, default=10)
+            selection.add_argument("--window-days", type=int, default=30)
+        else:
+            selection.add_argument("--event-id", required=True)
+            selection.add_argument("--output", type=Path)
+    source = commands.add_parser("source")
+    source.add_argument("source_id")
+    evaluation = commands.add_parser("evaluate")
+    evaluation.add_argument("input", type=Path)
+    evaluation.add_argument("--as-of", type=datetime.fromisoformat, required=True)
+    return result
+
+
+async def update(repository: PostgresRepository, args: argparse.Namespace) -> int:
+    errors: tuple[str, ...] = ()
+    articles: tuple[Article, ...]
+    if args.articles_file:
+        articles = TypeAdapter(tuple[Article, ...]).validate_json(args.articles_file.read_text())
+    else:
+        async with httpx2.AsyncClient(
+            headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
+        ) as client:
+            articles, errors = await NewsCollector(client).collect(tuple(args.sources), args.limit)
+    if args.output:
+        with args.output.open("x", encoding="utf-8") as output:
+            output.write(
+                TypeAdapter[tuple[Article, ...]](tuple[Article, ...])
+                .dump_json(articles, indent=2)
+                .decode()
+                + "\n"
+            )
+    if args.command == "collect-news":
+        for article in articles:
+            repository.save_article(article)
+        print(json.dumps({"articles": len(articles), "errors": errors}))
+        return int(bool(errors) or not articles)
+    settings = GatewaySettings.from_env()
+    async with LangChainGatewayModel(settings) as gateway:
+        report = await update_articles(
+            repository,
+            GatewayEventExtractor(gateway, settings.model),
+            articles,
+            retry_failed=args.retry_failed,
+        )
+    print(
+        json.dumps(
+            {"report": report.model_dump(mode="json"), "collection_errors": errors},
+            ensure_ascii=False,
+        )
+    )
+    return int(bool(errors) or report.failed > 0 or report.budget_exceeded or not articles)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        if args.env_file:
+            load_dotenv(args.env_file, override=False)
+        dsn = os.environ.get("RECOMMENDATIONS_DATABASE_URL", "")
+        if not dsn:
+            raise ValueError("Set RECOMMENDATIONS_DATABASE_URL")
+        repository = PostgresRepository(dsn)
+        service = RecommendationService(repository)
+        if args.command == "init-db":
+            repository.initialize()
+            print('{"initialized": true}')
+        elif args.command == "import-companies":
+            digest, records = read_companies(args.input)
+            repository.save_companies(digest, records)
+            print(
+                json.dumps(
+                    {
+                        "snapshot": digest,
+                        "companies": len(records),
+                        "ambiguous": sum(record.ambiguous for record in records),
+                        "fts_conflicts": sum(
+                            "fts_conflict" in record.warnings for record in records
+                        ),
+                    }
+                )
+            )
+        elif args.command in {"collect-news", "update-news"}:
+            return asyncio.run(update(repository, args))
+        elif args.command == "source":
+            print(service.get_source(args.source_id).model_dump_json(indent=2))
+        elif args.command == "evaluate":
+            cases: tuple[EvaluationCase, ...] = TypeAdapter(
+                tuple[EvaluationCase, ...]
+            ).validate_json(args.input.read_text())
+            print(evaluate(service, cases, check_time(args.as_of)).model_dump_json(indent=2))
+        else:
+            role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
+            if args.command == "recommend":
+                print(
+                    service.recommend_events(
+                        args.company_id,
+                        role,
+                        as_of=args.as_of,
+                        limit=args.limit,
+                        window_days=args.window_days,
+                    ).model_dump_json(indent=2)
+                )
+            else:
+                context = service.build_agent_context(
+                    args.company_id, args.event_id, role, as_of=args.as_of
+                )
+                if args.output:
+                    with args.output.open("x", encoding="utf-8") as output:
+                        output.write(context.model_dump_json(indent=2) + "\n")
+                else:
+                    print(context.model_dump_json(indent=2))
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, KeyError, OSError, RuntimeError, psycopg.Error) as error:
+        code = "invalid_input" if isinstance(error, ValidationError) else "operation_failed"
+        if isinstance(error, AmbiguousProfileError):
+            code = "ambiguous_profile"
+        # Never print SDK/DSN exceptions, credentials or raw model responses.
+        print(json.dumps({"error": code, "type": type(error).__name__}), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

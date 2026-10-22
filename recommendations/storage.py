@@ -1,0 +1,186 @@
+"""PostgreSQL storage, isolated from the PDF schema; explicit initialization only."""
+
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Protocol
+from zoneinfo import ZoneInfo
+
+import psycopg
+
+from agent.contracts import EventContext
+from recommendations.models import (
+    Article,
+    CompanyRecord,
+    ExtractionRecord,
+    SourceRecord,
+    StoredEvent,
+)
+
+
+class Repository(Protocol):
+    def get_company(self, company_id: str) -> CompanyRecord: ...
+    def get_source(self, source_id: str) -> SourceRecord: ...
+    def save_article(self, article: Article) -> None: ...
+    def get_extraction(self, key: str) -> ExtractionRecord | None: ...
+    def save_extraction(self, key: str, record: ExtractionRecord) -> None: ...
+    def publish_events(
+        self, article: Article, key: str, events: tuple[StoredEvent, ...]
+    ) -> None: ...
+    def list_events(self, since: datetime, as_of: datetime) -> tuple[StoredEvent, ...]: ...
+    def get_event(self, event_id: str, as_of: datetime) -> StoredEvent: ...
+
+
+class PostgresRepository:
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    def initialize(self) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(Path(__file__).with_name("schema.sql").read_text())
+
+    def save_companies(self, digest: str, records: tuple[CompanyRecord, ...]) -> None:
+        # All rows and the active snapshot switch are one transaction.
+        with psycopg.connect(self._dsn) as connection, connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO recommendations.companies (snapshot, company_id, source_id, payload) "
+                "VALUES (%s, %s, %s, %s::jsonb) ON CONFLICT (snapshot, company_id) "
+                "DO UPDATE SET payload = EXCLUDED.payload",
+                (
+                    (digest, record.company_id, record.source.source_id, record.model_dump_json())
+                    for record in records
+                ),
+            )
+            cursor.execute(
+                "INSERT INTO recommendations.state (name, value) VALUES ('company_snapshot', %s) "
+                "ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value",
+                (digest,),
+            )
+
+    def get_company(self, company_id: str) -> CompanyRecord:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.companies WHERE company_id = %s "
+                "AND snapshot = (SELECT value FROM recommendations.state WHERE name = 'company_snapshot')",
+                (company_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown company: {company_id}")
+        return CompanyRecord.model_validate_json(row[0])
+
+    def get_source(self, source_id: str) -> SourceRecord:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload->'source' FROM recommendations.articles WHERE source_id = %s "
+                "UNION ALL SELECT payload->'source' FROM recommendations.companies WHERE source_id = %s LIMIT 1",
+                (source_id, source_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown source: {source_id}")
+        return SourceRecord.model_validate(row[0])
+
+    def save_article(self, article: Article) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.articles (source_id, payload) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (source_id) DO NOTHING",
+                (article.source.source_id, article.model_dump_json()),
+            )
+
+    def get_extraction(self, key: str) -> ExtractionRecord | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.extractions WHERE key = %s", (key,)
+            ).fetchone()
+        return ExtractionRecord.model_validate_json(row[0]) if row else None
+
+    def save_extraction(self, key: str, record: ExtractionRecord) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.extractions (key, payload) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (key) DO UPDATE SET payload = EXCLUDED.payload",
+                (key, record.model_dump_json()),
+            )
+
+    def publish_events(self, article: Article, key: str, events: tuple[StoredEvent, ...]) -> None:
+        with psycopg.connect(self._dsn) as connection, connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO recommendations.events (event_id, source_id, extraction_key, published_at, payload) "
+                "VALUES (%s, %s, %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
+                (
+                    (
+                        event.event_id,
+                        article.source.source_id,
+                        key,
+                        event.published_at,
+                        event.model_dump_json(),
+                    )
+                    for event in events
+                ),
+            )
+            cursor.execute(
+                "UPDATE recommendations.articles SET extraction_key = %s WHERE source_id = %s",
+                (key, article.source.source_id),
+            )
+
+    def _events(
+        self, as_of: datetime, since: datetime | None = None, event_id: str | None = None
+    ) -> tuple[StoredEvent, ...]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "WITH available AS (SELECT e.* FROM recommendations.events e "
+                "JOIN recommendations.articles a ON a.source_id = e.source_id AND a.extraction_key = e.extraction_key "
+                "WHERE e.published_at <= %s OR e.published_at IS NULL), "
+                "eligible AS (SELECT event_id FROM available GROUP BY event_id "
+                "HAVING (%s::timestamptz IS NULL OR min(published_at) >= %s)) "
+                "SELECT payload::text FROM available WHERE event_id IN (SELECT event_id FROM eligible) "
+                "AND (%s::text IS NULL OR event_id = %s) ORDER BY published_at NULLS LAST, source_id",
+                (as_of, since, since, event_id, event_id),
+            ).fetchall()
+        return merge_events(tuple(StoredEvent.model_validate_json(row[0]) for row in rows))
+
+    def list_events(self, since: datetime, as_of: datetime) -> tuple[StoredEvent, ...]:
+        return self._events(as_of=as_of, since=since)
+
+    def get_event(self, event_id: str, as_of: datetime) -> StoredEvent:
+        events = self._events(as_of=as_of, event_id=event_id)
+        if not events:
+            raise KeyError(f"Unknown event: {event_id}")
+        return events[0]
+
+
+def merge_events(events: tuple[StoredEvent, ...]) -> tuple[StoredEvent, ...]:
+    grouped: dict[str, list[StoredEvent]] = defaultdict(list)
+    for event in events:
+        grouped[event.event_id].append(event)
+    result: list[StoredEvent] = []
+    for event_id, contributions in grouped.items():
+        first = contributions[0]
+        facts = {fact.id: fact for event in contributions for fact in event.context.facts}
+        dates = [event.published_at for event in contributions if event.published_at is not None]
+        published = min(dates) if dates else None
+        details = first.details.model_copy(
+            update={
+                "channels": tuple(
+                    sorted(
+                        {channel for event in contributions for channel in event.details.channels}
+                    )
+                )
+            }
+        )
+        result.append(
+            StoredEvent(
+                event_id=event_id,
+                details=details,
+                published_at=published,
+                context=EventContext(
+                    event_id=event_id,
+                    facts=tuple(facts.values()),
+                    published_at=published.astimezone(ZoneInfo("Europe/Moscow")).date()
+                    if published
+                    else None,
+                    occurred_at=first.context.occurred_at,
+                ),
+            )
+        )
+    return tuple(result)

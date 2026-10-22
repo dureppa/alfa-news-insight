@@ -15,7 +15,7 @@ from agent.contracts import AgentModel
 
 
 class CallUsage(AgentModel):
-    stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"]
+    stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"]
     model: str
     prompt_version: str = prompts.PROMPT_VERSION
     input_tokens: Annotated[int, Field(ge=0)] | None = None

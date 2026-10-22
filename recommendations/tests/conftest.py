@@ -1,0 +1,157 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from recommendations.companies import PRODUCT_FIELDS, normalize_company
+from recommendations.extraction import materialize, validate_batch
+from recommendations.models import (
+    Article,
+    CompanyRecord,
+    ExtractedBatch,
+    ExtractedEvent,
+    ExtractionRecord,
+    SourceRecord,
+    StoredEvent,
+)
+from recommendations.news import digest
+from recommendations.storage import merge_events
+
+NOW = datetime(2026, 10, 22, tzinfo=UTC)
+
+
+def company(company_id: str = "U_UNIT", **overrides: str) -> CompanyRecord:
+    row = {
+        "SYNTHETIC_U": company_id,
+        "MAINOKVED_CODE": "41.20",
+        "MAINOKVED_NAME": "Строительство жилых и нежилых зданий",
+        "FTS_FLAG": "1.0",
+        "FTS_COUNTRY_NAME": "КИТАЙ",
+        "CITY": "г. Москва",
+        "REGION": "Москва",
+        "REVENUE_COMPANY": "1000.0",
+        **dict.fromkeys(PRODUCT_FIELDS, "0.0"),
+        "CL_PRODUCT_LOA_MARK": "1.0",
+        **overrides,
+    }
+    return normalize_company(company_id, [(2, row)], "a" * 64, "unit-input.csv")
+
+
+def article(
+    text: str, url: str = "https://www.cbr.ru/press/unit", published: datetime | None = NOW
+) -> Article:
+    return Article(
+        source=SourceRecord(
+            source_id="news:" + digest(url + text),
+            kind="news",
+            title="Unit test",
+            text=text,
+            url=url,
+            published_at=published,
+            fetched_at=NOW,
+        ),
+        content_sha256=digest(text),
+    )
+
+
+def extracted(kind: str = "rate") -> tuple[Article, ExtractedBatch]:
+    text = {
+        "rate": "Банк 20 октября 2026 сохранил ставку 14%.",
+        "strategy": "Банк 20 октября 2026 объявил поддержку строительства на 14%.",
+        "risk": "Банк 20 октября 2026 ввёл ограничения торговли с КИТАЕМ на 14%.",
+        "irrelevant": "Банк 20 октября 2026 изменил регулирование IT на 14%.",
+    }[kind]
+    topic = (
+        "interest_rate"
+        if kind == "rate"
+        else "trade_restriction"
+        if kind == "risk"
+        else "industry_regulation"
+    )
+    channels = (
+        ("financing", "liquidity")
+        if kind == "rate"
+        else ("trade",)
+        if kind == "risk"
+        else ("strategy",)
+    )
+    event = ExtractedEvent.model_validate(
+        {
+            "topic": topic,
+            "channels": channels,
+            "status": "occurred",
+            "subject": {"value": "Банк", "quote": text},
+            "action": kind,
+            "status_quote": text,
+            "occurred_at": "2026-10-20",
+            "date_quote": text,
+            "key_values": [{"value": "14%", "quote": text}],
+            "sectors": [{"value": "construction" if kind == "strategy" else "it", "quote": text}]
+            if kind in {"strategy", "irrelevant"}
+            else [],
+            "countries": [{"value": "КИТАЙ", "quote": text}] if kind == "risk" else [],
+            "facts": [text],
+        }
+    )
+    return article(text, f"https://www.cbr.ru/press/{kind}"), ExtractedBatch(events=(event,))
+
+
+def stored(kind: str = "rate") -> StoredEvent:
+    item, batch = extracted(kind)
+    return materialize(item, validate_batch(batch, item))[0]
+
+
+class MemoryRepository:
+    """Test double; PostgreSQL behavior is checked separately against real SQL."""
+
+    def __init__(self) -> None:
+        self.companies: dict[str, CompanyRecord] = {}
+        self.articles: dict[str, Article] = {}
+        self.extractions: dict[str, ExtractionRecord] = {}
+        self.events: dict[tuple[str, str], StoredEvent] = {}
+
+    def get_company(self, company_id: str) -> CompanyRecord:
+        return self.companies[company_id]
+
+    def get_source(self, source_id: str) -> SourceRecord:
+        for record in self.companies.values():
+            if record.source.source_id == source_id:
+                return record.source
+        return self.articles[source_id].source
+
+    def save_article(self, item: Article) -> None:
+        self.articles[item.source.source_id] = item
+
+    def get_extraction(self, key: str) -> ExtractionRecord | None:
+        return self.extractions.get(key)
+
+    def save_extraction(self, key: str, record: ExtractionRecord) -> None:
+        self.extractions[key] = record
+
+    def publish_events(self, item: Article, key: str, events: tuple[StoredEvent, ...]) -> None:
+        self.events.update({(event.event_id, item.source.source_id): event for event in events})
+
+    def list_events(self, since: datetime, as_of: datetime) -> tuple[StoredEvent, ...]:
+        return tuple(
+            event
+            for event in merge_events(tuple(self.events.values()))
+            if event.published_at is not None and since <= event.published_at <= as_of
+        )
+
+    def get_event(self, event_id: str, as_of: datetime) -> StoredEvent:
+        return next(
+            event
+            for event in merge_events(tuple(self.events.values()))
+            if event.event_id == event_id
+        )
+
+
+@pytest.fixture
+def repository() -> MemoryRepository:
+    result = MemoryRepository()
+    record = company()
+    result.companies[record.company_id] = record
+    for kind in ("rate", "strategy", "risk", "irrelevant"):
+        item, batch = extracted(kind)
+        result.save_article(item)
+        result.publish_events(item, "unit", materialize(item, batch))
+    return result
