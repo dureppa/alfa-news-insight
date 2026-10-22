@@ -1,0 +1,144 @@
+"""UI projection tests without gateway, database or ML changes."""
+
+from datetime import date
+
+import pytest
+
+from agent.contracts import AudienceRole, SourceFragment
+from agent.execution import RunError, RunResult
+from agent.run_records import RunSnapshot
+from backend.agent_adapter import InsightExport, SourceMetadata, completed_run_to_insight
+from backend.models import Insight
+
+pytest_plugins = ["agent.tests.test_storage"]
+
+
+def catalogue(snapshot: RunSnapshot) -> dict[str, SourceMetadata]:
+    context = snapshot.result.context
+    return {
+        f.source_id: SourceMetadata(
+            source_id=f.source_id,
+            title=f.source_id,
+            kind="news" if f.kind == "event_fact" else "company_csv",
+            published_at=date(2026, 10, 21),
+            url="https://example.com/news" if f.kind == "event_fact" else None,
+        )
+        for f in (*context.company.facts, *context.event.facts)
+    }
+
+
+def export(snapshot: RunSnapshot) -> InsightExport:
+    return completed_run_to_insight(
+        snapshot,
+        company_id=snapshot.input_context.company.company_id,
+        audience_role=snapshot.input_context.audience_role,
+        news_source_id=snapshot.input_context.event.facts[0].source_id,
+        sources=catalogue(snapshot),
+    )
+
+
+def test_real_ui_contract_and_fragment_only_sources(snapshot: RunSnapshot) -> None:
+    bundle = export(snapshot)
+    assert (
+        Insight.model_validate_json(bundle.insight.model_dump_json(by_alias=True)) == bundle.insight
+    )
+    assert bundle.insight.id == str(snapshot.run_id)
+    fields = {field.id: field.value for field in bundle.insight.fields}
+    assert fields["impactKind"] == "watch"
+    assert "happenedAt" not in fields  # Publication must not become occurrence.
+    sections = {section.id: section for section in bundle.insight.sections}
+    assert sections["bankPosition"].body is None
+    assert not bundle.insight.followups
+    assert sections["whatHappened"].evidence is not None
+    assert sections["whatHappened"].evidence.published_at == "2026-10-21"
+    assert len(bundle.sources) == 2
+    assert {source.excerpt for source in bundle.sources} == {
+        f.text for f in (*snapshot.input_context.company.facts, *snapshot.input_context.event.facts)
+    }
+    ids = {source.id for source in bundle.sources}
+    assert all(binding.document_id in ids for binding in bundle.bindings)
+    assert sections["whatHappened"].evidence.url is not None
+    assert sections["whatHappened"].evidence.url.removeprefix("/sources/") in ids
+
+
+@pytest.mark.parametrize(
+    ("company", "role"), [("other-company", None), ("test-company", "finance")]
+)
+def test_reject_foreign_company_or_role(
+    snapshot: RunSnapshot, company: str, role: AudienceRole | None
+) -> None:
+    with pytest.raises(ValueError, match="company and audience"):
+        completed_run_to_insight(
+            snapshot,
+            company_id=company,
+            audience_role=role,
+            news_source_id=snapshot.input_context.event.facts[0].source_id,
+            sources=catalogue(snapshot),
+        )
+
+
+def test_failed_run_is_not_a_partial_card(snapshot: RunSnapshot) -> None:
+    result = RunResult(
+        status="failed",
+        context=snapshot.input_context,
+        trace=(),
+        model_calls=1,
+        tool_calls=0,
+        correction_used=False,
+        elapsed_ms=1,
+        error=RunError(code="timeout", stage="VERIFY", operation="verify", message="Test"),
+    )
+    with pytest.raises(ValueError, match="finalized"):
+        export(snapshot.model_copy(update={"result": result}))
+
+
+def test_unknown_metadata_is_not_invented(snapshot: RunSnapshot) -> None:
+    with pytest.raises(ValueError, match="metadata"):
+        completed_run_to_insight(
+            snapshot,
+            company_id="test-company",
+            audience_role=None,
+            news_source_id=snapshot.input_context.event.facts[0].source_id,
+            sources={},
+        )
+    sources = catalogue(snapshot)
+    del sources[snapshot.input_context.company.facts[0].source_id]
+    with pytest.raises(ValueError, match="Metadata"):
+        completed_run_to_insight(
+            snapshot,
+            company_id="test-company",
+            audience_role=None,
+            news_source_id=snapshot.input_context.event.facts[0].source_id,
+            sources=sources,
+        )
+
+
+def test_unrelated_bank_context_is_not_exposed(snapshot: RunSnapshot) -> None:
+    fragment = SourceFragment(
+        id="unrelated", source_id="pdf", kind="bank_context", text="Not cited"
+    )
+    context = snapshot.result.context.model_copy(update={"bank_materials": (fragment,)})
+    updated = snapshot.model_copy(
+        update={"result": snapshot.result.model_copy(update={"context": context})}
+    )
+    assert all(source.excerpt != fragment.text for source in export(updated).sources)
+
+
+def test_grounding_is_rechecked_not_trusted_from_saved_flag(snapshot: RunSnapshot) -> None:
+    draft = snapshot.result.draft
+    assert draft is not None
+    claim = draft.claims[0]
+    wrong = claim.citations[0].model_copy(update={"quote": "Not in source"})
+    changed = draft.model_copy(
+        update={"claims": (claim.model_copy(update={"citations": (wrong,)}), *draft.claims[1:])}
+    )
+    with pytest.raises(ValueError, match="grounded"):
+        export(
+            snapshot.model_copy(
+                update={"result": snapshot.result.model_copy(update={"draft": changed})}
+            )
+        )
+
+
+def test_export_is_deterministic(snapshot: RunSnapshot) -> None:
+    assert export(snapshot) == export(snapshot)

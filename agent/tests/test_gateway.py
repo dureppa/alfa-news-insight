@@ -15,6 +15,7 @@ from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
 from agent.debug import DebugEvent, DebugLoggingError
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import CallUsage, LangChainGatewayModel
+from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, PRIMARY_BASE_URL, RESERVE_BASE_URL, GatewaySettings
@@ -94,7 +95,20 @@ def test_three_adapter_phases_execute_the_actual_controller(
     review = ReviewResult.model_validate(
         {"decision": {"action": "finalize", "reason": "Synthetic review"}}
     )
-    outputs = [plan.model_dump_json(), draft.model_dump_json(), review.model_dump_json()]
+    wire = InterpretationOutput(
+        mechanism=draft.hypotheses[0].mechanism,
+        text=draft.claims[-1].text,
+        conditions=draft.hypotheses[0].conditions,
+        missing_company_fields=draft.hypotheses[0].missing_company_fields,
+    )
+    draft = assemble_draft(context, plan, wire)
+    outputs = [
+        plan.model_dump_json(),
+        wire.model_dump_json(),
+        ReviewOutput(
+            action=review.decision.action, reason=review.decision.reason
+        ).model_dump_json(),
+    ]
     requests: list[dict[str, object]] = []
     usages: list[CallUsage] = []
 

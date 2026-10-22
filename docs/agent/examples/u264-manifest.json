@@ -1,0 +1,50 @@
+{
+  "run_id": "16a5ea37-f4cc-48c1-9e21-c8aa02fe2982",
+  "company_id": "U_264",
+  "audience_role": "finance",
+  "prompt_version": "6",
+  "input_mode": "verified_public_excerpt; not full article",
+  "news_source_id": "news:0da4d0b9f13ee0d90205a60d2ba73465f15c13499fc6540c88235af9725c2cf3",
+  "catalogue": [
+    {
+      "source_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264",
+      "title": "df_Uid_data_hack.csv",
+      "kind": "company_csv",
+      "published_at": null,
+      "url": null
+    },
+    {
+      "source_id": "news:0da4d0b9f13ee0d90205a60d2ba73465f15c13499fc6540c88235af9725c2cf3",
+      "title": "Аналитики ожидают, что ЦБ РФ в пятницу сохранит ключевую ставку на уровне 14%",
+      "kind": "news",
+      "published_at": "2026-10-21",
+      "url": "https://www.interfax.ru/business/1124070"
+    }
+  ],
+  "bindings": [
+    {
+      "document_id": "agent-e0d96b0461f4f55b41c19b53ae508e65869e1f83d12aebe9eebe8763d0ad19f6",
+      "evidence_id": "news:0da4d0b9f13ee0d90205a60d2ba73465f15c13499fc6540c88235af9725c2cf3:fact:bc910bf875c63c0843c3ee51728cea6c68459d3f8460036e4e3fef6a1b247335",
+      "source_id": "news:0da4d0b9f13ee0d90205a60d2ba73465f15c13499fc6540c88235af9725c2cf3",
+      "original_url": "https://www.interfax.ru/business/1124070"
+    },
+    {
+      "document_id": "agent-8b346742bb88367b1867753193ae5f06c56f0f1bd4e9df879e586a8b955e7421",
+      "evidence_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264:CL_PRODUCT_LOA_MARK",
+      "source_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264",
+      "original_url": null
+    },
+    {
+      "document_id": "agent-7aebd9b6f8d2450a01157248b220e46fc9a7e18f9c008167724c36b8c07e8dc5",
+      "evidence_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264:CL_PRODUCT_LEA_MARK",
+      "source_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264",
+      "original_url": null
+    },
+    {
+      "document_id": "agent-f0417122441ebe09d4485d98bde955e078443849dd2640263cff2ba5bf3ed4b7",
+      "evidence_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264:MAINOKVED_NAME",
+      "source_id": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264",
+      "original_url": null
+    }
+  ]
+}
