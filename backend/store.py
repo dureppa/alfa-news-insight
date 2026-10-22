@@ -1,5 +1,6 @@
 """Профили, отметки и заявки. Память процесса — запасной режим без APP_DATABASE_URL."""
 
+from backend.catalog import ensure_bundled_catalog
 from backend.database import connect, database_url, initialize
 from backend.models import (
     ActionRecord,
@@ -108,6 +109,7 @@ class MemoryStore:
 class PostgresStore:
     def __init__(self) -> None:
         initialize()
+        ensure_bundled_catalog()
 
     def clear_feedback(self) -> None:
         with connect() as connection:

@@ -55,7 +55,7 @@ services:
       APP_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
       PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
     volumes:
-      - ${CATALOG_DIR:-./recommendations/data}:/catalog:ro
+      - ${CATALOG_DIR:-./backend/data/catalog}:/catalog:ro
     depends_on:
       postgres:
         condition: service_healthy

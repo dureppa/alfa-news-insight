@@ -3,8 +3,24 @@ from decimal import Decimal
 from pathlib import Path
 
 from backend.agent_bridge import prepare_agent_context
-from backend.catalog import company_label, read_offices, read_payments
+from backend.catalog import (
+    COMPANY_FILE,
+    OFFICE_FILE,
+    PAYMENT_FILE,
+    bundled_catalog_dir,
+    company_label,
+    read_offices,
+    read_payments,
+)
 from backend.stubs import _stub, slice_feed
+
+
+def test_bundled_catalog_is_stored_with_the_api():
+    directory = bundled_catalog_dir()
+    for name in (COMPANY_FILE, PAYMENT_FILE, OFFICE_FILE):
+        path = directory / name
+        assert path.is_file()
+        assert path.stat().st_size > 0
 
 
 def test_company_label_uses_okved_and_city_instead_of_a_legal_name():

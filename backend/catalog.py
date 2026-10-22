@@ -218,6 +218,32 @@ def import_companies(path: Path) -> int:
     return len(records)
 
 
+def bundled_catalog_dir() -> Path:
+    return Path(__file__).resolve().parent / "data" / "catalog"
+
+
+def catalog_is_loaded() -> bool:
+    try:
+        with connect() as connection:
+            snapshot = connection.execute(
+                "SELECT value FROM recommendations.state WHERE name = 'company_snapshot'"
+            ).fetchone()
+            payments = connection.execute("SELECT 1 FROM app.payments LIMIT 1").fetchone()
+            offices = connection.execute("SELECT 1 FROM app.offices LIMIT 1").fetchone()
+    except psycopg.Error:
+        return False
+    return bool(snapshot and snapshot[0] and payments and offices)
+
+
+def ensure_bundled_catalog() -> None:
+    if database_url() is None or catalog_is_loaded():
+        return
+    directory = bundled_catalog_dir()
+    if not all((directory / name).is_file() for name in (COMPANY_FILE, PAYMENT_FILE, OFFICE_FILE)):
+        return
+    import_catalog(directory)
+
+
 def import_catalog(directory: Path) -> tuple[int, int, int]:
     companies = directory / COMPANY_FILE
     payments = directory / PAYMENT_FILE
