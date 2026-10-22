@@ -12,6 +12,10 @@ from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.accounts import authenticate, get_user, register, update_profile
+from backend.agent_bridge import explain_selection
+from backend.catalog import catalog_ready, find_company
+from backend.catalog import search_companies as search_catalog
+from backend.feed import recommendation_items
 from backend.models import (
     ActionRecord,
     ApiModel,
@@ -29,20 +33,20 @@ from backend.models import (
     OkOut,
     OptionsOut,
     SourceDocument,
-    UsefulnessMark,
+    StoredProfile,
     UsefulnessRecord,
     User,
 )
+from backend.store import store
 from backend.stubs import (
     DIRECTIONS,
     directions,
-    explain_fragment,
     find_option,
     get_insight,
     get_source,
     insight_page,
     placeholder_company,
-    search_companies,
+    slice_feed,
 )
 
 app = FastAPI(title="Alfa News Insight")
@@ -94,28 +98,11 @@ class HistoryIn(ApiModel):
     insight_id: str = Field(alias="insightId")
 
 
-class StoredProfile(ApiModel):
-    name: str
-    company_id: str | None = None
-    company_name: str | None = None
-    direction_id: str
-    direction_name: str
-    service_prompt_at: int = 0
-
-
 class ServiceRatingIn(ApiModel):
     stars: int | None = None
 
 
 _ACTION_IDS = frozenset({"contact-manager", "leave-request", "request-callback"})
-
-_feedback: list[FeedbackRecord] = []
-_actions: list[ActionRecord] = []
-_favorites: list[FavoriteRecord] = []
-_usefulness: list[UsefulnessRecord] = []
-_profiles: dict[str, StoredProfile] = {}
-_history: dict[str, list[HistoryItem]] = {}
-_service_ratings: list[tuple[str, int]] = []
 
 
 def service_milestone(viewed: int) -> int | None:
@@ -129,32 +116,31 @@ def service_milestone(viewed: int) -> int | None:
 
 
 def clear_feedback() -> None:
-    _feedback.clear()
+    store.clear_feedback()
 
 
 def feedback_items() -> list[FeedbackRecord]:
-    return list(_feedback)
+    return store.feedback_items()
 
 
 def clear_actions() -> None:
-    _actions.clear()
+    store.clear_actions()
 
 
 def action_items() -> list[ActionRecord]:
-    return list(_actions)
+    return store.action_items()
 
 
 def clear_marks() -> None:
-    _favorites.clear()
-    _usefulness.clear()
+    store.clear_marks()
 
 
 def favorite_items() -> list[FavoriteRecord]:
-    return list(_favorites)
+    return store.favorite_items()
 
 
 def usefulness_items() -> list[UsefulnessRecord]:
-    return list(_usefulness)
+    return store.usefulness_items()
 
 
 def mark_owner(request: Request) -> str:
@@ -165,23 +151,7 @@ def mark_owner(request: Request) -> str:
 
 
 def current_marks(owner: str | None = None) -> InsightMarks:
-    saved: dict[str, bool] = {}
-    for item in _favorites:
-        if owner is not None and item.user_id != owner:
-            continue
-        saved[item.insight_id] = item.saved
-    useful: dict[str, bool] = {}
-    for mark in _usefulness:
-        if owner is not None and mark.user_id != owner:
-            continue
-        useful[mark.insight_id] = mark.useful
-    return InsightMarks(
-        favorites=tuple(insight_id for insight_id, on in saved.items() if on),
-        usefulness=tuple(
-            UsefulnessMark(insight_id=insight_id, useful=value)
-            for insight_id, value in useful.items()
-        ),
-    )
+    return store.marks(owner)
 
 
 def current_user(request: Request) -> User | None:
@@ -216,42 +186,70 @@ def actor_id(request: Request) -> str:
 
 
 def clear_profiles() -> None:
-    _profiles.clear()
-    _history.clear()
-    _service_ratings.clear()
+    store.clear_profiles()
 
 
 def profile_items() -> list[StoredProfile]:
-    return list(_profiles.values())
+    return store.profile_items()
 
 
-def insight_title(insight_id: str) -> str | None:
-    item = get_insight(insight_id, "Финансы")
-    if item is None:
-        return None
+def profile_company(request: Request) -> tuple[str | None, str]:
+    stored_id = profile_id(request)
+    if stored_id is None:
+        return None, ""
+    stored = store.get_profile(stored_id)
+    if stored is None:
+        return None, ""
+    return stored.company_id, stored.direction_id
+
+
+def card_title(item: Insight) -> str:
     for field in item.fields:
         if field.id == "title":
             return field.value
     return ""
 
 
-def favorite_visits(owner: str) -> tuple[HistoryItem, ...]:
+def known_insight(
+    request: Request, insight_id: str, direction_name: str, role_id: str
+) -> Insight | None:
+    item = get_insight(insight_id, direction_name)
+    if item is not None:
+        return item
+    company_id, _profile_role = profile_company(request)
+    for candidate in recommendation_items(company_id, role_id or _profile_role):
+        if candidate.id == insight_id:
+            return candidate
+    return None
+
+
+def insight_title(request: Request, insight_id: str) -> str | None:
+    _company_id, role_id = profile_company(request)
+    item = known_insight(request, insight_id, "Финансы", role_id)
+    if item is None:
+        return None
+    return card_title(item)
+
+
+def favorite_visits(request: Request, owner: str) -> tuple[HistoryItem, ...]:
     visits: list[HistoryItem] = []
     for insight_id in current_marks(owner).favorites:
-        title = insight_title(insight_id)
+        title = insight_title(request, insight_id)
         visits.append(HistoryItem(insight_id=insight_id, title=title or ""))
     return tuple(visits)
 
 
 def profile_id(request: Request) -> str | None:
     raw_id = request.session.get("profile_id")
-    if not isinstance(raw_id, str) or raw_id not in _profiles:
+    if not isinstance(raw_id, str) or store.get_profile(raw_id) is None:
         return None
     return raw_id
 
 
-def profile_view(stored_id: str) -> DemoProfile:
-    stored = _profiles[stored_id]
+def profile_view(request: Request, stored_id: str) -> DemoProfile:
+    stored = store.get_profile(stored_id)
+    if stored is None:
+        raise KeyError(stored_id)
     return DemoProfile(
         id=stored_id,
         name=stored.name,
@@ -259,8 +257,8 @@ def profile_view(stored_id: str) -> DemoProfile:
         company_name=stored.company_name,
         direction_id=stored.direction_id,
         direction_name=stored.direction_name,
-        history=tuple(_history.get(stored_id, ())),
-        favorites=favorite_visits(stored_id),
+        history=tuple(store.history(stored_id)),
+        favorites=favorite_visits(request, stored_id),
         service_prompt_at=stored.service_prompt_at,
     )
 
@@ -319,7 +317,9 @@ def logout(request: Request) -> OkOut:
 
 @app.get("/api/companies", response_model=CompanySearchOut)
 def companies(q: str = "") -> CompanySearchOut:
-    return search_companies(q.strip())
+    if catalog_ready():
+        return search_catalog(q.strip())
+    return CompanySearchOut(ready=False)
 
 
 @app.get("/api/profile", response_model=DemoProfile)
@@ -327,7 +327,7 @@ def read_profile(request: Request) -> DemoProfile | JSONResponse:
     stored_id = profile_id(request)
     if stored_id is None:
         return error("Пользователь ещё не создан.", 404)
-    return profile_view(stored_id)
+    return profile_view(request, stored_id)
 
 
 @app.post("/api/profile", response_model=DemoProfile)
@@ -341,12 +341,13 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
     company_key = (body.company_id or "").strip()
     company_name: str | None = None
     if company_key:
-        catalog = search_companies("")
-        match = next((item for item in catalog.companies if item.id == company_key), None)
-        if not catalog.ready or match is None:
+        match = find_company(company_key)
+        if match is None:
             return error("Такой компании нет.", 400)
         company_key = match.id
         company_name = match.name
+    elif catalog_ready():
+        return error("Такой компании нет.", 400)
     else:
         named = placeholder_company(body.company_name or "")
         if (body.company_name or "").strip() and named is None:
@@ -357,15 +358,17 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
             company_key = ""
     stored_id = secrets.token_hex(16)
     request.session["profile_id"] = stored_id
-    _profiles[stored_id] = StoredProfile(
-        name=name,
-        company_id=company_key or None,
-        company_name=company_name,
-        direction_id=option.id,
-        direction_name=option.name,
+    store.save_profile(
+        stored_id,
+        StoredProfile(
+            name=name,
+            company_id=company_key or None,
+            company_name=company_name,
+            direction_id=option.id,
+            direction_name=option.name,
+        ),
     )
-    _history[stored_id] = []
-    return profile_view(stored_id)
+    return profile_view(request, stored_id)
 
 
 @app.post("/api/profile/history", response_model=DemoProfile)
@@ -373,13 +376,13 @@ def save_history(request: Request, body: HistoryIn) -> DemoProfile | JSONRespons
     stored_id = profile_id(request)
     if stored_id is None:
         return error("Пользователь ещё не создан.", 404)
-    title = insight_title(body.insight_id)
+    title = insight_title(request, body.insight_id)
     if title is None:
         return error("Такой карточки нет.", 404)
-    visits = [item for item in _history.get(stored_id, []) if item.insight_id != body.insight_id]
+    visits = [item for item in store.history(stored_id) if item.insight_id != body.insight_id]
     visits.insert(0, HistoryItem(insight_id=body.insight_id, title=title))
-    _history[stored_id] = visits
-    return profile_view(stored_id)
+    store.save_history(stored_id, visits)
+    return profile_view(request, stored_id)
 
 
 @app.post("/api/profile/service-rating", response_model=DemoProfile)
@@ -389,13 +392,13 @@ def save_service_rating(request: Request, body: ServiceRatingIn) -> DemoProfile 
         return error("Пользователь ещё не создан.", 404)
     if body.stars is not None and body.stars not in range(1, 6):
         return error("Оценка — от 1 до 5.", 400)
-    milestone = service_milestone(len(_history.get(stored_id, ())))
+    milestone = service_milestone(len(store.history(stored_id)))
     if milestone is None:
         return error("Оценку ещё рано просить.", 400)
-    _profiles[stored_id] = _profiles[stored_id].model_copy(update={"service_prompt_at": milestone})
+    store.set_service_prompt(stored_id, milestone)
     if body.stars is not None:
-        _service_ratings.append((stored_id, body.stars))
-    return profile_view(stored_id)
+        store.add_service_rating(stored_id, body.stars)
+    return profile_view(request, stored_id)
 
 
 @app.get("/api/sources/{source_id}", response_model=SourceDocument)
@@ -415,7 +418,13 @@ def insights(
     direction = direction_name(request, direction_id)
     if isinstance(direction, JSONResponse):
         return direction
-    page = insight_page(direction, cursor.strip())
+    company_id, profile_role = profile_company(request)
+    role_id = direction_id or profile_role
+    recommended = recommendation_items(company_id, role_id)
+    if recommended:
+        page = slice_feed(recommended, cursor.strip())
+    else:
+        page = insight_page(direction, cursor.strip())
     if page is None:
         return error("Такой страницы ленты нет.", 400)
     cards, next_cursor = page
@@ -427,9 +436,9 @@ def insights(
 
 @app.post("/api/insights/{insight_id}/feedback", response_model=OkOut)
 def insight_feedback(request: Request, insight_id: str, body: FeedbackIn) -> OkOut | JSONResponse:
-    if get_insight(insight_id, "Финансы") is None:
+    if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
-    _feedback.append(
+    store.add_feedback(
         FeedbackRecord(
             insight_id=insight_id,
             user_id=actor_id(request),
@@ -442,11 +451,11 @@ def insight_feedback(request: Request, insight_id: str, body: FeedbackIn) -> OkO
 
 @app.post("/api/insights/{insight_id}/actions", response_model=OkOut)
 def insight_action(request: Request, insight_id: str, body: ActionIn) -> OkOut | JSONResponse:
-    if get_insight(insight_id, "Финансы") is None:
+    if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
     if body.action_id not in _ACTION_IDS:
         return error("Такого действия нет.", 400)
-    _actions.append(
+    store.add_action(
         ActionRecord(
             insight_id=insight_id,
             user_id=actor_id(request),
@@ -464,9 +473,9 @@ def insight_marks(request: Request) -> InsightMarks:
 
 @app.post("/api/insights/{insight_id}/favorite", response_model=OkOut)
 def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkOut | JSONResponse:
-    if get_insight(insight_id, "Финансы") is None:
+    if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
-    _favorites.append(
+    store.add_favorite(
         FavoriteRecord(insight_id=insight_id, user_id=mark_owner(request), saved=body.saved)
     )
     return OkOut()
@@ -476,24 +485,27 @@ def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkO
 def insight_usefulness(
     request: Request, insight_id: str, body: UsefulnessIn
 ) -> OkOut | JSONResponse:
-    if get_insight(insight_id, "Финансы") is None:
+    if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
-    _usefulness.append(
+    store.add_usefulness(
         UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
     )
     return OkOut()
 
 
 @app.post("/api/insights/{insight_id}/explain", response_model=FragmentOut)
-def insight_explain(insight_id: str, body: FragmentIn) -> FragmentOut | JSONResponse:
+def insight_explain(
+    request: Request, insight_id: str, body: FragmentIn
+) -> FragmentOut | JSONResponse:
     fragment = " ".join(body.fragment.split())
     if not fragment:
         return error("Фрагмент пустой.", 400)
     if len(fragment) > 400:
         return error("Фрагмент слишком длинный.", 400)
-    if get_insight(insight_id, "Финансы") is None:
+    if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
-    return FragmentOut(explanation=explain_fragment(fragment))
+    company_id, role_id = profile_company(request)
+    return FragmentOut(explanation=explain_selection(fragment, company_id, insight_id, role_id))
 
 
 @app.get("/api/insights/{insight_id}", response_model=Insight)
@@ -505,7 +517,7 @@ def insight(
     direction = direction_name(request, direction_id)
     if isinstance(direction, JSONResponse):
         return direction
-    item = get_insight(insight_id, direction)
+    item = known_insight(request, insight_id, direction, direction_id)
     if item is None:
         return error("Такой карточки нет.", 404)
     return item

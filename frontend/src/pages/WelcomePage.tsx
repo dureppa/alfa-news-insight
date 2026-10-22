@@ -4,7 +4,7 @@ import cat from "../assets/alfa-cat.png";
 import { ApiError, fetchCompanies, fetchOptions } from "../api";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
-import type { CompanySearch, Option } from "../types";
+import type { CompanyHit, CompanySearch, Option } from "../types";
 
 type OptionSnapshot = { directions: Option[] } | { message: string };
 
@@ -13,6 +13,7 @@ type CompanySnapshot = CompanySearch | { message: string };
 const placeholderCompanies = Array.from({ length: 8 }, (_, index) => ({
   id: `company-${index + 1}`,
   name: `Компания ${index + 1}`,
+  roles: [],
 }));
 
 export function WelcomePage() {
@@ -23,6 +24,7 @@ export function WelcomePage() {
   const [name, setName] = useState("");
   const [directionId, setDirectionId] = useState("");
   const [companyId, setCompanyId] = useState("");
+  const [picked, setPicked] = useState<CompanyHit | null>(null);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -57,7 +59,9 @@ export function WelcomePage() {
   const directions = options && "directions" in options ? options.directions : [];
   const catalog = companies && "ready" in companies ? companies : null;
   const companyOptions = catalog?.ready ? catalog.companies : placeholderCompanies;
-  const selected = catalog?.companies.find((company) => company.id === companyId) ?? null;
+  const selected =
+    catalog?.companies.find((company) => company.id === companyId) ??
+    (picked?.id === companyId ? picked : null);
   const canCreate =
     name.trim().length > 0 && companyId.length > 0 && directionId.length > 0 && !pending;
 
@@ -110,7 +114,13 @@ export function WelcomePage() {
             {copy.profileName}
             <input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <CompanyField options={companyOptions} value={companyId} onChange={setCompanyId} />
+          <CompanyField
+            options={companyOptions}
+            remote={catalog?.ready === true}
+            value={companyId}
+            onChange={setCompanyId}
+            onPick={setPicked}
+          />
           {companies && "message" in companies ? (
             <p className="form-error" role="alert">
               {companies.message}
@@ -215,23 +225,47 @@ function ChevronDown() {
 
 function CompanyField({
   options,
+  remote = false,
   value,
   onChange,
+  onPick,
 }: {
-  options: { id: string; name: string }[];
+  options: CompanyHit[];
+  remote?: boolean;
   value: string;
   onChange: (id: string) => void;
+  onPick?: (company: CompanyHit) => void;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [results, setResults] = useState(options);
+  const [source, setSource] = useState(options);
+  if (source !== options) {
+    setSource(options);
+    setResults(options);
+  }
   const needle = query.trim().toLocaleLowerCase("ru");
-  const visible = options.filter((company) =>
-    company.name.toLocaleLowerCase("ru").includes(needle),
-  );
+  const visible = remote
+    ? results
+    : options.filter((company) => company.name.toLocaleLowerCase("ru").includes(needle));
+  const choices = remote ? results : options;
 
-  function choose(id: string, name: string) {
-    setQuery(name);
-    onChange(id);
+  useEffect(() => {
+    if (!remote) return;
+    const handle = window.setTimeout(() => {
+      void fetchCompanies(query)
+        .then((next) => {
+          if (next.ready) setResults(next.companies);
+        })
+        .catch(() => undefined);
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [query, remote]);
+
+  function choose(company: CompanyHit) {
+    setQuery(company.name);
+    onChange(company.id);
+    onPick?.(company);
     setOpen(false);
   }
 
@@ -252,7 +286,7 @@ function CompanyField({
               const next = event.target.value;
               setQuery(next);
               setOpen(true);
-              const exact = options.find(
+              const exact = choices.find(
                 (company) =>
                   company.name.toLocaleLowerCase("ru") === next.trim().toLocaleLowerCase("ru"),
               );
@@ -277,7 +311,7 @@ function CompanyField({
                   role="option"
                   aria-selected={company.id === value}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => choose(company.id, company.name)}
+                  onClick={() => choose(company)}
                 >
                   {company.name}
                 </button>

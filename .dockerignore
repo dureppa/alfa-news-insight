@@ -1,0 +1,17 @@
+# Shared ignore for the API image. Its build context is the repository root
+# so the image can include agent/ and recommendations/.
+.git
+.venv
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+frontend/node_modules
+frontend/dist
+pdf_ingestion/data
+recommendations/data
+agent/data
+backend/tests
+*.md
+.env
+.env.*

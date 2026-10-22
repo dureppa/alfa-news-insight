@@ -327,8 +327,7 @@ def _fill(text: str, direction_name: str) -> str:
 FEED_PAGE_SIZE = 2
 
 
-def insight_page(direction_name: str, cursor: str) -> tuple[list[Insight], str | None] | None:
-    items = [_personalize(item, direction_name) for item in _INSIGHTS]
+def slice_feed(items: list[Insight], cursor: str) -> tuple[list[Insight], str | None] | None:
     start = 0
     if cursor:
         found = next((index for index, item in enumerate(items) if item.id == cursor), None)
@@ -338,6 +337,11 @@ def insight_page(direction_name: str, cursor: str) -> tuple[list[Insight], str |
     page = items[start : start + FEED_PAGE_SIZE]
     next_cursor = page[-1].id if page and start + len(page) < len(items) else None
     return page, next_cursor
+
+
+def insight_page(direction_name: str, cursor: str) -> tuple[list[Insight], str | None] | None:
+    items = [_personalize(item, direction_name) for item in _INSIGHTS]
+    return slice_feed(items, cursor)
 
 
 def explain_fragment(fragment: str) -> str:
