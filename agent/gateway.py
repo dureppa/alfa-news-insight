@@ -141,7 +141,6 @@ class LangChainGatewayModel:
         schema: type[T],
         data: dict[str, object],
     ) -> T:
-        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
         capabilities = ""
         if not self._bank_search_available:
             capabilities = (
@@ -150,11 +149,31 @@ class LangChainGatewayModel:
                 "Можно открыть только fragment_ids из context.bank_materials. "
                 "Отсутствие позиции банка допустимо; оцени достаточность имеющихся оснований."
             )
+        return await self.generate_structured(
+            stage,
+            prompts.COMMON + "\n" + instruction + capabilities,
+            schema,
+            data,
+            prompt_version=prompts.PROMPT_VERSION,
+        )
+
+    async def generate_structured[T: AgentModel](
+        self,
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "EXTRACT"],
+        instruction: str,
+        schema: type[T],
+        data: dict[str, object],
+        *,
+        prompt_version: str,
+    ) -> T:
+        """One validated request over the same allowed gateway and usage journal."""
+        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
         response, _, call_id = await self._invoke(
             stage,
-            prompts.COMMON + "\n" + instruction + capabilities + "\nJSON Schema:\n" + schema_json,
+            instruction + "\nJSON Schema:\n" + schema_json,
             json.dumps(data, ensure_ascii=False),
             max_output_tokens=self._settings.max_output_tokens,
+            prompt_version=prompt_version,
         )
         text = str(response.text).strip()
         fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```", text, flags=re.DOTALL)
@@ -166,22 +185,35 @@ class LangChainGatewayModel:
             )
             return schema.model_validate(parsed)
         except ValueError:
-            await self._debug(stage, call_id, "invalid_response", error_type="schema_validation")
+            await self._debug(
+                stage,
+                call_id,
+                "invalid_response",
+                error_type="schema_validation",
+                prompt_version=prompt_version,
+            )
             logger.info("[%s] invalid_response schema_validation call=%s", stage, call_id)
             raise ModelOutputError("The model did not return a valid structured response") from None
 
     async def _invoke(
         self,
-        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"],
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"],
         system: str,
         data: str,
         *,
         max_output_tokens: int,
+        prompt_version: str = prompts.PROMPT_VERSION,
     ) -> tuple[AIMessage, CallUsage, UUID]:
         call_id = uuid4()
         started = perf_counter()
         await self._debug(
-            stage, call_id, "request", system=system, data=data, max_tokens=max_output_tokens
+            stage,
+            call_id,
+            "request",
+            system=system,
+            data=data,
+            max_tokens=max_output_tokens,
+            prompt_version=prompt_version,
         )
         logger.info(
             "[%s] request model=%s max_tokens=%d call=%s",
@@ -201,22 +233,37 @@ class LangChainGatewayModel:
                     extra_body={"max_tokens": max_output_tokens},
                 )
         except APITimeoutError:
-            await self._debug(stage, call_id, "error", error_type="timeout")
+            await self._debug(
+                stage, call_id, "error", error_type="timeout", prompt_version=prompt_version
+            )
             logger.info("[%s] error timeout call=%s", stage, call_id)
             raise TimeoutError("The gateway request timed out") from None
         except APIStatusError as error:
-            await self._debug(stage, call_id, "error", error_type=f"http_{error.status_code}")
+            await self._debug(
+                stage,
+                call_id,
+                "error",
+                error_type=f"http_{error.status_code}",
+                prompt_version=prompt_version,
+            )
             logger.info("[%s] error HTTP %d call=%s", stage, error.status_code, call_id)
             if "budget has been exceeded" in str(error.body).casefold():
                 raise ModelBudgetExceededError("The shared gateway budget is exhausted") from None
             raise
         except (Exception, asyncio.CancelledError) as error:
-            await self._debug(stage, call_id, "error", error_type=type(error).__name__)
+            await self._debug(
+                stage,
+                call_id,
+                "error",
+                error_type=type(error).__name__,
+                prompt_version=prompt_version,
+            )
             logger.info("[%s] error %s call=%s", stage, type(error).__name__, call_id)
             raise
         metadata = response.usage_metadata
         usage = CallUsage(
             stage=stage,
+            prompt_version=prompt_version,
             model=self._settings.model,
             input_tokens=metadata["input_tokens"] if metadata else None,
             output_tokens=metadata["output_tokens"] if metadata else None,
@@ -231,7 +278,13 @@ class LangChainGatewayModel:
         )
         elapsed_ms = round((perf_counter() - started) * 1000)
         await self._debug(
-            stage, call_id, "response", response=response, usage=usage, elapsed_ms=elapsed_ms
+            stage,
+            call_id,
+            "response",
+            response=response,
+            usage=usage,
+            elapsed_ms=elapsed_ms,
+            prompt_version=prompt_version,
         )
         logger.info(
             "[%s] response finish=%s tokens=%s elapsed_ms=%d call=%s",
@@ -244,17 +297,24 @@ class LangChainGatewayModel:
         if self._on_usage is not None:
             self._on_usage(usage)
         if finish_reason not in {None, "stop"} or not str(response.text).strip():
-            await self._debug(stage, call_id, "invalid_response", error_type="empty_or_nonstop")
+            await self._debug(
+                stage,
+                call_id,
+                "invalid_response",
+                error_type="empty_or_nonstop",
+                prompt_version=prompt_version,
+            )
             logger.info("[%s] invalid_response empty_or_nonstop call=%s", stage, call_id)
             raise ModelOutputError("The model response was empty, truncated or refused")
         return response, usage, call_id
 
     async def _debug(
         self,
-        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API"],
+        stage: Literal["PLAN", "ANALYZE", "VERIFY", "CHECK_API", "EXTRACT"],
         call_id: UUID,
         event: Literal["request", "response", "error", "invalid_response"],
         *,
+        prompt_version: str = prompts.PROMPT_VERSION,
         system: str | None = None,
         data: str | None = None,
         max_tokens: int | None = None,
@@ -273,6 +333,7 @@ class LangChainGatewayModel:
                 recorded_at=now_utc(),
                 stage=stage,
                 event=event,
+                prompt_version=prompt_version,
                 model=self._settings.model,
                 system_text=system,
                 data_text=data,

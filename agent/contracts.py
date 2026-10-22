@@ -11,6 +11,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 NonBlank = Annotated[str, Field(min_length=1, pattern=r"\S")]
+AudienceRole = Literal["management", "finance", "risk"]
 EvidenceKind = Literal["company_fact", "event_fact", "bank_position", "bank_context"]
 ClaimKind = Literal["company_fact", "event_fact", "bank_position", "interpretation"]
 VerifyAction = Literal[
@@ -87,6 +88,7 @@ class AgentContext(AgentModel):
     event: EventContext
     bank_materials: tuple[SourceFragment, ...] = ()
     relevance_reasons: tuple[NonBlank, ...] = ()
+    audience_role: AudienceRole | None = None
 
     @model_validator(mode="after")
     def validate_sources(self) -> Self:
