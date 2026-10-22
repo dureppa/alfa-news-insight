@@ -1,78 +1,162 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, fetchInsight } from "../api";
+import { ApiError, fetchInsight, recordHistory } from "../api";
+import { useProfile } from "../profile";
 import { copy } from "../copy";
 import { CardContent } from "../components/CardContent";
+import { CardMarks } from "../components/CardMarks";
+import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
-import { Feedback } from "../components/Feedback";
-import { Header } from "../components/Header";
-import { sectionsForView } from "../protocol";
-import type { Insight } from "../types";
+import { FragmentAsk } from "../components/FragmentAsk";
+import { RetryNotice } from "../components/RetryNotice";
+import { sectionsForView, type SectionView } from "../protocol";
+import type { Insight, InsightCard } from "../types";
+
+type DetailSnapshot =
+  | { key: string; status: "ready"; insight: Insight }
+  | { key: string; status: "partial"; card: InsightCard }
+  | { key: string; status: "error"; message: string };
 
 export function InsightPage() {
   const { insightId = "" } = useParams();
-  const [insight, setInsight] = useState<Insight | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loadedId, setLoadedId] = useState("");
+  const { profile, replaceProfile } = useProfile();
+  const directionId = profile?.directionId ?? "";
+  const profileKey = directionId;
+  const [attempt, setAttempt] = useState(0);
+  const [snapshot, setSnapshot] = useState<DetailSnapshot | null>(null);
+  const requestKey = `${insightId}:${attempt}:${profileKey}`;
 
   useEffect(() => {
     let active = true;
-    fetchInsight(insightId)
-      .then((item) => {
+    fetchInsight(insightId, directionId)
+      .then((result) => {
         if (!active) return;
-        setInsight(item);
-        setError(null);
-        setLoadedId(insightId);
+        setSnapshot(
+          result.partial
+            ? { key: requestKey, status: "partial", card: result.card }
+            : { key: requestKey, status: "ready", insight: result.insight },
+        );
+        void recordHistory(insightId)
+          .then((next) => {
+            if (active) replaceProfile(next);
+          })
+          .catch(() => {
+            // История не блокирует уже открытый разбор.
+          });
       })
       .catch((reason: unknown) => {
         if (!active) return;
-        setInsight(null);
-        setError(reason instanceof ApiError ? reason.message : copy.insightMissing);
-        setLoadedId(insightId);
+        setSnapshot({
+          key: requestKey,
+          status: "error",
+          message: reason instanceof ApiError ? reason.message : copy.insightMissing,
+        });
       });
     return () => {
       active = false;
     };
-  }, [insightId]);
+  }, [directionId, insightId, replaceProfile, requestKey]);
 
-  const ready = loadedId === insightId;
-  const shown = ready ? insight : null;
-  const shownError = ready ? error : null;
-  const sections = shown ? sectionsForView(shown.sections) : [];
+  function retry() {
+    setAttempt((current) => current + 1);
+  }
+
+  const current = snapshot?.key === requestKey ? snapshot : null;
+  const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
 
   return (
     <>
-      <Header />
+      {current?.status === "ready" ? (
+        <InsightContents insightId={current.insight.id} sections={sections} />
+      ) : null}
       <main className="page article">
-        <Link className="back" to="/home">
+        <Link className="back insight-back" to="/home">
           {copy.backToCards}
         </Link>
-        {shownError ? <p className="form-error">{shownError}</p> : null}
-        {!shown && !shownError ? <p className="status">{copy.openingInsight}</p> : null}
-        {shown ? (
-          <div className="rise" key={shown.id}>
-            <header className="page-head">
-              <CardContent fields={shown.fields} surface="detail" titleAs="h1" />
+        {current?.status === "error" ? (
+          <RetryNotice message={current.message} onRetry={retry} />
+        ) : null}
+        {current?.status === "partial" ? (
+          <>
+            <header className="page-head insight-header">
+              <CardMarks insightId={current.card.id} fields={current.card.fields}>
+                <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
+              </CardMarks>
             </header>
             <section className="blocks">
-              {sections.map((section) => (
-                <article key={section.id}>
-                  <h2>{section.title}</h2>
-                  {section.body ? (
-                    <p>{section.body}</p>
-                  ) : (
-                    <p className="missing">{section.emptyText}</p>
-                  )}
-                  {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
-                </article>
-              ))}
+              <RetryNotice message={copy.analysisMissing} onRetry={retry} />
             </section>
-            {shown.followups.length > 0 ? <FollowUps items={shown.followups} /> : null}
-            <Feedback insightId={shown.id} />
+          </>
+        ) : null}
+        {current?.status === "ready" ? (
+          <div className="rise" key={current.insight.id}>
+            <header className="page-head insight-header">
+              <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+                <CardContent
+                  fields={current.insight.fields}
+                  surface="detail"
+                  titleAs="h1"
+                  hideMeta
+                />
+              </CardMarks>
+            </header>
+            <p className="disclaimer">{copy.notAdvice}</p>
+            <p className="disclaimer">{copy.modelOrigin}</p>
+            <FragmentAsk insightId={current.insight.id}>
+              <section className="blocks">
+                {sections.map((section) => (
+                  <article id={section.id} key={section.id}>
+                    <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
+                    <h2>{section.title}</h2>
+                    {section.body ? (
+                      <p className="agent-text">{section.body}</p>
+                    ) : (
+                      <p className="missing">{section.emptyText}</p>
+                    )}
+                    {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
+                  </article>
+                ))}
+              </section>
+            </FragmentAsk>
+            {current.insight.followups.length > 0 ? (
+              <FollowUps items={current.insight.followups} />
+            ) : null}
           </div>
         ) : null}
+        {!current ? <CatSpinner label={copy.openingInsight} /> : null}
       </main>
     </>
+  );
+}
+
+function InsightContents({ insightId, sections }: { insightId: string; sections: SectionView[] }) {
+  return (
+    <nav className="insight-toc" aria-label={copy.insightContents}>
+      {sections.map((section) => (
+        <a key={section.id} href={`#${section.id}`}>
+          {section.title}
+        </a>
+      ))}
+      <Link className="toc-request" to={`/insights/${insightId}/request`}>
+        {copy.managerTitle}
+        <ArrowUpRight />
+      </Link>
+    </nav>
+  );
+}
+
+function ArrowUpRight() {
+  return (
+    <svg className="toc-arrow" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M7 17L17 7M9 7h8v8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

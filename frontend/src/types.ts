@@ -3,14 +3,41 @@ export type Option = {
   name: string;
 };
 
-export type User = {
+export type CompanyHit = {
   id: string;
   name: string;
-  email: string;
-  teamId: string;
-  teamName: string;
+  roles: Option[];
+};
+
+export type CompanySearch = {
+  ready: boolean;
+  companies: CompanyHit[];
+};
+
+export type ProfileVisit = {
+  insightId: string;
+  title: string;
+};
+
+/** Демонстрационный пользователь вкладки. Почты и пароля нет. */
+export type DemoProfile = {
+  id: string;
+  name: string;
+  companyId: string | null;
+  companyName: string | null;
   directionId: string;
   directionName: string;
+  history: ProfileVisit[];
+  favorites: ProfileVisit[];
+  servicePromptAt: number;
+};
+
+export type SourceDocument = {
+  id: string;
+  title: string;
+  publishedAt: string | null;
+  page: number | null;
+  excerpt: string | null;
 };
 
 export type ImpactKind = "risk" | "opportunity" | "watch";

@@ -80,9 +80,16 @@ describe("sectionsForView", () => {
     ]);
     expect(view.find((section) => section.id === "bankPosition")).toMatchObject({
       title: "Позиция банка",
+      claim: "bank",
+      claimLabel: "Официальная позиция банка",
       body: null,
       emptyText: "Подходящей позиции банка для этой карточки нет.",
     });
+    expect(view.find((section) => section.id === "whatHappened")?.claimLabel).toBe("Факт");
+    expect(view.find((section) => section.id === "whyCompany")?.claimLabel).toBe("Вывод модели");
+    expect(view.find((section) => section.id === "impact")?.claimLabel).toBe("Гипотеза");
+    expect(view.find((section) => section.id === "limitations")?.claimLabel).toBe("Ограничение");
+    expect(view.find((section) => section.id === "extraNote")?.claim).toBe("model");
     expect(view.find((section) => section.id === "extraNote")?.title).toBe("Заметка");
   });
 

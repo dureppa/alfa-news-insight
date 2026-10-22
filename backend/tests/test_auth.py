@@ -3,10 +3,6 @@ def test_options_are_the_placeholder_lists(client):
 
     assert response.status_code == 200
     assert response.json() == {
-        "teams": [
-            {"id": "team-1", "name": "Команда 1"},
-            {"id": "team-2", "name": "Команда 2"},
-        ],
         "directions": [
             {"id": "finance", "name": "Финансы"},
             {"id": "management", "name": "Руководство"},
@@ -22,15 +18,15 @@ def test_me_requires_a_session(client):
     assert response.json() == {"error": "Нужно войти."}
 
 
-def test_register_opens_a_session_and_keeps_team(client, register):
+def test_register_opens_a_session_and_keeps_the_direction(client, register):
     response = register(name="  Оля  ", email="  Olya@Example.com  ")
 
     assert response.status_code == 200
     user = response.json()
     assert user["name"] == "Оля"
     assert user["email"] == "olya@example.com"
-    assert user["teamName"] == "Команда 1"
     assert user["directionName"] == "Финансы"
+    assert "teamId" not in user
     assert client.get("/api/me").json()["id"] == user["id"]
 
 
@@ -47,17 +43,14 @@ def test_register_rejects_a_duplicate_email_ignoring_case(client, register):
 def test_register_rejects_empty_fields_short_password_and_unknown_options(client, register):
     empty = register(name="  ", email="", password="")
     short = register(password="12345")
-    unknown_team = register(teamId="other", directionId="finance")
     unknown_direction = register(directionId="legal")
 
     assert empty.status_code == 400
     assert short.status_code == 400
-    assert unknown_team.status_code == 400
     assert unknown_direction.status_code == 400
     assert empty.json()["error"] == "Заполните имя, почту и пароль."
     assert short.json()["error"] == "Пароль должен быть не короче 6 символов."
-    assert unknown_team.json()["error"] == "Выберите команду и направление из списка."
-    assert unknown_direction.json()["error"] == "Выберите команду и направление из списка."
+    assert unknown_direction.json()["error"] == "Выберите направление из списка."
     assert client.get("/api/me").status_code == 401
 
 
