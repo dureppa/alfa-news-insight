@@ -1,6 +1,7 @@
 """Use only an explicitly named *_test database; no application data is touched."""
 
 import asyncio
+import json
 import os
 from collections.abc import Iterator
 from datetime import timedelta
@@ -10,6 +11,7 @@ import pytest
 
 from recommendations.extraction import update_articles
 from recommendations.models import ExtractedBatch
+from recommendations.news import digest
 from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
 from recommendations.tests.conftest import NOW, article, company, extracted, stored
@@ -124,3 +126,59 @@ def test_role_order_roundtrip(postgres: PostgresRepository) -> None:
     )
     context = service.build_agent_context("U_UNIT", stored("rate").event_id, "finance", as_of=NOW)
     assert context.audience_role == "finance"
+
+
+def test_revalidation_of_same_cache_key_removes_rejected_materialized_events(
+    postgres: PostgresRepository,
+) -> None:
+    item, batch = extracted()
+    extractor = Extractor(batch)
+    asyncio.run(update_articles(postgres, extractor, (item,)))
+    key = digest(json.dumps((item.content_sha256, extractor.model, extractor.prompt_version)))
+    assert postgres.list_events(NOW - timedelta(days=30), NOW)
+    postgres.publish_events(item, key, ())
+    assert not postgres.list_events(NOW - timedelta(days=30), NOW)
+    assert postgres.get_extraction(key) is not None
+
+
+def test_experiment_cache_does_not_switch_active_publication(postgres: PostgresRepository) -> None:
+    item, batch = extracted()
+    asyncio.run(update_articles(postgres, Extractor(batch), (item,)))
+    trial = Extractor(ExtractedBatch())
+    trial.model = "other-unit-model"
+    asyncio.run(update_articles(postgres, trial, (item,), publish=False))
+    assert len(postgres.list_events(NOW - timedelta(days=30), NOW)) == 1
+
+
+def test_revalidating_failed_trial_keeps_the_valid_active_model(
+    postgres: PostgresRepository,
+) -> None:
+    item, batch = extracted()
+    asyncio.run(update_articles(postgres, Extractor(batch), (item,)))
+    invalid = batch.events[0].model_copy(
+        update={"subject": batch.events[0].subject.model_copy(update={"value": "Unknown"})}
+    )
+    trial = Extractor(ExtractedBatch(events=(invalid,)))
+    trial.model = "failed-unit-trial"
+    asyncio.run(update_articles(postgres, trial, (item,), publish=False))
+    failed = asyncio.run(
+        update_articles(postgres, trial, (item,), revalidate_failed=True, max_calls=0)
+    )
+    assert failed.failed == 1 and failed.llm_calls == 0
+    assert len(postgres.list_events(NOW - timedelta(days=30), NOW)) == 1
+
+
+def test_invalidating_one_active_view_preserves_other_sources_and_raw_inputs(
+    postgres: PostgresRepository,
+) -> None:
+    item, batch = extracted()
+    other = article(item.source.text + " Подробнее.")
+    extractor = Extractor(batch)
+    asyncio.run(update_articles(postgres, extractor, (item, other)))
+    key = digest(json.dumps((item.content_sha256, extractor.model, extractor.prompt_version)))
+    postgres.invalidate_events(item, key)
+    events = postgres.list_events(NOW - timedelta(days=30), NOW)
+    assert len(events) == 1
+    assert {fact.source_id for fact in events[0].context.facts} == {other.source.source_id}
+    assert postgres.get_source(item.source.source_id) == item.source
+    assert postgres.get_extraction(key) is not None

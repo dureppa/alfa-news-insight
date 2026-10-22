@@ -1,6 +1,6 @@
 """Counts on explicitly judged examples, including a chronological baseline."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from time import perf_counter
 
 from agent.contracts import AgentModel, AudienceRole
@@ -37,6 +37,18 @@ def evaluate(
     found = expected = wrong = judged = relevant = unjudged = baseline_hits = baseline_judged = (
         first_correct
     ) = first_total = 0
+    corpus = service.repository.list_events(as_of - timedelta(days=30), as_of)
+    dated = [event for event in corpus if event.published_at is not None]
+    chronological = set(
+        event.event_id
+        for event in sorted(
+            dated,
+            key=lambda event: (
+                -event.published_at.timestamp() if event.published_at is not None else 0,
+                event.event_id,
+            ),
+        )[:5]
+    )
     for case in cases:
         result = service.recommend_events(case.company_id, case.role, as_of=as_of, limit=100)
         ids = [event.event_id for event in result.events]
@@ -48,18 +60,6 @@ def evaluate(
         relevant += len(top & positive)
         judged += len(top & (positive | negative))
         unjudged += len(top - positive - negative)
-        dated = [
-            (service.repository.get_event(event_id, as_of).published_at, event_id)
-            for event_id in ids
-        ]
-        chronological = set(
-            event_id
-            for _, event_id in sorted(
-                dated,
-                key=lambda pair: (pair[0].timestamp() if pair[0] else 0, pair[1]),
-                reverse=True,
-            )[:5]
-        )
         baseline_hits += len(chronological & positive)
         baseline_judged += len(chronological & (positive | negative))
         if case.expected_first is not None:

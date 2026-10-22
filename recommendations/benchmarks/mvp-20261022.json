@@ -1,0 +1,465 @@
+{
+  "version": "mvp-20261022-v1",
+  "company_snapshot": "cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983",
+  "annotated_at": "2026-10-22T01:48:34.363741Z",
+  "annotation_note": "Первичная разметка агентом по сохранённым источникам до LLM-прогона v3. Независимая экспертная проверка не проводилась. development содержит два материала прошлых опытов; holdout — новые для LLM материалы. Четыре темы MVP, без оценки универсальной полезности новостей.",
+  "as_of": "2026-10-22T12:00:00+03:00",
+  "articles": [
+    {
+      "key": "insider",
+      "url": "https://www.cbr.ru/press/PR/?file=639281939787093652PNP.htm",
+      "title": "Установлены факты неправомерного использования инсайдерской информации при совершении сделок с рядом акций на торгах ПАО Московская Биржа",
+      "content_sha256": "01ee9e8d9a28c87b4d1d1e10028e03a16560d3c43b0f6b98d5ade61acb4ed6ad",
+      "published_at": "2026-10-21T13:00:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": true,
+      "note": "Вне четырёх тем MVP: не считать индивидуальное событие новыми отраслевыми правилами."
+    },
+    {
+      "key": "retail_deposits",
+      "url": "https://www.cbr.ru/press/PR/?file=639281806781687368BANK_SECTOR.htm",
+      "title": "Результаты мониторинга максимальных процентных ставок кредитных организаций",
+      "content_sha256": "2bcfcc302d6de16586e83d29a7c2f3c7f904120adf82c8f393253d6d587fe1db",
+      "published_at": "2026-10-21T11:32:53Z",
+      "split": "development",
+      "expected_events": [
+        {
+          "topic": "interest_rate",
+          "status": "occurred",
+          "scope": "retail",
+          "coverage": "market",
+          "rate_kind": "deposit",
+          "anchor": "13,06%"
+        }
+      ],
+      "exhaustive_events": true,
+      "note": "Мониторинг вкладов физических лиц. Не относится к корпоративному депозитному продукту."
+    },
+    {
+      "key": "manipulation",
+      "url": "https://www.cbr.ru/press/PR/?file=639277388823606918PNP.htm",
+      "title": "Установлены факты манипулирования рынком руководителем компании – профессионального участника рынка ценных бумаг",
+      "content_sha256": "f8d63d2c7ab89542eb210c9bd5ebbc500b06e1358d700b1af6055cf3181d38c3",
+      "published_at": "2026-10-16T08:00:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": true,
+      "note": "Вне четырёх тем MVP: не считать индивидуальное событие новыми отраслевыми правилами."
+    },
+    {
+      "key": "council_meeting",
+      "url": "https://www.cbr.ru/press/PR/?file=639269710780956055TODAY.htm",
+      "title": "Состоялось заседание Национального финансового совета",
+      "content_sha256": "8d1f5cea871ddca2baf21a618966f9687fadd85d3c74ef6b4b00334b9900aafb",
+      "published_at": "2026-10-07T09:10:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": true,
+      "note": "Вне четырёх тем MVP: не считать индивидуальное событие новыми отраслевыми правилами."
+    },
+    {
+      "key": "systemic_banks",
+      "url": "https://www.cbr.ru/press/PR/?file=639269694907022516BANK_SECTOR.htm",
+      "title": "Банк России утвердил перечень системно значимых кредитных организаций",
+      "content_sha256": "2fccc6e8d73cd67c3858db6dcc24f1b36e4150cdead6bcf8b7e839917758524e",
+      "published_at": "2026-10-07T08:38:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": false,
+      "note": "Перечень конкретных банков. У обезличенных компаний не установлено членство в перечне; отрасль finance этого не доказывает. Само включение в перечень допускает разную трактовку темы MVP."
+    },
+    {
+      "key": "coin",
+      "url": "https://www.cbr.ru/press/PR/?file=639268816628825672COINS.htm",
+      "title": "Мирожский монастырь: монета Банка России",
+      "content_sha256": "939bf6dabd10111d9c110b1a713d4b60677fdb0a35e18a63048e5d67f4830df2",
+      "published_at": "2026-10-06T09:38:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": true,
+      "note": "Вне четырёх тем MVP: не считать индивидуальное событие новыми отраслевыми правилами."
+    },
+    {
+      "key": "currency_and_rate",
+      "url": "https://www.interfax.ru/business/1124072",
+      "title": "Рубль укрепляется к мировым валютам четвертый день подряд",
+      "content_sha256": "3b27c1342cc9b9448d8fb2fcf7e34376aaa6eb713e01a94ec8258ee40da64e1f",
+      "published_at": "2026-10-21T16:54:00Z",
+      "split": "development",
+      "expected_events": [
+        {
+          "topic": "fx",
+          "status": "occurred",
+          "scope": "general",
+          "coverage": "market",
+          "rate_kind": null,
+          "anchor": "Курс рубля укрепился"
+        },
+        {
+          "topic": "interest_rate",
+          "status": "forecast",
+          "scope": "general",
+          "coverage": "market",
+          "rate_kind": "policy",
+          "anchor": "ключевую ставку"
+        }
+      ],
+      "exhaustive_events": false,
+      "note": "Обязательный минимум: произошедшее укрепление рубля и прогноз ставки. Дополнительные официальный курс, прогноз юаня и RUONIA отдельно не размечены."
+    },
+    {
+      "key": "lukoil_license",
+      "url": "https://www.interfax.ru/business/1124073",
+      "title": "Лицензия для продажи зарубежных активов \"ЛУКОЙЛа\" продлена до 21 ноября",
+      "content_sha256": "2b87ccd91e839869db58df60dc5424271c29e33b3f2113d9990de398eb9e4a0d",
+      "published_at": "2026-10-21T16:51:00Z",
+      "split": "holdout",
+      "expected_events": [
+        {
+          "topic": "trade_restriction",
+          "status": "occurred",
+          "scope": "business",
+          "coverage": "named_entities",
+          "rate_kind": null,
+          "anchor": null
+        }
+      ],
+      "exhaustive_events": false,
+      "note": "Продление санкционной лицензии для конкретных активов ЛУКОЙЛа; связь обезличенных компаний с этими активами неизвестна."
+    },
+    {
+      "key": "rate_forecast",
+      "url": "https://www.interfax.ru/business/1124070",
+      "title": "Аналитики ожидают, что ЦБ РФ в пятницу сохранит ключевую ставку на уровне 14%",
+      "content_sha256": "196a0d474b1339cb26490260a0c0e39b72e1509e5142fadca18c6b958400cb68",
+      "published_at": "2026-10-21T16:34:00Z",
+      "split": "holdout",
+      "expected_events": [
+        {
+          "topic": "interest_rate",
+          "status": "forecast",
+          "scope": "general",
+          "coverage": "market",
+          "rate_kind": "policy",
+          "anchor": "ставк"
+        }
+      ],
+      "exhaustive_events": false,
+      "note": "Основной прогноз ближайшего решения. Разные сценарии отдельных аналитиков и исторические решения не размечены исчерпывающе."
+    },
+    {
+      "key": "food_prices",
+      "url": "https://www.interfax.ru/business/1124067",
+      "title": "Рост цен на мясо кур в РФ с 13 по 19 октября ускорился до 0,8%, снижение цен на сахар – до 0,7%",
+      "content_sha256": "df974214bc77b05af18a51950d375fa53e2748334f42c824cccba988455fecd9",
+      "published_at": "2026-10-21T16:13:00Z",
+      "split": "holdout",
+      "expected_events": [],
+      "exhaustive_events": true,
+      "note": "Динамика товарных цен вне четырёх тем текущего MVP. Это ограничение покрытия MVP, а не утверждение о бесполезности новости бизнесу."
+    }
+  ],
+  "cases": [
+    {
+      "company_id": "U_264",
+      "article_key": "insider",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "retail_deposits",
+      "relevant": false,
+      "reason": "Розничные вклады физических лиц не являются корпоративными депозитами."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "manipulation",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "council_meeting",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "systemic_banks",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "coin",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "currency_and_rate",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "lukoil_license",
+      "relevant": false,
+      "reason": "Связь компании с активами ЛУКОЙЛа неизвестна; ФТС/страна не устанавливают такую связь."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "rate_forecast",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_264",
+      "article_key": "food_prices",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "insider",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "retail_deposits",
+      "relevant": false,
+      "reason": "Розничные вклады физических лиц не являются корпоративными депозитами."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "manipulation",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "council_meeting",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "systemic_banks",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "coin",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "currency_and_rate",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "lukoil_license",
+      "relevant": false,
+      "reason": "Связь компании с активами ЛУКОЙЛа неизвестна; ФТС/страна не устанавливают такую связь."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "rate_forecast",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_92",
+      "article_key": "food_prices",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "insider",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "retail_deposits",
+      "relevant": false,
+      "reason": "Розничные вклады физических лиц не являются корпоративными депозитами."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "manipulation",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "council_meeting",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "systemic_banks",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "coin",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "currency_and_rate",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "lukoil_license",
+      "relevant": false,
+      "reason": "Связь компании с активами ЛУКОЙЛа неизвестна; ФТС/страна не устанавливают такую связь."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "rate_forecast",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_158",
+      "article_key": "food_prices",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "insider",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "retail_deposits",
+      "relevant": false,
+      "reason": "Розничные вклады физических лиц не являются корпоративными депозитами."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "manipulation",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "council_meeting",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "systemic_banks",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "coin",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "currency_and_rate",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "lukoil_license",
+      "relevant": false,
+      "reason": "Связь компании с активами ЛУКОЙЛа неизвестна; ФТС/страна не устанавливают такую связь."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "rate_forecast",
+      "relevant": true,
+      "reason": "Есть отмеченный кредитный/лизинговый или депозитный продукт: общерыночный прогноз ключевой ставки требует рассмотрения."
+    },
+    {
+      "company_id": "U_103",
+      "article_key": "food_prices",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "insider",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "retail_deposits",
+      "relevant": false,
+      "reason": "Розничные вклады физических лиц не являются корпоративными депозитами."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "manipulation",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "council_meeting",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "systemic_banks",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "coin",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "currency_and_rate",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "lukoil_license",
+      "relevant": false,
+      "reason": "Связь компании с активами ЛУКОЙЛа неизвестна; ФТС/страна не устанавливают такую связь."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "rate_forecast",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    },
+    {
+      "company_id": "U_67",
+      "article_key": "food_prices",
+      "relevant": false,
+      "reason": "Подтверждённых оснований персональной применимости в рамках четырёх тем MVP не установлено."
+    }
+  ]
+}

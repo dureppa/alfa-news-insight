@@ -5,7 +5,7 @@ import asyncio
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx2
@@ -15,13 +15,14 @@ from pydantic import TypeAdapter, ValidationError
 
 from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
-from agent.settings import GatewaySettings
+from recommendations.benchmark import Benchmark, collect_benchmark, evaluate_benchmark
 from recommendations.companies import read_companies
 from recommendations.evaluation import EvaluationCase, evaluate
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
 from recommendations.service import AmbiguousProfileError, RecommendationService, check_time
+from recommendations.settings import extraction_model, gateway_settings
 from recommendations.storage import PostgresRepository
 
 
@@ -50,6 +51,17 @@ def parser() -> argparse.ArgumentParser:
         )
         if name == "update-news":
             news.add_argument("--retry-failed", action="store_true")
+            news.add_argument(
+                "--revalidate-failed",
+                action="store_true",
+                help="Перепроверить сохранённые ответы без новых LLM-вызовов",
+            )
+            news.add_argument("--max-llm-calls", type=int, default=5)
+            news.add_argument(
+                "--extract-only",
+                action="store_true",
+                help="Кешировать опыт без переключения активных событий",
+            )
     for name in ("recommend", "export-context"):
         selection = commands.add_parser(name)
         selection.add_argument("--company-id", required=True)
@@ -66,14 +78,52 @@ def parser() -> argparse.ArgumentParser:
     evaluation = commands.add_parser("evaluate")
     evaluation.add_argument("input", type=Path)
     evaluation.add_argument("--as-of", type=datetime.fromisoformat, required=True)
+    control = commands.add_parser(
+        "collect-benchmark", help="Получить проверенные версии статей по манифесту"
+    )
+    control.add_argument("input", type=Path)
+    control.add_argument("--output", type=Path, required=True)
+    scored = commands.add_parser(
+        "evaluate-benchmark", help="Оценить извлечение и отбор на размеченном корпусе"
+    )
+    scored.add_argument("input", type=Path)
+    scored.add_argument("--articles-file", type=Path, required=True)
+    scored.add_argument("--model")
+    scored.add_argument("--role", choices=("management", "finance", "risk"))
+    scored.add_argument("--split", choices=("development", "holdout"))
     return result
+
+
+async def collect_control(repository: PostgresRepository, args: argparse.Namespace) -> int:
+    benchmark = Benchmark.model_validate_json(args.input.read_text())
+    async with httpx2.AsyncClient(
+        headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
+    ) as client:
+        articles, errors = await collect_benchmark(
+            NewsCollector(client), benchmark, datetime.now(UTC)
+        )
+    with args.output.open("x", encoding="utf-8") as stream:
+        stream.write(
+            TypeAdapter[tuple[Article, ...]](tuple[Article, ...])
+            .dump_json(articles, indent=2)
+            .decode()
+            + "\n"
+        )
+    for article in articles:
+        repository.save_article(article)
+    print(json.dumps({"articles": len(articles), "errors": errors}))
+    return int(bool(errors))
 
 
 async def update(repository: PostgresRepository, args: argparse.Namespace) -> int:
     errors: tuple[str, ...] = ()
     articles: tuple[Article, ...]
     if args.articles_file:
-        articles = TypeAdapter(tuple[Article, ...]).validate_json(args.articles_file.read_text())
+        if not 1 <= args.limit <= 500:
+            raise ValueError("News limit must be 1..500")
+        articles = TypeAdapter(tuple[Article, ...]).validate_json(args.articles_file.read_text())[
+            : args.limit
+        ]
     else:
         async with httpx2.AsyncClient(
             headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
@@ -92,13 +142,16 @@ async def update(repository: PostgresRepository, args: argparse.Namespace) -> in
             repository.save_article(article)
         print(json.dumps({"articles": len(articles), "errors": errors}))
         return int(bool(errors) or not articles)
-    settings = GatewaySettings.from_env()
+    settings = gateway_settings()
     async with LangChainGatewayModel(settings) as gateway:
         report = await update_articles(
             repository,
             GatewayEventExtractor(gateway, settings.model),
             articles,
             retry_failed=args.retry_failed,
+            max_calls=0 if args.revalidate_failed else args.max_llm_calls,
+            publish=not args.extract_only,
+            revalidate_failed=args.revalidate_failed,
         )
     print(
         json.dumps(
@@ -106,7 +159,14 @@ async def update(repository: PostgresRepository, args: argparse.Namespace) -> in
             ensure_ascii=False,
         )
     )
-    return int(bool(errors) or report.failed > 0 or report.budget_exceeded or not articles)
+    return int(
+        bool(errors)
+        or report.failed > 0
+        or report.pending > 0
+        or report.partial_articles > 0
+        or report.budget_exceeded
+        or not articles
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -139,6 +199,24 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.command in {"collect-news", "update-news"}:
             return asyncio.run(update(repository, args))
+        elif args.command == "collect-benchmark":
+            return asyncio.run(collect_control(repository, args))
+        elif args.command == "evaluate-benchmark":
+            benchmark = Benchmark.model_validate_json(args.input.read_text())
+            articles: tuple[Article, ...] = TypeAdapter(tuple[Article, ...]).validate_json(
+                args.articles_file.read_text()
+            )
+            model = (
+                extraction_model({"RECOMMENDATIONS_LLM_MODEL": args.model})
+                if args.model
+                else extraction_model()
+            )
+            role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
+            print(
+                evaluate_benchmark(
+                    repository, benchmark, articles, model, role, split=args.split
+                ).model_dump_json(indent=2)
+            )
         elif args.command == "source":
             print(service.get_source(args.source_id).model_dump_json(indent=2))
         elif args.command == "evaluate":

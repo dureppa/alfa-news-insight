@@ -5,7 +5,13 @@ from datetime import UTC, datetime, timedelta
 from pydantic import TypeAdapter
 
 from agent.contracts import AgentContext, AudienceRole, CompanyProfile, EventContext
-from recommendations.models import CompanyRecord, RankedEvent, RecommendationResult, SourceRecord
+from recommendations.models import (
+    CompanyRecord,
+    RankedEvent,
+    RecommendationResult,
+    SourceRecord,
+    StoredEvent,
+)
 from recommendations.rules import RULES_VERSION, match_rules
 from recommendations.storage import Repository
 
@@ -60,43 +66,19 @@ class RecommendationService:
         ):
             raise ValueError("limit must be 1..100 and window_days must be 1..365")
         company = self._company(company_id)
-        candidates: list[tuple[tuple[int, int, int, float, str], RankedEvent]] = []
-        for event in self.repository.list_events(now - timedelta(days=window_days), now):
-            if (
-                event.published_at is None
-                or not now - timedelta(days=window_days) <= event.published_at <= now
-            ):
-                continue
-            strength, priority, reasons, role_reasons = match_rules(company, event, role)
-            if not reasons:
-                continue
-            candidate = RankedEvent(
-                event_id=event.event_id,
-                rank=1,
-                company_relevance=strength,
-                role_priority=priority,
-                company_reasons=reasons,
-                role_reasons=role_reasons,
-            )
-            independent = {reason.rule_id for reason in reasons}
-            key = (
-                -strength,
-                -priority,
-                -len(independent),
-                -event.published_at.timestamp(),
-                event.event_id,
-            )
-            candidates.append((key, candidate))
-        candidates.sort(key=lambda item: item[0])
         # No recommendation cache: every call reads the active company/corpus and applies its role.
         return RecommendationResult(
             company_id=company_id,
             audience_role=role,
             as_of=now,
             rules_version=RULES_VERSION,
-            events=tuple(
-                candidate.model_copy(update={"rank": rank})
-                for rank, (_, candidate) in enumerate(candidates[:limit], start=1)
+            events=rank_events(
+                company,
+                self.repository.list_events(now - timedelta(days=window_days), now),
+                role,
+                as_of=now,
+                limit=limit,
+                window_days=window_days,
             ),
         )
 
@@ -120,3 +102,46 @@ class RecommendationService:
             audience_role=role,
             relevance_reasons=tuple(reason.text for reason in (*reasons, *role_reasons)),
         )
+
+
+def rank_events(
+    company: CompanyRecord,
+    events: tuple[StoredEvent, ...],
+    role: AudienceRole | None,
+    *,
+    as_of: datetime,
+    limit: int = 10,
+    window_days: int = 30,
+) -> tuple[RankedEvent, ...]:
+    """Use the same ordering for the application and a frozen evaluation corpus."""
+    candidates: list[tuple[tuple[int, int, int, float, str], RankedEvent]] = []
+    for event in events:
+        if (
+            event.published_at is None
+            or not as_of - timedelta(days=window_days) <= event.published_at <= as_of
+        ):
+            continue
+        strength, priority, reasons, role_reasons = match_rules(company, event, role)
+        if not reasons:
+            continue
+        candidate = RankedEvent(
+            event_id=event.event_id,
+            rank=1,
+            company_relevance=strength,
+            role_priority=priority,
+            company_reasons=reasons,
+            role_reasons=role_reasons,
+        )
+        key = (
+            -strength,
+            -priority,
+            -len({reason.rule_id for reason in reasons}),
+            -event.published_at.timestamp(),
+            event.event_id,
+        )
+        candidates.append((key, candidate))
+    candidates.sort(key=lambda item: item[0])
+    return tuple(
+        candidate.model_copy(update={"rank": rank})
+        for rank, (_, candidate) in enumerate(candidates[:limit], start=1)
+    )

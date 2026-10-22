@@ -9,6 +9,8 @@ from agent.contracts import AgentModel, AudienceRole, CompanyProfile, EventConte
 
 Topic = Literal["interest_rate", "fx", "trade_restriction", "industry_regulation"]
 Channel = Literal["financing", "liquidity", "currency", "trade", "strategy", "compliance"]
+Coverage = Literal["market", "sector", "named_entities", "unknown"]
+RateKind = Literal["policy", "loan", "deposit"]
 Sector = Literal[
     "agriculture",
     "mining",
@@ -75,6 +77,11 @@ class ExtractedEvent(AgentModel):
     status: Literal["occurred", "announced", "forecast"]
     scope: Literal["business", "general", "retail"] = "general"
     scope_quote: NonBlank | None = None
+    # Old extractions remain readable, but unknown coverage cannot establish relevance.
+    coverage: Coverage = "unknown"
+    coverage_quote: NonBlank | None = None
+    rate_kind: RateKind | None = None
+    rate_kind_quote: NonBlank | None = None
     subject: GroundedTag
     action: NonBlank
     status_quote: NonBlank
@@ -96,6 +103,8 @@ class ExtractionRecord(AgentModel):
     prompt_version: NonBlank
     batch: ExtractedBatch | None = None
     error_type: str | None = None
+    raw_batch: ExtractedBatch | None = None
+    rejected_event_codes: tuple[str, ...] = ()
 
 
 class StoredEvent(AgentModel):
@@ -136,3 +145,9 @@ class UpdateReport(AgentModel):
     failed: int = 0
     budget_exceeded: bool = False
     errors: tuple[str, ...] = ()
+    llm_calls: int = 0
+    events_extracted: int = 0
+    empty_articles: int = 0
+    pending: int = 0
+    partial_articles: int = 0
+    rejected_events: int = 0

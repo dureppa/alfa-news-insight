@@ -55,7 +55,7 @@ def article(
 
 def extracted(kind: str = "rate") -> tuple[Article, ExtractedBatch]:
     text = {
-        "rate": "Банк 20 октября 2026 сохранил ставку 14%.",
+        "rate": "Банк 20 октября 2026 сохранил ключевую ставку 14%.",
         "strategy": "Банк 20 октября 2026 объявил поддержку строительства на 14%.",
         "risk": "Банк 20 октября 2026 ввёл ограничения торговли с КИТАЕМ на 14%.",
         "irrelevant": "Банк 20 октября 2026 изменил регулирование IT на 14%.",
@@ -79,6 +79,8 @@ def extracted(kind: str = "rate") -> tuple[Article, ExtractedBatch]:
             "topic": topic,
             "channels": channels,
             "status": "occurred",
+            "coverage": "sector" if kind in {"strategy", "irrelevant"} else "market",
+            "coverage_quote": "Банк",
             "subject": {"value": "Банк", "quote": text},
             "action": kind,
             "status_quote": text,
@@ -108,6 +110,7 @@ class MemoryRepository:
         self.articles: dict[str, Article] = {}
         self.extractions: dict[str, ExtractionRecord] = {}
         self.events: dict[tuple[str, str], StoredEvent] = {}
+        self.active_extractions: dict[str, str] = {}
 
     def get_company(self, company_id: str) -> CompanyRecord:
         return self.companies[company_id]
@@ -128,7 +131,19 @@ class MemoryRepository:
         self.extractions[key] = record
 
     def publish_events(self, item: Article, key: str, events: tuple[StoredEvent, ...]) -> None:
+        self.events = {
+            pair: event for pair, event in self.events.items() if pair[1] != item.source.source_id
+        }
         self.events.update({(event.event_id, item.source.source_id): event for event in events})
+        self.active_extractions[item.source.source_id] = key
+
+    def invalidate_events(self, item: Article, key: str) -> None:
+        if self.active_extractions.get(item.source.source_id) == key:
+            self.events = {
+                pair: event
+                for pair, event in self.events.items()
+                if pair[1] != item.source.source_id
+            }
 
     def list_events(self, since: datetime, as_of: datetime) -> tuple[StoredEvent, ...]:
         return tuple(

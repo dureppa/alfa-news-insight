@@ -3,7 +3,7 @@
 from agent.contracts import AgentModel, AudienceRole
 from recommendations.models import Channel, CompanyRecord, RelevanceReason, StoredEvent
 
-RULES_VERSION = "company-role-v1"
+RULES_VERSION = "company-role-v2-coverage"
 
 
 class Rule(AgentModel):
@@ -82,6 +82,13 @@ def match_rules(
     strength = priority = 0
     details = event.details
     if details.scope == "retail":
+        return 0, 0, (), ()
+    # Anonymized profiles cannot establish a relationship to a named entity.
+    if details.coverage in {"unknown", "named_entities"}:
+        return 0, 0, (), ()
+    if details.coverage == "sector" and company.sector not in {
+        tag.value for tag in details.sectors
+    }:
         return 0, 0, (), ()
     event_ids = tuple(fact.id for fact in event.context.facts)
     for rule in RULES:

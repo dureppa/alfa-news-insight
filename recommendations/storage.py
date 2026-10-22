@@ -27,6 +27,7 @@ class Repository(Protocol):
     def publish_events(
         self, article: Article, key: str, events: tuple[StoredEvent, ...]
     ) -> None: ...
+    def invalidate_events(self, article: Article, key: str) -> None: ...
     def list_events(self, since: datetime, as_of: datetime) -> tuple[StoredEvent, ...]: ...
     def get_event(self, event_id: str, as_of: datetime) -> StoredEvent: ...
 
@@ -104,6 +105,12 @@ class PostgresRepository:
 
     def publish_events(self, article: Article, key: str, events: tuple[StoredEvent, ...]) -> None:
         with psycopg.connect(self._dsn) as connection, connection.cursor() as cursor:
+            # Replace the validated view atomically; raw article/model responses remain stored.
+            # A newly rejected candidate must not survive a revalidation of the same cache key.
+            cursor.execute(
+                "DELETE FROM recommendations.events WHERE source_id = %s AND extraction_key = %s",
+                (article.source.source_id, key),
+            )
             cursor.executemany(
                 "INSERT INTO recommendations.events (event_id, source_id, extraction_key, published_at, payload) "
                 "VALUES (%s, %s, %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
@@ -121,6 +128,14 @@ class PostgresRepository:
             cursor.execute(
                 "UPDATE recommendations.articles SET extraction_key = %s WHERE source_id = %s",
                 (key, article.source.source_id),
+            )
+
+    def invalidate_events(self, article: Article, key: str) -> None:
+        # Invalidating a trial must not activate it or hide another model's valid view.
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "DELETE FROM recommendations.events WHERE source_id = %s AND extraction_key = %s",
+                (article.source.source_id, key),
             )
 
     def _events(

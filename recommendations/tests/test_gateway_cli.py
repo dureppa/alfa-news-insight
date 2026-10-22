@@ -14,13 +14,32 @@ from recommendations.tests.conftest import extracted
 
 
 def test_extraction_uses_shared_gateway_and_records_its_prompt_version(tmp_path: Path) -> None:
-    item, batch = extracted()
+    item, _ = extracted()
+    response = {
+        "events": [
+            {
+                "topic": "interest_rate",
+                "kind": "policy_rate",
+                "status": "occurred",
+                "scope": "general",
+                "coverage": "market",
+                "subject": {"value": "Банк", "fragment": 1},
+                "facts": [1],
+                "status_fragment": 1,
+                "coverage_fragment": 1,
+                "rate_fragment": 1,
+            }
+        ]
+    }
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         payload = json.loads(request.content)
         assert "companies" not in payload["messages"][1]["content"]
+        data = json.loads(payload["messages"][1]["content"])
+        assert data["fragments"][0] == {"id": 1, "text": item.source.text}
+        assert "text" not in data
         assert payload["max_tokens"] == 2048
         return httpx2.Response(
             200,
@@ -32,7 +51,7 @@ def test_extraction_uses_shared_gateway_and_records_its_prompt_version(tmp_path:
                 "choices": [
                     {
                         "index": 0,
-                        "message": {"role": "assistant", "content": batch.model_dump_json()},
+                        "message": {"role": "assistant", "content": json.dumps(response)},
                         "finish_reason": "stop",
                     }
                 ],
@@ -47,7 +66,10 @@ def test_extraction_uses_shared_gateway_and_records_its_prompt_version(tmp_path:
         async with LangChainGatewayModel(
             settings, transport=httpx2.MockTransport(handler)
         ) as gateway:
-            assert await GatewayEventExtractor(gateway, settings.model).extract(item) == batch
+            batch = await GatewayEventExtractor(gateway, settings.model).extract(item)
+            assert batch.events[0].facts == (item.source.text,)
+            assert batch.events[0].channels == ("financing", "liquidity")
+            assert batch.events[0].rate_kind == "policy"
             record = json.loads(gateway.usage_journal.path.read_text())
             assert record["stage"] == "EXTRACT" and record["prompt_version"] == PROMPT_VERSION
             assert record["total_tokens"] == 50
