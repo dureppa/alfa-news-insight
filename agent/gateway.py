@@ -24,7 +24,9 @@ from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
 from agent.debug import DebugEvent, DebugJournal, now_utc
 from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
+from agent.generation import CompactAnalysisDraft, CompactAnalysisPlan
 from agent.ports import ModelBudgetExceededError, ModelOutputError
+from agent.product_codes import agent_context_payload
 from agent.settings import GatewaySettings
 from agent.usage import CallUsage as CallUsage
 from agent.usage import UsageJournal
@@ -87,9 +89,10 @@ class LangChainGatewayModel:
             self._http.close()
 
     async def plan(self, context: AgentContext) -> AnalysisPlan:
-        return await self._structured(
-            "PLAN", prompts.PLAN, AnalysisPlan, {"context": context.model_dump(mode="json")}
+        generated = await self._structured(
+            "PLAN", prompts.PLAN, CompactAnalysisPlan, agent_context_payload(context)
         )
+        return AnalysisPlan.model_validate(generated.model_dump())
 
     async def analyze(
         self,
@@ -99,12 +102,12 @@ class LangChainGatewayModel:
         previous_draft: AnalysisDraft | None,
         feedback: RevisionFeedback | None,
     ) -> AnalysisDraft:
-        return await self._structured(
+        generated = await self._structured(
             "ANALYZE",
             prompts.ANALYZE,
-            AnalysisDraft,
+            CompactAnalysisDraft,
             {
-                "context": context.model_dump(mode="json"),
+                **agent_context_payload(context),
                 "plan": plan.model_dump(mode="json"),
                 "previous_draft": previous_draft.model_dump(mode="json")
                 if previous_draft
@@ -112,6 +115,7 @@ class LangChainGatewayModel:
                 "feedback": feedback.model_dump(mode="json") if feedback else None,
             },
         )
+        return AnalysisDraft.model_validate(generated.model_dump())
 
     async def verify(
         self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
@@ -121,7 +125,7 @@ class LangChainGatewayModel:
             prompts.VERIFY,
             ReviewResult,
             {
-                "context": context.model_dump(mode="json"),
+                **agent_context_payload(context),
                 "draft": draft.model_dump(mode="json"),
                 "grounding": {**grounding.model_dump(mode="json"), "passed": grounding.passed},
             },
