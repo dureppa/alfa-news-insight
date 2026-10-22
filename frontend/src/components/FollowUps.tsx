@@ -24,6 +24,7 @@ export function FollowUps({ items }: { items: FollowUp[] }) {
             </button>
             <div className="followup-body" aria-hidden={!open}>
               <div>
+                <p className="claim claim-model">{copy.followupKind}</p>
                 <p>{item.answer}</p>
                 {item.evidence ? <EvidenceLine evidence={item.evidence} /> : null}
               </div>

@@ -1,16 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { AuthProvider } from "../src/auth";
 
 const user = {
   id: "u1",
   name: "Оля",
   email: "olya@example.com",
-  teamId: "team-1",
-  teamName: "Команда 1",
   directionId: "finance",
   directionName: "Финансы",
 };
@@ -52,6 +49,14 @@ const detail = {
   ],
 };
 
+function route(path: string): string {
+  return path.split("?")[0] ?? path;
+}
+
+function feedPage(cards: unknown, nextCursor: string | null = null) {
+  return { cards, nextCursor };
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -59,12 +64,40 @@ function json(body: unknown, status = 200) {
   });
 }
 
+const demoProfile = {
+  name: "Оля",
+  companyId: null,
+  companyName: null,
+  directionId: "finance",
+  directionName: "Финансы",
+  history: [] as Array<{ insightId: string; title: string }>,
+  favorites: [] as Array<{ insightId: string; title: string }>,
+};
+
+function installFetch(handler: (path: string, init?: RequestInit) => Promise<Response> | Response) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/profile" && method === "GET") return json(demoProfile);
+      if (route(path) === "/api/profile/history") return json(demoProfile);
+      return handler(path, init);
+    }),
+  );
+}
+
+function selectText(element: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <App />
     </MemoryRouter>,
   );
 }
@@ -74,100 +107,220 @@ afterEach(() => {
 });
 
 describe("pages", () => {
-  it("shows the server error when the password is wrong", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json({ error: "Нужно войти." }, 401);
-        return json({ error: "Неверная почта или пароль." }, 400);
-      }),
-    );
-    const actor = userEvent.setup();
-    renderAt("/login");
-
-    await actor.type(await screen.findByLabelText("Почта"), "olya@example.com");
-    await actor.type(screen.getByLabelText("Пароль"), "wrong1");
-    await actor.click(screen.getByRole("button", { name: "Войти" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Неверная почта или пароль.");
-  });
-
-  it("does not send an empty login form", async () => {
-    const fetchMock = vi.fn(async (path: string) => {
-      expect(path).not.toBe("/api/login");
-      return json({ error: "Нужно войти." }, 401);
+  it("renders priority cards for the signed-in direction", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      return json({ error: "Нет такого запроса." }, 404);
     });
-    vi.stubGlobal("fetch", fetchMock);
-    const actor = userEvent.setup();
-    renderAt("/login");
-    await screen.findByLabelText("Почта");
-
-    await actor.click(screen.getByRole("button", { name: "Войти" }));
-
-    expect(fetchMock).toHaveBeenCalled();
-  });
-
-  it("shows the registration error returned by the server", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string, init?: RequestInit) => {
-        if (path === "/api/me") return json({ error: "Нужно войти." }, 401);
-        if (path === "/api/options") {
-          return json({
-            teams: [{ id: "team-1", name: "Команда 1" }],
-            directions: [{ id: "finance", name: "Финансы" }],
-          });
-        }
-        expect(init?.body).toContain('"teamId":"team-1"');
-        return json({ error: "Аккаунт с такой почтой уже есть. Войдите." }, 400);
-      }),
-    );
-    const actor = userEvent.setup();
-    renderAt("/register");
-
-    await actor.type(await screen.findByLabelText("Имя"), "Оля");
-    await actor.type(screen.getByLabelText("Почта"), "olya@example.com");
-    await actor.type(screen.getByLabelText("Пароль"), "secret1");
-    await actor.selectOptions(screen.getByLabelText("Команда"), "team-1");
-    await actor.selectOptions(screen.getByLabelText("Направление"), "finance");
-    await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Аккаунт с такой почтой уже есть. Войдите.",
-    );
-  });
-
-  it("renders priority cards for the signed-in team", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights") return json(feed);
-        return json({ error: "Нет такого запроса." }, 404);
-      }),
-    );
     renderAt("/home");
 
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Приоритетные карточки для «Команда 1», направление «Финансы»."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Это не инвестиционная рекомендация/)).toBeInTheDocument();
+    expect(screen.getByText("Приоритетные карточки. Направление «Финансы».")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ставка/ })).toHaveAttribute("href", "/insights/rate");
+    const link = screen.getByRole("link", { name: /Ставка/ });
+    const like = screen.getByRole("button", { name: "Новость полезна" });
+    const dislike = screen.getByRole("button", { name: "Новость бесполезна" });
+    const star = screen.getByRole("button", { name: "В избранное" });
+    const share = screen.getByRole("button", { name: "Поделиться" });
+    const tag = screen.getByText("Риск");
+    const date = screen.getByText("17 октября 2026");
+    const follows = (left: Element, right: Element) =>
+      Boolean(left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(link.contains(like)).toBe(false);
+    expect(link.contains(star)).toBe(false);
+    expect(link.contains(share)).toBe(false);
+    expect(follows(tag, date)).toBe(true);
+    expect(follows(date, star)).toBe(true);
+    expect(follows(star, link)).toBe(true);
+    expect(follows(link, like)).toBe(true);
+    expect(follows(like, dislike)).toBe(true);
+    expect(follows(dislike, share)).toBe(true);
+    expect(like.querySelector("svg")).not.toBeNull();
+    expect(dislike.querySelector("svg")).not.toBeNull();
+    expect(share.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Полезно" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Не полезно" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Поиск новости")).toBeInTheDocument();
   });
 
-  it("opens a prepared answer and shows a missing bank position", async () => {
+  it("keeps a favorite and a news rating across the feed and the insight", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights/rate") return json(detail);
+      vi.fn(async (path: string, init?: RequestInit) => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (route(path) === "/api/profile" && method === "GET") return json(demoProfile);
+        if (route(path) === "/api/profile/history") return json(demoProfile);
+        if (route(path) === "/api/insights/marks") {
+          return json({ favorites: [], usefulness: [] });
+        }
+        if (route(path) === "/api/insights/rate/favorite") {
+          expect(init?.body).toBe(JSON.stringify({ saved: true }));
+          return json({ ok: true });
+        }
+        if (route(path) === "/api/insights/rate/usefulness") {
+          return json({ ok: true });
+        }
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        if (route(path) === "/api/insights/rate") return json(detail);
         return json({ error: "Нет такого запроса." }, 404);
       }),
     );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    await actor.click(await screen.findByRole("button", { name: "В избранное" }));
+    expect(await screen.findByRole("button", { name: "Убрать из избранного" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await actor.click(screen.getByRole("button", { name: "Новость полезна" }));
+    expect(screen.getByRole("button", { name: "Новость полезна" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Новость полезна" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Новость бесполезна" })).toBeDisabled();
+    expect(screen.getByText("Как хорошо, что вам понравилось.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("link", { name: /Ставка/ }));
+
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Убрать из избранного" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Новость полезна" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("link", { name: "Что произошло" })).toHaveAttribute(
+      "href",
+      "#whatHappened",
+    );
+    expect(screen.getByRole("link", { name: "Заявка по этому разбору" })).toHaveAttribute(
+      "href",
+      "/insights/rate/request",
+    );
+    expect(screen.queryByRole("heading", { name: "Оценка разбора" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Не полезно" })).not.toBeInTheDocument();
+  });
+
+  it("copies the insight link when sharing is unavailable", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    await actor.click(await screen.findByRole("button", { name: "Поделиться" }));
+
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/insights/rate`);
+    expect(await screen.findByText("Ссылка скопирована")).toBeInTheDocument();
+  });
+
+  it("narrows the loaded feed by a word and asks for the next page", async () => {
+    const duty = {
+      ...feed[0],
+      id: "duty",
+      fields: feed[0].fields.map((field) =>
+        field.id === "title" ? { ...field, value: "Пошлина" } : field,
+      ),
+    };
+    const paths: string[] = [];
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights") {
+        paths.push(path);
+        if (path.includes("cursor=rate")) return json(feedPage([duty]));
+        return json(feedPage(feed, "rate"));
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    await actor.type(screen.getByLabelText("Поиск новостей"), "пошлин");
+
+    expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+    expect(paths.some((path) => path.includes("cursor=rate"))).toBe(true);
+
+    await actor.clear(screen.getByLabelText("Поиск новостей"));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
+  });
+
+  it("loads the next portion when the bottom of the feed is visible", async () => {
+    class FeedObserver {
+      private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void;
+
+      constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        this.callback = callback;
+      }
+
+      observe() {
+        this.callback([{ isIntersecting: true }]);
+      }
+
+      disconnect() {}
+
+      unobserve() {}
+    }
+    vi.stubGlobal("IntersectionObserver", FeedObserver);
+    const nextCard = {
+      ...feed[0],
+      id: "duty",
+      fields: feed[0].fields.map((field) =>
+        field.id === "title" ? { ...field, value: "Пошлина" } : field,
+      ),
+    };
+    const paths: string[] = [];
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights") {
+        paths.push(path);
+        if (path.includes("cursor=rate")) return json(feedPage([nextCard]));
+        return json(feedPage(feed, "rate"));
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+
+    const firstVisit = renderAt("/home");
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
+    expect(paths[0]?.includes("cursor=")).toBe(false);
+    expect(paths.some((path) => path.includes("cursor=rate"))).toBe(true);
+
+    firstVisit.unmount();
+    paths.length = 0;
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(paths[0]?.includes("cursor=")).toBe(false);
+  });
+
+  it("opens a prepared answer and shows a missing bank position", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") return json(detail);
+      return json({ error: "Нет такого запроса." }, 404);
+    });
     const actor = userEvent.setup();
     renderAt("/insights/rate");
 
     expect(await screen.findByRole("heading", { name: "Позиция банка" })).toBeInTheDocument();
+    expect(screen.getByText("Факт")).toBeInTheDocument();
+    expect(screen.getAllByText("Вывод модели").length).toBeGreaterThan(0);
+    expect(screen.getByText("Гипотеза")).toBeInTheDocument();
+    expect(screen.getByText("Официальная позиция банка")).toBeInTheDocument();
+    expect(screen.getByText("Ограничение")).toBeInTheDocument();
+    expect(screen.getByText(/не официальная позиция банка/)).toBeInTheDocument();
     expect(screen.getByText("Подходящей позиции банка для этой карточки нет.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Что проверить" })).not.toBeInTheDocument();
     expect(screen.queryByText("Коротко о ставке")).not.toBeInTheDocument();
@@ -175,6 +328,7 @@ describe("pages", () => {
     await actor.click(screen.getByRole("button", { name: /На сколько вырастут расходы/ }));
 
     expect(screen.getByText("Сумму посчитать нельзя.")).toBeVisible();
+    expect(screen.getByText("Вывод модели, не позиция банка.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" })).toHaveAttribute(
       "href",
       "/sources/money-market",
@@ -188,41 +342,14 @@ describe("pages", () => {
     );
   });
 
-  it("sends a guest from the cards back to the login form", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => json({ error: "Нужно войти." }, 401)),
-    );
-    renderAt("/home");
-
-    expect(await screen.findByRole("button", { name: "Войти" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
-  });
-
-  it("sends a signed-in person from the login page to the cards", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights") return json(feed);
-        return json({ error: "Нет такого запроса." }, 404);
-      }),
-    );
-    renderAt("/login");
-
-    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
-  });
-
   it("shows the server text when the cards or the detail fail to load", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights") return json({ error: "Карточки не загрузились." }, 500);
-        if (path === "/api/insights/missing") return json({ error: "Такой карточки нет." }, 404);
-        return json({ error: "Нет такого запроса." }, 404);
-      }),
-    );
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") return json({ error: "Карточки не загрузились." }, 500);
+      if (route(path) === "/api/insights/missing")
+        return json({ error: "Такой карточки нет." }, 404);
+      return json({ error: "Нет такого запроса." }, 404);
+    });
     const feedScreen = renderAt("/home");
 
     expect(await screen.findByText("Карточки не загрузились.")).toBeInTheDocument();
@@ -233,27 +360,24 @@ describe("pages", () => {
   });
 
   it("hides the follow-up block when the agent sent none", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights/rate") {
-          return json({
-            ...detail,
-            sections: detail.sections.map((section) =>
-              section.id === "whatHappened"
-                ? {
-                    ...section,
-                    evidence: { label: "Только название", publishedAt: null, page: null },
-                  }
-                : section,
-            ),
-            followups: [],
-          });
-        }
-        return json({ error: "Нет такого запроса." }, 404);
-      }),
-    );
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") {
+        return json({
+          ...detail,
+          sections: detail.sections.map((section) =>
+            section.id === "whatHappened"
+              ? {
+                  ...section,
+                  evidence: { label: "Только название", publishedAt: null, page: null },
+                }
+              : section,
+          ),
+          followups: [],
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
     renderAt("/insights/rate");
 
     expect(await screen.findByText("Только название")).toHaveTextContent(/^Только название$/);
@@ -262,55 +386,564 @@ describe("pages", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("returns to the login page after logout", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) => {
-        if (path === "/api/logout") return json({ ok: true });
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights") return json(feed);
-        return json({ error: "Нет такого запроса." }, 404);
-      }),
-    );
-    const actor = userEvent.setup();
-    renderAt("/home");
-    await actor.click(await screen.findByRole("button", { name: "Выйти" }));
-
-    expect(
-      await screen.findByRole("heading", { name: "Аналитика для вашего бизнеса" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Войти" })).toBeInTheDocument();
-  });
-
-  it("opens the original source and saves a usefulness mark", async () => {
+  it("opens the original source from a follow-up", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (path: string, init?: RequestInit) => {
-        if (path === "/api/me") return json(user);
-        if (path === "/api/insights/rate") return json(detail);
-        if (path === "/api/insights/rate/feedback") {
-          expect(init?.body).toContain('"useful":false');
-          return json({ ok: true });
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (route(path) === "/api/profile" && method === "GET") return json(demoProfile);
+        if (route(path) === "/api/profile/history") return json(demoProfile);
+        if (route(path) === "/api/me") return json(user);
+        if (route(path) === "/api/insights/rate") return json(detail);
+        if (route(path) === "/api/sources/money-market") {
+          return json({
+            id: "money-market",
+            title: "Обзор денежного рынка (демо)",
+            publishedAt: "10 октября 2026",
+            page: 4,
+            excerpt: "Текст пришёл из ответа.",
+          });
         }
         return json({ error: "Нет такого запроса." }, 404);
       }),
     );
     const actor = userEvent.setup();
-    const first = renderAt("/insights/rate");
+    renderAt("/insights/rate");
 
     await actor.click(await screen.findByRole("button", { name: /На сколько вырастут расходы/ }));
     await actor.click(screen.getByRole("link", { name: "Обзор денежного рынка (демо)" }));
 
-    expect(
-      await screen.findByText(/высокие ставки для корпоративных заёмщиков/),
-    ).toBeInTheDocument();
-    first.unmount();
+    expect(await screen.findByText("Текст пришёл из ответа.")).toBeInTheDocument();
+  });
 
+  it("reserves space while the feed is loading", async () => {
+    let releaseInsights: (response: Response) => void = () => {};
+    const insightsGate = new Promise<Response>((resolve) => {
+      releaseInsights = resolve;
+    });
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") return insightsGate;
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/home");
+
+    const status = (await screen.findByText("Собираем карточки…")).closest("[role='status']");
+    expect(status?.querySelector("img")).toHaveClass("cat-spinner-mark");
+    releaseInsights(json(feedPage(feed)));
+  });
+
+  it("explains an empty feed instead of leaving a blank list", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") return json(feedPage([]));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/home");
+
+    expect(
+      await screen.findByText("Сейчас нет приоритетных карточек для вашего направления."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Попробовать снова" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ставка/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a feed error and loads the cards again from the retry button", async () => {
+    let insightCalls = 0;
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") {
+        insightCalls += 1;
+        if (insightCalls === 1) return json({ error: "Карточки не загрузились." }, 500);
+        return json(feedPage(feed));
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Карточки не загрузились.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("keeps usable cards and retries when part of the feed is unusable", async () => {
+    let insightCalls = 0;
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") {
+        insightCalls += 1;
+        if (insightCalls === 1) {
+          return json(feedPage([feed[0], { id: "broken" }, { id: 7, fields: [] }, null]));
+        }
+        return json(feedPage(feed));
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Остальные карточки не загрузились.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "broken" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByText("Остальные карточки не загрузились.")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("reserves space while a card is opening", async () => {
+    let releaseInsight: (response: Response) => void = () => {};
+    const insightGate = new Promise<Response>((resolve) => {
+      releaseInsight = resolve;
+    });
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") return insightGate;
+      return json({ error: "Нет такого запроса." }, 404);
+    });
     renderAt("/insights/rate");
-    await actor.click(await screen.findByRole("button", { name: "Не полезно" }));
+
+    const status = (await screen.findByText("Открываем разбор…")).closest("[role='status']");
+    expect(status?.querySelector("img")).toHaveClass("cat-spinner-mark");
+    releaseInsight(json(detail));
+  });
+
+  it("shows the card fields and retries when the analysis block is missing", async () => {
+    let insightCalls = 0;
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") {
+        insightCalls += 1;
+        if (insightCalls === 1) {
+          return json({ id: "rate", fields: feed[0].fields, followups: detail.followups });
+        }
+        return json(detail);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ставка" }).tagName).toBe("H1");
+    expect(screen.getByRole("alert")).toHaveTextContent("Разбор не загрузился.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Что произошло" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Позиция банка" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Уточнения по этому разбору" }),
+    ).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(screen.queryByText("Разбор не загрузился.")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("shows a full-page detail error and refetches from the retry button", async () => {
+    let insightCalls = 0;
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") {
+        insightCalls += 1;
+        if (insightCalls === 1) return json({ error: "Такой карточки нет." }, 404);
+        return json(detail);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Такой карточки нет.");
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(insightCalls).toBe(2);
+  });
+
+  it("creates a user on the welcome page and opens the feed in that direction", async () => {
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    installFetch(async (path: string, init?: RequestInit) => {
+      if (route(path) === "/api/options") {
+        return json({
+          directions: [
+            { id: "finance", name: "Финансы" },
+            { id: "management", name: "Руководство" },
+            { id: "risk", name: "Риски" },
+          ],
+        });
+      }
+      if (path.startsWith("/api/companies?")) return json({ ready: false, companies: [] });
+      if (route(path) === "/api/profile" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          name: string;
+          directionId: string;
+          companyName: string | null;
+        };
+        expect(body.name).toBe("Оля");
+        expect(body.directionId).toBe("risk");
+        expect(body.companyName).toBe("Компания 2");
+        expect(body).not.toHaveProperty("email");
+        return json({
+          ...demoProfile,
+          name: body.name,
+          directionId: "risk",
+          directionName: "Риски",
+        });
+      }
+      if (route(path) === "/api/insights") {
+        const summary = path.includes("directionId=risk")
+          ? "Для направления «Риски»."
+          : "Коротко о ставке";
+        return json(
+          feedPage([
+            {
+              ...feed[0],
+              fields: feed[0].fields.map((field) =>
+                field.id === "summary" ? { ...field, value: summary } : field,
+              ),
+            },
+          ]),
+        );
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/welcome");
+
+    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Начать" }));
+    expect(scroll).toHaveBeenCalled();
+    expect(
+      screen.getByRole("heading", { name: "Введите настройки своего пользователя" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Список компаний ещё не подключён/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Создать пользователя" })).toBeDisabled();
+    expect(screen.getByText("Необходимо выбрать направление")).toBeInTheDocument();
+    const company = screen.getByRole("combobox", { name: "Компания" });
+    await actor.click(company);
+    expect(screen.getByRole("option", { name: "Компания 1" })).toBeInTheDocument();
+    await actor.type(company, "2");
+    expect(screen.getByRole("option", { name: "Компания 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Компания 1" })).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("option", { name: "Компания 2" }));
+
+    await actor.type(screen.getByLabelText("Имя"), "Оля");
+    await actor.click(await screen.findByRole("button", { name: "Направление" }));
+    await actor.click(screen.getByRole("option", { name: "Риски" }));
+    await actor.click(screen.getByRole("button", { name: "Создать пользователя" }));
 
     expect(
-      await screen.findByText("Спасибо. Оценка сохранена для проверки качества."),
+      await screen.findByText("Приоритетные карточки. Направление «Риски»."),
     ).toBeInTheDocument();
+    expect(await screen.findByText("Для направления «Риски».")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Компания")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a service rating after five opened cards", async () => {
+    const history = ["rate", "duty", "esg", "liquidity", "fx"].map((insightId) => ({
+      insightId,
+      title: insightId,
+    }));
+    let promptAt = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        const profile = () => ({ ...demoProfile, history, servicePromptAt: promptAt });
+        if (route(path) === "/api/profile" && method === "GET") return json(profile());
+        if (route(path) === "/api/profile/service-rating") {
+          const body = JSON.parse(String(init?.body)) as { stars: number | null };
+          expect(body.stars).toBe(4);
+          promptAt = 5;
+          return json(profile());
+        }
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    const prompt = await screen.findByRole("complementary", { name: "Оцените работу сервиса" });
+    const send = within(prompt).getByRole("button", { name: "Поделиться" });
+    expect(send).toBeDisabled();
+    await actor.click(within(prompt).getByRole("button", { name: "4 звезды" }));
+    expect(prompt).toBeInTheDocument();
+    await actor.click(send);
+
+    expect(screen.queryByText("Оцените работу сервиса")).not.toBeInTheDocument();
+  });
+
+  it("does not ask for a service rating before five opened cards", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (route(path) === "/api/profile" && method === "GET") {
+          return json({
+            ...demoProfile,
+            history: [
+              { insightId: "rate", title: "Ставка" },
+              { insightId: "duty", title: "Пошлина" },
+              { insightId: "esg", title: "Раскрытие" },
+              { insightId: "liquidity", title: "Касса" },
+            ],
+          });
+        }
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Что важно сейчас" })).toBeInTheDocument();
+    expect(screen.queryByText("Оцените работу сервиса")).not.toBeInTheDocument();
+  });
+
+  it("shows the three follow-up actions and a confirmation that nobody was called", async () => {
+    installFetch(async (path: string, init?: RequestInit) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/insights/rate/actions") {
+        expect(init?.method).toBe("POST");
+        expect(init?.body).toContain('"actionId":"contact-manager"');
+        expect(init?.body).toContain("после обеда");
+        return json({ ok: true });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate/request");
+
+    expect(
+      await screen.findByRole("button", { name: "Связаться с менеджером" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Оставить заявку" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Запросить обратный звонок" })).toBeInTheDocument();
+
+    await actor.type(screen.getByLabelText("Комментарий, если нужно"), "после обеда");
+    await actor.click(screen.getByRole("button", { name: "Связаться с менеджером" }));
+
+    expect(
+      await screen.findByText(
+        "Заявка записана в этой демонстрации. Менеджера не вызывали, звонок не заказан.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Связаться с менеджером" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the welcome page from the bank home and keeps an empty company list", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/profile" && path.includes("unused")) return json(demoProfile);
+      if (route(path) === "/api/options") {
+        return json({
+          directions: [
+            { id: "finance", name: "Финансы" },
+            { id: "risk", name: "Риски" },
+          ],
+        });
+      }
+      if (path.startsWith("/api/companies?")) return json({ ready: false, companies: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/");
+
+    expect(await screen.findByRole("heading", { name: "Главная" })).toBeInTheDocument();
+    expect(screen.getByText("Счета")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "Новостная аналитика" }));
+
+    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Начать" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Выйти" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
+  });
+
+  it("returns home to the welcome page when no user has been created", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (route(path) === "/api/profile")
+          return json({ error: "Пользователь ещё не создан." }, 404);
+        if (route(path) === "/api/options") {
+          return json({ directions: [{ id: "finance", name: "Финансы" }] });
+        }
+        if (path.startsWith("/api/companies?")) return json({ ready: false, companies: [] });
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
+  });
+
+  it("shows a company from the response and its roles in the settings", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/options") {
+        return json({ directions: [{ id: "finance", name: "Финансы" }] });
+      }
+      if (path.startsWith("/api/companies?")) {
+        return json({
+          ready: true,
+          companies: [
+            {
+              id: "demo",
+              name: "Демо-компания",
+              roles: [{ id: "from-api", name: "Роль из ответа" }],
+            },
+          ],
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/welcome");
+
+    const company = await screen.findByRole("combobox", { name: "Компания" });
+    await actor.click(company);
+    await actor.click(screen.getByRole("option", { name: "Демо-компания" }));
+
+    expect(screen.getByText("Роли этой компании: Роль из ответа.")).toBeInTheDocument();
+  });
+
+  it("shows the user, the opened card, and a favorite in the avatar menu", async () => {
+    let history: Array<{ insightId: string; title: string }> = [];
+    let favorites: Array<{ insightId: string; title: string }> = [];
+    const profile = () => ({ ...demoProfile, history, favorites });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (route(path) === "/api/profile" && method === "GET") return json(profile());
+        if (route(path) === "/api/profile/history") {
+          history = [{ insightId: "rate", title: "Ставка" }];
+          return json(profile());
+        }
+        if (route(path) === "/api/insights/rate/favorite") {
+          favorites = [{ insightId: "rate", title: "Ставка" }];
+          return json({ ok: true });
+        }
+        if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        if (route(path) === "/api/insights/rate") return json(detail);
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    expect(screen.getByText("Оля")).toBeInTheDocument();
+    expect(screen.getByText("Финансы")).toBeInTheDocument();
+    expect(screen.getByText("Компания пока не указана")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("heading", { name: "История просмотра" })).toBeInTheDocument();
+    expect(screen.getByText("Вы ещё не открывали новости.")).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("link", { name: "К карточкам" }));
+    await actor.click(await screen.findByRole("button", { name: "В избранное" }));
+    await actor.click(screen.getByRole("link", { name: /Ставка/ }));
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "К карточкам" }));
+    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("link", { name: "Ставка" })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("link", { name: "К карточкам" }));
+    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    await actor.click(screen.getByRole("link", { name: "Избранное" }));
+    expect(await screen.findByRole("heading", { name: "Избранное" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ставка" })).toBeInTheDocument();
+  });
+
+  it("explains one selected fragment without a chat box", async () => {
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate" && method === "GET") return json(detail);
+      if (route(path) === "/api/insights/rate/explain") {
+        expect(JSON.parse(String(init?.body))).toEqual({ fragment: "Регулятор повысил ставку." });
+        return json({ explanation: "Это демо-объяснение." });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    const title = await screen.findByRole("heading", { name: "Что произошло" });
+    selectText(title);
+    title.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    expect(screen.queryByRole("button", { name: "Уточнить у агента" })).not.toBeInTheDocument();
+
+    const paragraph = screen.getByText("Регулятор повысил ставку.");
+    selectText(paragraph);
+    paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await actor.click(await screen.findByRole("button", { name: "Уточнить у агента" }));
+
+    expect(
+      screen.getByText("Объясни мне этот фрагмент «Регулятор повысил ставку.»"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Агент думает…")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(await screen.findByText("Это демо-объяснение.")).toBeInTheDocument();
+    expect(screen.queryByText("Агент думает…")).not.toBeInTheDocument();
+  });
+
+  it("shows the source fragment from the response", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/sources/money-market") {
+        return json({
+          id: "money-market",
+          title: "Обзор из ответа",
+          publishedAt: "10 октября 2026",
+          page: 4,
+          excerpt: "Текст пришёл из ответа.",
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/sources/money-market");
+
+    expect(await screen.findByRole("heading", { name: "Обзор из ответа" })).toBeInTheDocument();
+    expect(screen.getByText("Текст пришёл из ответа.")).toBeInTheDocument();
+    expect(screen.getByText("стр. 4 · 10 октября 2026")).toBeInTheDocument();
+  });
+
+  it("shows the server message when the source is missing", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (path.startsWith("/api/sources/")) {
+        return json({ error: "Такой источник не найден." }, 404);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/sources/missing");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Такой источник не найден.");
+    expect(screen.queryByText(/Жёсткая денежно-кредитная политика/)).not.toBeInTheDocument();
   });
 });

@@ -10,8 +10,8 @@
 ## Запуск
 
 Нужны корневое окружение Python 3.12 (`backend/requirements.lock`) и PostgreSQL.
-Можно использовать существующий `compose.pdf-db.yaml` по инструкции
-[PDF/PostgreSQL](pdf-postgres.md). Новая служба и OCR не требуются.
+Можно использовать существующий `pdf_ingestion/compose.pdf-db.yaml` по инструкции
+[PDF/PostgreSQL](pdf/postgres.md). Новая служба и OCR не требуются.
 Добавьте в локальный `.env`, не перезаписывая остальные настройки:
 
 ```dotenv
@@ -34,7 +34,7 @@ mkdir -p recommendations/data
 ```
 
 `collect-news` сохраняет публикации без платных вызовов. `update-news` требует
-`ALFA_LLM_API_KEY` из [настроек шлюза](llm-gateway.md). Без `--articles-file` эта
+`ALFA_LLM_API_KEY` из [настроек шлюза](agent/llm-gateway.md). Без `--articles-file` эта
 команда сама собирает новости. Источники — RSS ЦБ и Интерфакса, затем доступный HTML.
 Лимит общий, распределяется между источниками. Старые данные сохраняются при сбое.
 
@@ -135,8 +135,9 @@ context = service.build_agent_context(company_id, result.events[0].event_id,
                                       role=role, as_of=as_of)
 ```
 
-Backend передаёт разрешённый `company_id` и проверенный `user.direction_id`.
-Текущие `team-1`/`team-2` не связываются произвольно с CSV. Модуль не реализует
+Backend передаёт разрешённый `company_id` реальной компании и направление профиля
+как роль. Текущие демонстрационные компании из `/api/companies` и placeholder-списка
+не связываются произвольно с `SYNTHETIC_U`; подключение каталога выполняет fullstack. Модуль не реализует
 сессии или HTTP endpoints; проверять права нужно также перед выдачей источников.
 Методы PostgreSQL синхронные: вызывайте их из синхронного обработчика либо через
 `asyncio.to_thread`. Пустой результат означает отсутствие подходящих событий;

@@ -10,7 +10,7 @@ Python, uv, Tesseract и Ghostscript на компьютере участник�
 ```bash
 docker version
 docker compose version
-docker compose -f compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
 ```
 
 Для первой сборки нужен интернет: скачиваются базовые образы, системные пакеты
@@ -56,7 +56,7 @@ cp "/путь/к/своему отчету.pdf" pdf_ingestion/data/input/report.
 ## 3. Обработать PDF
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   /input/report.pdf --output-dir /output/report
 ```
 
@@ -75,13 +75,13 @@ pdf_ingestion/data/output/report/
 Для следующего эксперимента используйте, например, `/output/report-2`.
 Успешный запуск выводит число страниц, количество предупреждений проверки
 и `review_status=unreviewed`. В JSON версии 2 добавлено поле `quality`;
-[разбор правил](pdf-quality.md). Исходный текст страниц сохраняется.
+[разбор правил](quality.md). Исходный текст страниц сохраняется.
 Путь в сообщении CLI относится к контейнеру; папка на компьютере указана выше.
 
 Необязательные метаданные передаются обычными аргументами:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   /input/report.pdf --output-dir /output/report-with-metadata \
   --title "Подтверждённое название отчёта" \
   --published-at 2026-09-11
@@ -95,24 +95,24 @@ docker compose -f compose.pdf.yaml run --rm pdf-parser \
 ## 4. Проверить образ и тесты
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser --help
-docker compose -f compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --version
-docker compose -f compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --list-langs
-docker compose -f compose.pdf.yaml run --rm --entrypoint gs pdf-parser --version
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser --help
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --version
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --list-langs
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint gs pdf-parser --version
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser \
   -m unittest discover -s /opt/parser-tests -v
 ```
 
 В списке языков должны быть `rus`, `eng`, `osd`; без БД ожидаются 52 успешных
 unit-теста и 13 пропущенных интеграционных тестов PostgreSQL.
-[Запуск полного набора с БД](pdf-postgres.md).
+[Запуск полного набора с БД](postgres.md).
 Unit-тесты подменяют OCR. Реальную работу Tesseract проверяет запуск на PDF
 из предыдущего раздела и сверка `searchable.pdf` / `document.json` с оригиналом.
 
 Для просмотра числа страниц и начала текста без локального Python:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser -c \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser -c \
   'import json; from pathlib import Path; d=json.loads(Path("/output/report/document.json").read_text()); print("Страниц:", len(d["pages"])); print(d["pages"][0]["text"][:1500])'
 ```
 
@@ -122,7 +122,7 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser -c \
 
 ## Ресурсы и дальнейшее развитие
 
-Одиночная команда обрабатывает один PDF; [пакетная команда](pdf-batch.md)
+Одиночная команда обрабатывает один PDF; [пакетная команда](batch.md)
 обходит каталог последовательно в одном контейнере. Tesseract и Ghostscript —
 программы внутри этого контейнера, отдельные сервисы для них не запускаются.
 Установка пакетов происходит при сборке, а не при каждой обработке.

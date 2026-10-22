@@ -28,10 +28,10 @@
 5. Отчёт добавляется в `document.json`; CLI выводит число предупреждений.
    `pages[].text` и статус `unreviewed` сохраняются.
 
-Код по порядку: [структуры данных](../pdf_ingestion/src/alfa_pdf_ingestion/models.py),
-[правила](../pdf_ingestion/src/alfa_pdf_ingestion/quality.py),
-[вызов в пайплайне](../pdf_ingestion/src/alfa_pdf_ingestion/pipeline.py),
-[вывод CLI](../pdf_ingestion/src/alfa_pdf_ingestion/cli.py).
+Код по порядку: [структуры данных](../../pdf_ingestion/src/alfa_pdf_ingestion/models.py),
+[правила](../../pdf_ingestion/src/alfa_pdf_ingestion/quality.py),
+[вызов в пайплайне](../../pdf_ingestion/src/alfa_pdf_ingestion/pipeline.py),
+[вывод CLI](../../pdf_ingestion/src/alfa_pdf_ingestion/cli.py).
 
 ## Правила и ограничения
 
@@ -95,11 +95,11 @@
 ## Проверить через Docker
 
 Из корня репозитория, после подготовки каталогов и UID/GID по
-[инструкции Docker](pdf-docker.md):
+[инструкции Docker](docker.md):
 
 ```bash
-docker compose -f compose.pdf.yaml build pdf-parser
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser \
   -m unittest discover -s /opt/parser-tests -v
 ```
 
@@ -111,7 +111,7 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
 Обработка своего PDF выполняется как раньше, с новым каталогом результата:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   "/input/$PDF_NAME" --output-dir /output/quality-check
 ```
 

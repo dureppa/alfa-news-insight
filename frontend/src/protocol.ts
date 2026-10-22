@@ -6,6 +6,16 @@ export const impactLabels: Record<ImpactKind, string> = {
   watch: "Наблюдение",
 };
 
+export const claimLabels = {
+  fact: "Факт",
+  model: "Вывод модели",
+  hypothesis: "Гипотеза",
+  bank: "Официальная позиция банка",
+  limit: "Ограничение",
+} as const;
+
+export type ClaimKind = keyof typeof claimLabels;
+
 export type CardRole = "badge" | "time" | "source" | "title" | "text";
 export type CardSurface = "feed" | "detail";
 
@@ -60,16 +70,17 @@ export function cardFieldsForView(fields: CardField[], surface: CardSurface): Ca
  * Неизвестный id из API всё равно показывается, если у блока есть текст.
  */
 export const insightSlots = [
-  { id: "whatHappened", title: "Что произошло" },
-  { id: "whyCompany", title: "Почему важно компании" },
-  { id: "impact", title: "Возможное влияние" },
+  { id: "whatHappened", title: "Что произошло", claim: "fact" },
+  { id: "whyCompany", title: "Почему важно компании", claim: "model" },
+  { id: "impact", title: "Возможное влияние", claim: "hypothesis" },
   {
     id: "bankPosition",
     title: "Позиция банка",
+    claim: "bank",
     emptyText: "Подходящей позиции банка для этой карточки нет.",
   },
-  { id: "checkNext", title: "Что проверить", hideWhenEmpty: true },
-  { id: "limitations", title: "Ограничения" },
+  { id: "checkNext", title: "Что проверить", claim: "model", hideWhenEmpty: true },
+  { id: "limitations", title: "Ограничения", claim: "limit" },
 ] as const;
 
 export type KnownSlotId = (typeof insightSlots)[number]["id"];
@@ -77,6 +88,8 @@ export type KnownSlotId = (typeof insightSlots)[number]["id"];
 export type SectionView = {
   id: string;
   title: string;
+  claim: ClaimKind;
+  claimLabel: string;
   body: string | null;
   emptyText: string | null;
   evidence: Evidence | null;
@@ -95,6 +108,8 @@ export function sectionsForView(sections: InsightSection[]): SectionView[] {
       {
         id: slot.id,
         title: slot.title,
+        claim: slot.claim,
+        claimLabel: claimLabels[slot.claim],
         body: section.body,
         emptyText: "emptyText" in slot ? slot.emptyText : null,
         evidence: section.evidence,
@@ -110,6 +125,8 @@ export function sectionsForView(sections: InsightSection[]): SectionView[] {
       {
         id: section.id,
         title: section.title ?? section.id,
+        claim: "model" as const,
+        claimLabel: claimLabels.model,
         body: section.body,
         emptyText: null,
         evidence: section.evidence,

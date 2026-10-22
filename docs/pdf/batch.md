@@ -20,13 +20,13 @@
 
 Команды выполняются из корня репозитория. Нужны Docker с Compose v2 и запущенный
 движок. Сборка и права каталогов подробно разобраны в
-[инструкции Docker](pdf-docker.md).
+[инструкции Docker](docker.md).
 
 ```bash
 mkdir -p pdf_ingestion/data/input pdf_ingestion/data/output
 export PDF_UID="$(id -u)"
 export PDF_GID="$(id -g)"
-docker compose -f compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
 ```
 
 Поместите исходные файлы в `pdf_ingestion/data/input/`. Обход берёт только обычные
@@ -46,7 +46,7 @@ PDF непосредственно в этом каталоге: расшире�
 ### Офлайн-подготовка без PostgreSQL
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-parser \
   prepare /input --output-dir /output/batch
 ```
 
@@ -56,18 +56,18 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-pars
 ### Подготовка с проверкой PostgreSQL перед OCR
 
 Сначала настройте `.env`, запустите PostgreSQL и инициализируйте существующую
-схему по [инструкции PostgreSQL](pdf-postgres.md). Затем:
+схему по [инструкции PostgreSQL](postgres.md). Затем:
 
 ```bash
-docker compose -f compose.pdf-db.yaml build pdf-preparer
-docker compose -f compose.pdf-db.yaml run --rm pdf-preparer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-preparer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-preparer \
   prepare-directory /input --output-dir /prepared/batch
 ```
 
 `pdf-preparer` — одноразовая команда Compose из профиля `tools`, использующая
 тот же образ, что импортёр. Она получает соединение с БД, входной каталог
 только для чтения и выходной — для записи. По умолчанию выделены 2 CPU и 2 GiB
-RAM; настройки `PDF_CPUS` и `PDF_MEMORY` описаны в [инструкции Docker](pdf-docker.md).
+RAM; настройки `PDF_CPUS` и `PDF_MEMORY` описаны в [инструкции Docker](docker.md).
 Новый постоянно работающий сервис OCR не создаётся.
 
 Для каждого входа сначала вычисляются SHA256 байтов и профиль обработки:
@@ -207,15 +207,15 @@ Ghostscript и шрифтов. Например, обновление pikepdf т
 
 Для импорта нужны параметры PostgreSQL в `.env`, запущенная БД и уже
 инициализированная схема `pdf_ingestion`. Если этот шаг ещё не выполнялся,
-следуйте разделу запуска в [инструкции PostgreSQL](pdf-postgres.md).
+следуйте разделу запуска в [инструкции PostgreSQL](postgres.md).
 Пакетный импорт не выполняет `init` и миграции автоматически.
 
 Образ после изменения кода должен быть пересобран:
 
 ```bash
-docker compose -f compose.pdf-db.yaml build pdf-importer
-docker compose -f compose.pdf-db.yaml up -d --wait postgres
-docker compose -f compose.pdf-db.yaml run --rm pdf-importer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-importer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml up -d --wait postgres
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-importer \
   import-directory /prepared/batch
 ```
 
@@ -276,7 +276,7 @@ docker compose -f compose.pdf-db.yaml run --rm pdf-importer \
 
 Этот вариант требует локального окружения парсера и системных программ OCR.
 Для подготовки с проверкой БД и для импорта нужны `DATABASE_URL` и секреты подключения, описанные в
-[инструкции PostgreSQL](pdf-postgres.md). Сам файл `.env` автоматически не
+[инструкции PostgreSQL](postgres.md). Сам файл `.env` автоматически не
 загружается в окружение Python.
 
 ```bash

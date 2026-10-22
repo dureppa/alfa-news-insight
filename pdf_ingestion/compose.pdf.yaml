@@ -1,7 +1,9 @@
+name: alfa-news-insight
+
 services:
   pdf-parser:
     build:
-      context: ./pdf_ingestion
+      context: .
     image: alfa-news-insight/pdf-parser:local
     init: true
     user: "${PDF_UID:-1000}:${PDF_GID:-1000}"
@@ -10,13 +12,13 @@ services:
     network_mode: none
     volumes:
       - type: bind
-        source: "${PDF_INPUT_DIR:-./pdf_ingestion/data/input}"
+        source: "${PDF_INPUT_DIR:-./data/input}"
         target: /input
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: "${PDF_OUTPUT_DIR:-./pdf_ingestion/data/output}"
+        source: "${PDF_OUTPUT_DIR:-./data/output}"
         target: /output
         bind:
           create_host_path: false
