@@ -1,15 +1,66 @@
-# ЗАГОТОВКА. Это не способ запуска.
-# Сервисов здесь нет специально: docker compose up этот файл не поднимает.
-#
-# Перед сдачей жюри заменить файл одним проверенным способом
-# запустить frontend и backend вместе.
-# Сервис API в этом файле должен называться backend:
-# nginx в образе страниц пересылает /api на backend:8000.
-#
-# Сейчас запускают два процесса из корня репозитория (см. README.md):
-#   .venv/bin/uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
-#   cd frontend && npm run dev
-#
-# Образы по отдельности, без общего запуска:
-#   docker build -t alfa-news-insight-backend backend
-#   docker build -t alfa-news-insight-frontend frontend
+name: alfa-news-insight-app
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_DB: alfa_pdf
+      POSTGRES_USER: pdf_ingestion
+      POSTGRES_PASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${APP_DB_PORT:-55432}:5432"
+    volumes:
+      - app_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pdf_ingestion -d alfa_pdf"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      RECOMMENDATIONS_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+      AGENT_ENABLED: ${AGENT_ENABLED:-false}
+      ALFA_LLM_API_KEY: ${ALFA_LLM_API_KEY:-}
+      ALFA_LLM_BASE_URL: ${ALFA_LLM_BASE_URL:-https://changellenge.up.railway.app/v1}
+      ALFA_LLM_MODEL: ${ALFA_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
+      ALFA_LLM_MAX_OUTPUT_TOKENS: ${ALFA_LLM_MAX_OUTPUT_TOKENS:-2048}
+      ALFA_LLM_TIMEOUT_SECONDS: ${ALFA_LLM_TIMEOUT_SECONDS:-30}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"
+
+  catalog-import:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+    volumes:
+      - ${CATALOG_DIR:-./backend/data/catalog}:/catalog:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "backend", "import-catalog", "/catalog"]
+    restart: "no"
+
+volumes:
+  app_postgres_data:

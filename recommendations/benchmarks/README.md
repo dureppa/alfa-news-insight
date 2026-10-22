@@ -27,4 +27,4 @@ U_67 — нет отмеченных подходящих продуктов/Ф�
 отсутствие продуктов в других банках. Дата среза профилей неизвестна.
 
 Команды воспроизведения, метрики и ограничения:
-[docs/recommendations-quality.md](../../docs/recommendations-quality.md).
+[docs/recommendations/quality.md](../../docs/recommendations/quality.md).

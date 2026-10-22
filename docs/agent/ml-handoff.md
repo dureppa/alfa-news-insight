@@ -1,6 +1,6 @@
 # Что нужно от ML-инженеров для подключения к агенту
 
-Реализация ML №1 доступна в `recommendations/`: [запуск и интерфейсы](../recommendations.md).
+Реализация ML №1 доступна в `recommendations/`: [запуск и интерфейсы](../recommendations/guide.md).
 `recommend_events` возвращает причины с ID оснований отдельно для компании и роли.
 `build_agent_context` передаёт `audience_role` (`management`, `finance`, `risk`),
 профиль и событие. Роль — предпочтение аудитории; факты и позиция банка от неё
