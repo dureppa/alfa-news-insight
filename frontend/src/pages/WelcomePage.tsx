@@ -1,3 +1,5 @@
+import { Button } from "@alfalab/core-components-button";
+import { Input } from "@alfalab/core-components-input";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import cat from "../assets/alfa-cat.png";
@@ -100,9 +102,9 @@ export function WelcomePage() {
         <div>
           <h1>{copy.welcomeTitle}</h1>
           <p className="lede">{copy.welcomeLede}</p>
-          <button type="button" onClick={onStart}>
+          <Button type="button" view="primary" size={48} onClick={onStart}>
             {copy.welcomeStart}
-          </button>
+          </Button>
         </div>
         <img className="welcome-cat" src={cat} alt="" />
       </section>
@@ -110,10 +112,13 @@ export function WelcomePage() {
         <form className="welcome-panel" onSubmit={onCreate}>
           <h2>{copy.welcomeSettingsTitle}</h2>
           <p className="lede">{copy.welcomeSettingsLede}</p>
-          <label>
-            {copy.profileName}
-            <input value={name} onChange={(event) => setName(event.target.value)} />
-          </label>
+          <Input
+            block
+            label={copy.profileName}
+            size={56}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
           <CompanyField
             options={companyOptions}
             remote={catalog?.ready === true}
@@ -144,9 +149,9 @@ export function WelcomePage() {
               {message}
             </p>
           ) : null}
-          <button type="submit" disabled={!canCreate}>
+          <Button type="submit" view="primary" size={56} block disabled={!canCreate}>
             {copy.profileCreate}
-          </button>
+          </Button>
         </form>
       </section>
     </div>

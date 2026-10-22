@@ -771,7 +771,7 @@ describe("pages", () => {
     renderAt("/");
 
     expect(await screen.findByRole("heading", { name: "Главная" })).toBeInTheDocument();
-    expect(screen.getByText("Счета")).toBeInTheDocument();
+    expect(screen.getAllByText("Счета").length).toBeGreaterThan(0);
     await actor.click(screen.getByRole("link", { name: "Новостная аналитика" }));
 
     expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();

@@ -62,6 +62,7 @@ CSV компаний из материалов кейса и публичные 
 - react
 - react-dom
 - react-router-dom
+- @alfalab/core-components 50.35.1 (MIT, https://github.com/core-ds/core-components) — кнопки, поле, сумма, вкладки и корпоративная тема. Точные версии вложенных пакетов — в `frontend/package-lock.json`.
 
 Сборка, тесты и проверки стиля:
 
