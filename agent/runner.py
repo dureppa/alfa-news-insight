@@ -235,11 +235,10 @@ def _merge_fragment(state: _State, fragment: SourceFragment, *, opened: bool) ->
     ):
         raise _RunError("invalid_response")
     bank_sources[fragment.id] = fragment
-    updated = AgentContext(
-        company=state.context.company,
-        event=state.context.event,
-        bank_materials=tuple(bank_sources.values()),
-        relevance_reasons=state.context.relevance_reasons,
+    # Replace only bank evidence: role and all other scoped input fields survive FETCH.
+    # Revalidate instead of model_copy(update=...), which bypasses Pydantic validation.
+    updated = AgentContext.model_validate(
+        state.context.model_dump() | {"bank_materials": tuple(bank_sources.values())}
     )
     _check_size(state, updated)
     state.context = updated
