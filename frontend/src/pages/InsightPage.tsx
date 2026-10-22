@@ -8,10 +8,8 @@ import { CardMarks } from "../components/CardMarks";
 import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
-import { Feedback } from "../components/Feedback";
-import { InsightActions } from "../components/InsightActions";
 import { RetryNotice } from "../components/RetryNotice";
-import { sectionsForView } from "../protocol";
+import { sectionsForView, type SectionView } from "../protocol";
 import type { Insight, InsightCard } from "../types";
 
 type DetailSnapshot =
@@ -67,56 +65,95 @@ export function InsightPage() {
   const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
 
   return (
-    <main className="page article">
-      <Link className="back" to="/home">
-        {copy.backToCards}
-      </Link>
-      {current?.status === "error" ? (
-        <RetryNotice message={current.message} onRetry={retry} />
-      ) : null}
-      {current?.status === "partial" ? (
-        <>
-          <header className="page-head">
-            <CardMarks insightId={current.card.id} fields={current.card.fields}>
-              <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
-            </CardMarks>
-          </header>
-          <section className="blocks">
-            <RetryNotice message={copy.analysisMissing} onRetry={retry} />
-          </section>
-        </>
-      ) : null}
+    <>
       {current?.status === "ready" ? (
-        <div className="rise" key={current.insight.id}>
-          <header className="page-head">
-            <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
-              <CardContent fields={current.insight.fields} surface="detail" titleAs="h1" hideMeta />
-            </CardMarks>
-          </header>
-          <p className="disclaimer">{copy.notAdvice}</p>
-          <p className="disclaimer">{copy.modelOrigin}</p>
-          <section className="blocks">
-            {sections.map((section) => (
-              <article key={section.id}>
-                <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
-                <h2>{section.title}</h2>
-                {section.body ? (
-                  <p>{section.body}</p>
-                ) : (
-                  <p className="missing">{section.emptyText}</p>
-                )}
-                {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
-              </article>
-            ))}
-          </section>
-          {current.insight.followups.length > 0 ? (
-            <FollowUps items={current.insight.followups} />
-          ) : null}
-          <InsightActions insightId={current.insight.id} />
-          <Feedback insightId={current.insight.id} />
-        </div>
+        <InsightContents insightId={current.insight.id} sections={sections} />
       ) : null}
-      {!current ? <CatSpinner label={copy.openingInsight} /> : null}
-    </main>
+      <main className="page article">
+        <Link className="back" to="/home">
+          {copy.backToCards}
+        </Link>
+        {current?.status === "error" ? (
+          <RetryNotice message={current.message} onRetry={retry} />
+        ) : null}
+        {current?.status === "partial" ? (
+          <>
+            <header className="page-head">
+              <CardMarks insightId={current.card.id} fields={current.card.fields}>
+                <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
+              </CardMarks>
+            </header>
+            <section className="blocks">
+              <RetryNotice message={copy.analysisMissing} onRetry={retry} />
+            </section>
+          </>
+        ) : null}
+        {current?.status === "ready" ? (
+          <div className="rise" key={current.insight.id}>
+            <header className="page-head">
+              <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+                <CardContent
+                  fields={current.insight.fields}
+                  surface="detail"
+                  titleAs="h1"
+                  hideMeta
+                />
+              </CardMarks>
+            </header>
+            <p className="disclaimer">{copy.notAdvice}</p>
+            <p className="disclaimer">{copy.modelOrigin}</p>
+            <section className="blocks">
+              {sections.map((section) => (
+                <article id={section.id} key={section.id}>
+                  <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
+                  <h2>{section.title}</h2>
+                  {section.body ? (
+                    <p>{section.body}</p>
+                  ) : (
+                    <p className="missing">{section.emptyText}</p>
+                  )}
+                  {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
+                </article>
+              ))}
+            </section>
+            {current.insight.followups.length > 0 ? (
+              <FollowUps items={current.insight.followups} />
+            ) : null}
+          </div>
+        ) : null}
+        {!current ? <CatSpinner label={copy.openingInsight} /> : null}
+      </main>
+    </>
+  );
+}
+
+function InsightContents({ insightId, sections }: { insightId: string; sections: SectionView[] }) {
+  return (
+    <nav className="insight-toc" aria-label={copy.insightContents}>
+      {sections.map((section) => (
+        <a key={section.id} href={`#${section.id}`}>
+          {section.title}
+        </a>
+      ))}
+      <Link className="toc-request" to={`/insights/${insightId}/request`}>
+        {copy.managerTitle}
+        <ArrowUpRight />
+      </Link>
+    </nav>
+  );
+}
+
+function ArrowUpRight() {
+  return (
+    <svg className="toc-arrow" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M7 17L17 7M9 7h8v8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

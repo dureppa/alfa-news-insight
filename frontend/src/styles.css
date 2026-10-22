@@ -16,6 +16,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -84,12 +88,102 @@ time,
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 20px;
   padding: 16px 28px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+}
+
+.insight-toc {
+  position: sticky;
+  top: 81px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 12px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.insight-toc a {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.insight-toc a:hover {
+  color: var(--red-dark);
+}
+
+.insight-toc .toc-request {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.toc-arrow {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.service-prompt {
+  position: fixed;
+  top: 92px;
+  right: 20px;
+  z-index: 4;
+  width: min(280px, calc(100vw - 32px));
+  padding: 14px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.service-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.service-prompt-head p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.service-prompt-head button {
+  padding: 0 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.service-prompt-stars {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.service-prompt-stars button {
+  padding: 4px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.service-prompt-stars button:hover {
+  background: transparent;
+  color: var(--red-dark);
 }
 
 .avatar-wrap {
@@ -625,6 +719,7 @@ textarea:focus-visible {
 .blocks article,
 .followups {
   padding: 18px 20px;
+  scroll-margin-top: 160px;
 }
 .blocks article p,
 .followups > p {
@@ -860,8 +955,7 @@ a.entry:hover {
     font-size: 36px;
   }
   .topbar {
-    align-items: flex-start;
-    flex-wrap: wrap;
+    align-items: center;
   }
   .jury-controls {
     width: 100%;
@@ -881,6 +975,9 @@ a.entry:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .rise,
   .card,
   .followup-body,

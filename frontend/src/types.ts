@@ -28,6 +28,7 @@ export type DemoProfile = {
   directionName: string;
   history: ProfileVisit[];
   favorites: ProfileVisit[];
+  servicePromptAt: number;
 };
 
 export type SourceDocument = {

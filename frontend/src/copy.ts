@@ -62,13 +62,16 @@ export const copy = {
   companyRoles: (roles: string) => `Роли этой компании: ${roles}.`,
   companyRolesMissing: "Для этой компании список ролей ещё не пришёл.",
   companiesMissing: "Список компаний не загрузился.",
-  feedbackTitle: "Оценка разбора",
-  feedbackLede: "Оценка попадёт в проверку качества. На сам текст разбора она не влияет.",
-  feedbackComment: "Что поправить",
-  feedbackUseful: "Полезно",
-  feedbackNotUseful: "Не полезно",
-  feedbackThanks: "Спасибо. Оценка сохранена для проверки качества.",
-  feedbackFailed: "Не удалось сохранить оценку.",
+  insightContents: "Содержание",
+  backToInsight: "К разбору",
+  serviceRatingTitle: "Оцените работу сервиса",
+  serviceRatingClose: "Закрыть",
+  serviceRatingFailed: "Не удалось сохранить оценку.",
+  serviceRatingStar: (count: number) => {
+    if (count === 1) return "1 звезда";
+    if (count < 5) return `${count} звезды`;
+    return "5 звёзд";
+  },
   managerTitle: "Заявка по этому разбору",
   managerLede:
     "Можно связаться с менеджером, оставить заявку или запросить обратный звонок. Запись остаётся в памяти этой демонстрации: менеджер не вызывается и заявка никуда не передаётся.",

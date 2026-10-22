@@ -54,6 +54,7 @@ function readProfile(value: unknown): DemoProfile {
     directionName?: unknown;
     history?: unknown;
     favorites?: unknown;
+    servicePromptAt?: unknown;
   };
   if (
     typeof profile.name !== "string" ||
@@ -80,6 +81,7 @@ function readProfile(value: unknown): DemoProfile {
       const visit = readVisit(item);
       return visit ? [visit] : [];
     }),
+    servicePromptAt: typeof profile.servicePromptAt === "number" ? profile.servicePromptAt : 0,
   };
 }
 
@@ -103,6 +105,15 @@ export async function saveProfile(input: {
     await request("/api/profile", {
       method: "POST",
       body: JSON.stringify(input),
+    }),
+  );
+}
+
+export async function saveServiceRating(stars: number | null): Promise<DemoProfile> {
+  return readProfile(
+    await request("/api/profile/service-rating", {
+      method: "POST",
+      body: JSON.stringify({ stars }),
     }),
   );
 }

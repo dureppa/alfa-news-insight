@@ -144,6 +144,7 @@ class DemoProfile(ApiModel):
     direction_name: str = Field(alias="directionName")
     history: tuple[HistoryItem, ...] = ()
     favorites: tuple[HistoryItem, ...] = ()
+    service_prompt_at: int = Field(default=0, alias="servicePromptAt")
 
 
 class ActionRecord(ApiModel):

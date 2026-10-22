@@ -1,11 +1,13 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Header } from "./components/Header";
 import { PageErrorBoundary } from "./components/PageErrorBoundary";
+import { ServicePrompt } from "./components/ServicePrompt";
 import { CatSpinner } from "./components/CatSpinner";
 import { RetryNotice } from "./components/RetryNotice";
 import { BankHomePage } from "./pages/BankHomePage";
 import { HomePage } from "./pages/HomePage";
 import { InsightPage } from "./pages/InsightPage";
+import { InsightRequestPage } from "./pages/InsightRequestPage";
 import { SourcePage } from "./pages/SourcePage";
 import { VisitsPage } from "./pages/VisitsPage";
 import { WelcomePage } from "./pages/WelcomePage";
@@ -18,6 +20,7 @@ function AppShell() {
   return (
     <>
       <Header />
+      <ServicePrompt />
       <PageErrorBoundary key={location.pathname}>
         <Outlet />
       </PageErrorBoundary>
@@ -47,6 +50,7 @@ export function App() {
               <Route path="/home" element={<HomePage />} />
               <Route path="/history" element={<VisitsPage kind="history" />} />
               <Route path="/favorites" element={<VisitsPage kind="favorites" />} />
+              <Route path="/insights/:insightId/request" element={<InsightRequestPage />} />
               <Route path="/insights/:insightId" element={<InsightPage />} />
               <Route path="/sources/:sourceId" element={<SourcePage />} />
             </Route>

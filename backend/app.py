@@ -97,6 +97,11 @@ class StoredProfile(ApiModel):
     company_name: str | None = None
     direction_id: str
     direction_name: str
+    service_prompt_at: int = 0
+
+
+class ServiceRatingIn(ApiModel):
+    stars: int | None = None
 
 
 _ACTION_IDS = frozenset({"contact-manager", "leave-request", "request-callback"})
@@ -107,6 +112,17 @@ _favorites: list[FavoriteRecord] = []
 _usefulness: list[UsefulnessRecord] = []
 _profiles: dict[str, StoredProfile] = {}
 _history: dict[str, list[HistoryItem]] = {}
+_service_ratings: list[tuple[str, int]] = []
+
+
+def service_milestone(viewed: int) -> int | None:
+    reached: int | None = None
+    for step in (5, 10, 20, 30):
+        if viewed >= step:
+            reached = step
+    if viewed >= 40:
+        reached = (viewed // 10) * 10
+    return reached
 
 
 def clear_feedback() -> None:
@@ -188,6 +204,7 @@ def actor_id(request: Request) -> str:
 def clear_profiles() -> None:
     _profiles.clear()
     _history.clear()
+    _service_ratings.clear()
 
 
 def profile_items() -> list[StoredProfile]:
@@ -229,6 +246,7 @@ def profile_view(stored_id: str) -> DemoProfile:
         direction_name=stored.direction_name,
         history=tuple(_history.get(stored_id, ())),
         favorites=favorite_visits(),
+        service_prompt_at=stored.service_prompt_at,
     )
 
 
@@ -348,6 +366,22 @@ def save_history(request: Request, body: HistoryIn) -> DemoProfile | JSONRespons
     visits = [item for item in _history.get(stored_id, []) if item.insight_id != body.insight_id]
     visits.insert(0, HistoryItem(insight_id=body.insight_id, title=title))
     _history[stored_id] = visits
+    return profile_view(stored_id)
+
+
+@app.post("/api/profile/service-rating", response_model=DemoProfile)
+def save_service_rating(request: Request, body: ServiceRatingIn) -> DemoProfile | JSONResponse:
+    stored_id = profile_id(request)
+    if stored_id is None:
+        return error("Пользователь ещё не создан.", 404)
+    if body.stars is not None and body.stars not in range(1, 6):
+        return error("Оценка — от 1 до 5.", 400)
+    milestone = service_milestone(len(_history.get(stored_id, ())))
+    if milestone is None:
+        return error("Оценку ещё рано просить.", 400)
+    _profiles[stored_id] = _profiles[stored_id].model_copy(update={"service_prompt_at": milestone})
+    if body.stars is not None:
+        _service_ratings.append((stored_id, body.stars))
     return profile_view(stored_id)
 
 

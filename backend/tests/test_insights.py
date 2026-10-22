@@ -2,7 +2,13 @@ import json
 from typing import Any
 
 from backend.accounts import clear_users
-from backend.app import action_items, favorite_items, feedback_items, usefulness_items
+from backend.app import (
+    action_items,
+    favorite_items,
+    feedback_items,
+    service_milestone,
+    usefulness_items,
+)
 
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
@@ -363,6 +369,34 @@ def test_history_records_only_an_opened_insight(client):
     ]
     assert removed.json()["favorites"] == []
     assert removed.json()["history"][0]["insightId"] == "rate"
+
+
+def test_service_rating_follows_opened_card_steps(client):
+    assert service_milestone(4) is None
+    assert service_milestone(5) == 5
+    assert service_milestone(10) == 10
+    assert service_milestone(19) == 10
+    assert service_milestone(20) == 20
+    assert service_milestone(30) == 30
+    assert service_milestone(35) == 30
+    assert service_milestone(40) == 40
+
+    missing = client.post("/api/profile/service-rating", json={"stars": 4})
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    early = client.post("/api/profile/service-rating", json={"stars": 4})
+    for insight_id in ("rate", "duty", "esg", "liquidity", "fx"):
+        assert (
+            client.post("/api/profile/history", json={"insightId": insight_id}).status_code == 200
+        )
+    saved = client.post("/api/profile/service-rating", json={"stars": 4})
+    bad = client.post("/api/profile/service-rating", json={"stars": 6})
+
+    assert missing.status_code == 404
+    assert early.status_code == 400
+    assert saved.status_code == 200
+    assert saved.json()["servicePromptAt"] == 5
+    assert bad.status_code == 400
+    assert client.get("/api/profile").json()["servicePromptAt"] == 5
 
 
 def test_company_search_waits_for_the_list(client):
