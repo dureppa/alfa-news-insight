@@ -1,14 +1,19 @@
 """Run an explicitly prepared context locally, without pretending search is connected."""
 
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
+from agent import prompts
 from agent.contracts import AgentContext, AgentModel, SourceFragment
 from agent.execution import FetchRequest, RunResult
 from agent.gateway import LangChainGatewayModel
+from agent.run_records import RunMetadata, RunSnapshot
 from agent.runner import run_agent
 from agent.settings import GatewaySettings
+from agent.storage import PostgresRunRepository, RunStorageError
+from agent.usage import UsageRecord
 
 
 class PreparedContextTools:
@@ -29,13 +34,35 @@ class SavedRun(AgentModel):
     usage_file: str
     debug_file: str | None = None
     result: RunResult
+    metadata: RunMetadata | None = None
+    input_context: AgentContext | None = None
+    usage_records: tuple[UsageRecord, ...] = ()
+
+    def as_snapshot(self) -> RunSnapshot:
+        if self.metadata is None or self.input_context is None:
+            raise ValueError("Legacy run lacks execution metadata; do not infer it")
+        return RunSnapshot(
+            run_id=self.run_id,
+            metadata=self.metadata,
+            input_context=self.input_context,
+            result=self.result,
+            usage_records=self.usage_records,
+        )
 
 
 async def analyze_prepared(
-    settings: GatewaySettings, context: AgentContext, output_dir: Path
+    settings: GatewaySettings,
+    context: AgentContext,
+    output_dir: Path,
+    *,
+    repository: PostgresRunRepository | None = None,
 ) -> tuple[Path, SavedRun]:
     # Validate output access before spending tokens; never overwrite previous runs.
     output_dir.mkdir(parents=True, exist_ok=True)
+    if repository is not None:
+        await repository.check_ready()
+    started_at = datetime.now(UTC)
+    prompt_version = prompts.PROMPT_VERSION
     async with LangChainGatewayModel(settings, bank_search_available=False) as model:
         path = output_dir / f"{model.usage_journal.run_id}.json"
         with path.open("x", encoding="utf-8") as output:
@@ -45,6 +72,27 @@ async def analyze_prepared(
                 usage_file=str(model.usage_journal.path.resolve()),
                 debug_file=str(model.debug_journal.path.resolve()) if model.debug_journal else None,
                 result=result,
+                input_context=context,
+                metadata=RunMetadata(
+                    model=settings.model,
+                    prompt_version=prompt_version,
+                    max_output_tokens=settings.max_output_tokens,
+                    started_at=started_at,
+                    completed_at=datetime.now(UTC),
+                ),
+                usage_records=await asyncio.to_thread(_read_usage, model.usage_journal.path),
             )
             await asyncio.to_thread(output.write, saved.model_dump_json(indent=2) + "\n")
+    # Local file is closed before DB write: a storage outage never repeats the LLM.
+    if repository is not None:
+        try:
+            await repository.save(saved.as_snapshot())
+        except RunStorageError:
+            raise RunStorageError(
+                "Database save failed; the local run is preserved", result_file=path
+            ) from None
     return path, saved
+
+
+def _read_usage(path: Path) -> tuple[UsageRecord, ...]:
+    return tuple(UsageRecord.model_validate_json(line) for line in path.read_text().splitlines())

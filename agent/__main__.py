@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from openai import AuthenticationError
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from agent.contracts import AgentContext
 from agent.debug import DebugLoggingError, configure_console_logging
@@ -17,6 +17,7 @@ from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.settings import GatewaySettings
+from agent.storage import PostgresRunRepository, RunStorageError
 from agent.usage import UsagePersistenceError
 
 
@@ -24,8 +25,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Проверка API агента Альфа-Хака")
     parser.add_argument(
         "command",
-        choices=("check-api", "analyze"),
-        help="Проверка API или анализ подготовленного JSON",
+        choices=("check-api", "analyze", "init-db"),
+        help="Проверка API, анализ подготовленного JSON или инициализация БД",
     )
     parser.add_argument(
         "--env-file", type=Path, help="Локальный файл настроек; окружение имеет приоритет"
@@ -37,7 +38,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Сохранять тексты запросов/ответов локально (содержат данные контекста)",
     )
+    parser.add_argument(
+        "--store-db",
+        action="store_true",
+        help="Сохранить analyze в PostgreSQL (ALFA_AGENT_DATABASE_URL)",
+    )
     arguments = parser.parse_args(argv)
+    if arguments.store_db and arguments.command != "analyze":
+        parser.error("--store-db используется только с analyze")
     context: AgentContext | None = None
     if arguments.command == "analyze":
         if arguments.context_file is None:
@@ -76,6 +84,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     values.update(os.environ)
     if arguments.debug_llm:
         values["ALFA_LLM_DEBUG"] = "true"
+    repository: PostgresRunRepository | None = None
+    if arguments.store_db or arguments.command == "init-db":
+        dsn = values.get("ALFA_AGENT_DATABASE_URL", "")
+        if not dsn.strip():
+            print("Задайте ALFA_AGENT_DATABASE_URL. Запрос к LLM не выполнен.", file=sys.stderr)
+            return 2
+        repository = PostgresRunRepository(SecretStr(dsn))
+    if arguments.command == "init-db":
+        assert repository is not None
+        try:
+            asyncio.run(repository.initialize())
+        except RunStorageError:
+            print("Не удалось создать схему агента: проверьте PostgreSQL и права.", file=sys.stderr)
+            return 1
+        print("Схема agent_analysis готова. LLM не вызывалась.")
+        return 0
     try:
         settings = GatewaySettings.from_env(values)
     except ValidationError as error:
@@ -85,9 +109,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_console_logging()
     try:
         if context is not None:
-            path, saved = asyncio.run(analyze_prepared(settings, context, arguments.output_dir))
+            path, saved = asyncio.run(
+                analyze_prepared(
+                    settings,
+                    context,
+                    arguments.output_dir,
+                    repository=repository,
+                )
+            )
             print("Результат: " + str(path))
             print("Статус: " + saved.result.status)
+            if repository is not None:
+                print("PostgreSQL: запуск сохранён, run_id=" + str(saved.run_id))
             print("Вызовы модели: " + str(saved.result.model_calls))
             print("Журнал токенов: " + saved.usage_file)
             if saved.debug_file is not None:
@@ -99,6 +132,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
         else:
             asyncio.run(_check(settings))
+    except RunStorageError as error:
+        print(
+            "Ошибка хранения запуска: проверьте PostgreSQL и init-db. Повторного LLM-запроса нет.",
+            file=sys.stderr,
+        )
+        if error.result_file is not None:
+            print("Локальный результат: " + str(error.result_file), file=sys.stderr)
+        return 1
     except AuthenticationError:
         print(
             "Шлюз отклонил ключ (HTTP 401). Проверьте ключ команды в .env и его активацию у организаторов.",

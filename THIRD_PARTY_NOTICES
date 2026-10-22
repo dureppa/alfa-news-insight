@@ -29,6 +29,10 @@
 - openai 3.36.0 — SDK для Chat Completions по адресу организаторов
 - httpx2 2.16.0 — HTTP-транспорт SDK, включая локальный транспорт тестов
 - python-dotenv 1.2.4 — явное чтение `--env-file` в CLI
+- psycopg[binary] 3.3.6 — асинхронный драйвер PostgreSQL для снимков запусков агента;
+  psycopg и psycopg-binary зафиксированы в lock, лицензия LGPL-3.0-only.
+  Binary wheel включает libpq и его зависимости; сведения о лицензиях поставляются
+  в dist-info пакета psycopg-binary.
 
 Транзитивные зависимости зафиксированы в lock. Образ API ставит прямой список
 `requirements.txt`, не `requirements.lock`; код агента к ASGI-приложению пока не подключён.
