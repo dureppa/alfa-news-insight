@@ -19,6 +19,7 @@ from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, PRIMARY_BASE_URL, RESERVE_BASE_URL, GatewaySettings
+from agent.tests.test_runner import ScriptedTools
 from agent.usage import UsageJournal, UsagePersistenceError, UsageRecord
 
 TEST_KEY = "sk-unit-test-not-a-real-key"
@@ -146,6 +147,60 @@ def test_three_adapter_phases_execute_the_actual_controller(
 
     assert len(requests) == 3
     assert [usage.stage for usage in usages] == ["PLAN", "ANALYZE", "VERIFY"]
+
+
+def test_complete_review_diagnostic_reaches_the_single_analysis_correction(
+    context: AgentContext, draft: AnalysisDraft
+) -> None:
+    plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
+    first = InterpretationOutput(mechanism="Synthetic mechanism", text="Synthetic error")
+    corrected = InterpretationOutput(mechanism="Synthetic mechanism", text="Synthetic correction")
+    action = " Действие: удалить неподтверждённое утверждение, сохранив неизвестные условия."
+    reason = "Н" * (647 - len(action)) + action
+    outputs = [
+        plan.model_dump_json(),
+        first.model_dump_json(),
+        ReviewOutput(action="revise_analysis", reason=reason).model_dump_json(),
+        corrected.model_dump_json(),
+        ReviewOutput(action="finalize", reason="Scripted approval").model_dump_json(),
+    ]
+    requests: list[dict[str, object]] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if len(requests) == 4:
+            data = json.loads(payload["messages"][1]["content"])
+            assert data["feedback"]["decision"]["reason"] == reason
+            assert data["context"] == context.model_dump(mode="json")
+            assert data["previous_draft"] == assemble_draft(context, plan, first).model_dump(
+                mode="json"
+            )
+        return response(outputs[len(requests) - 1])
+
+    async def scenario() -> None:
+        tools = ScriptedTools()
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle)
+        ) as model:
+            result = await run_agent(context, model, tools)
+        assert result.status == "finalized" and result.correction_used
+        assert result.model_calls == 5 and result.tool_calls == 0
+        assert result.draft == assemble_draft(context, plan, corrected)
+        records = [
+            UsageRecord.model_validate_json(line)
+            for line in model.usage_journal.path.read_text().splitlines()
+        ]
+        assert [record.stage for record in records] == [
+            "PLAN",
+            "ANALYZE",
+            "VERIFY",
+            "ANALYZE",
+            "VERIFY",
+        ]
+
+    asyncio.run(scenario())
+    assert len(requests) == 5
 
 
 def test_document_text_is_data_and_sdk_environment_cannot_redirect_the_key(
@@ -631,9 +686,11 @@ def test_cli_debug_flag_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     assert seen == [True]
 
 
-def test_verbose_review_is_rejected_after_accounting_without_retry(
+@pytest.mark.parametrize("length", [647, 1200, 1201])
+def test_review_length_bound_preserves_feedback_or_rejects_without_retry(
     context: AgentContext,
     draft: AnalysisDraft,
+    length: int,
 ) -> None:
     calls = 0
     usages: list[CallUsage] = []
@@ -646,8 +703,8 @@ def test_verbose_review_is_rejected_after_accounting_without_retry(
         assert json.loads(data["messages"][1]["content"])["context"] == context.model_dump(
             mode="json"
         )
-        assert '"maxLength": 600' in data["messages"][0]["content"]
-        return response(json.dumps({"action": "revise_analysis", "reason": "x" * 601}))
+        assert '"maxLength": 1200' in data["messages"][0]["content"]
+        return response(json.dumps({"action": "revise_analysis", "reason": "x" * length}))
 
     async def scenario() -> None:
         async with LangChainGatewayModel(
@@ -656,8 +713,13 @@ def test_verbose_review_is_rejected_after_accounting_without_retry(
             from agent.ports import ModelOutputError
             from agent.verification import verify_grounding
 
-            with pytest.raises(ModelOutputError):
-                await model.verify(context, draft, verify_grounding(context, draft))
+            if length > 1200:
+                with pytest.raises(ModelOutputError):
+                    await model.verify(context, draft, verify_grounding(context, draft))
+            else:
+                review = await model.verify(context, draft, verify_grounding(context, draft))
+                assert review.decision.action == "revise_analysis"
+                assert review.decision.reason == "x" * length
             records = [
                 UsageRecord.model_validate_json(line)
                 for line in model.usage_journal.path.read_text().splitlines()

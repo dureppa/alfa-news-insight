@@ -42,7 +42,9 @@ class ReviewOutput(AgentModel):
     """Flat wire format, distinct from the archived ReviewResult."""
 
     action: VerifyAction
-    reason: Annotated[NonBlank, Field(max_length=600)]
+    # Preserve the complete diagnostic, including its final requested action.
+    # Conciseness is a prompt target; the wire still has a hard size bound.
+    reason: Annotated[NonBlank, Field(max_length=1200)]
     fetch: FetchRequest = Field(default_factory=FetchRequest)
 
     def assemble(self) -> ReviewResult:

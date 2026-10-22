@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
-from agent.execution import AnalysisPlan, ReviewResult
+from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
 from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.verification import verify_grounding
 
@@ -78,9 +78,25 @@ def test_bank_context_does_not_become_bank_position(
     assert verify_grounding(context, result).passed
 
 
-def test_short_review_wire_does_not_invalidate_archived_feedback() -> None:
+@pytest.mark.parametrize("length", [600, 647, 1200])
+def test_review_preserves_diagnostic_and_final_action(
+    context: AgentContext, draft: AnalysisDraft, length: int
+) -> None:
+    # A modest overrun must not lose the final action or trigger a paid repair call.
+    action = " Действие: удалить неподтверждённую гарантию, сохранив неизвестные условия."
+    reason = "Н" * (length - len(action)) + action
+    review = ReviewOutput(action="revise_analysis", reason=reason).assemble()
+    feedback = RevisionFeedback(
+        decision=review.decision, grounding=verify_grounding(context, draft)
+    )
+    assert len(reason) == length
+    assert feedback.decision.reason == reason
+    assert feedback.decision.action == "revise_analysis"
+
+
+def test_bounded_review_wire_does_not_invalidate_archived_feedback() -> None:
     # New outputs fail closed, but historical reviews retain their original text.
-    long_reason = "Diagnostic " * 70
+    long_reason = "x" * 1201
     with pytest.raises(ValidationError):
         ReviewOutput(action="revise_analysis", reason=long_reason)
     archived = ReviewResult.model_validate(
