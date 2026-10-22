@@ -15,6 +15,7 @@ export function ServicePrompt() {
 function ServicePromptCard() {
   const { replaceProfile } = useProfile();
   const [hover, setHover] = useState(0);
+  const [selected, setSelected] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -58,15 +59,24 @@ function ServicePromptCard() {
             key={count}
             type="button"
             aria-label={copy.serviceRatingStar(count)}
+            aria-pressed={selected === count}
             disabled={pending}
             onMouseEnter={() => setHover(count)}
             onFocus={() => setHover(count)}
-            onClick={() => void finish(count)}
+            onClick={() => setSelected(count)}
           >
-            <StarIcon filled={count <= hover} />
+            <StarIcon filled={count <= (hover || selected)} />
           </button>
         ))}
       </div>
+      <button
+        className="service-prompt-send"
+        type="button"
+        disabled={pending || selected === 0}
+        onClick={() => void finish(selected)}
+      >
+        {copy.serviceRatingSend}
+      </button>
     </aside>
   );
 }

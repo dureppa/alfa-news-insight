@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -668,8 +668,12 @@ describe("pages", () => {
     const actor = userEvent.setup();
     renderAt("/home");
 
-    expect(await screen.findByText("Оцените работу сервиса")).toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: "4 звезды" }));
+    const prompt = await screen.findByRole("complementary", { name: "Оцените работу сервиса" });
+    const send = within(prompt).getByRole("button", { name: "Поделиться" });
+    expect(send).toBeDisabled();
+    await actor.click(within(prompt).getByRole("button", { name: "4 звезды" }));
+    expect(prompt).toBeInTheDocument();
+    await actor.click(send);
 
     expect(screen.queryByText("Оцените работу сервиса")).not.toBeInTheDocument();
   });

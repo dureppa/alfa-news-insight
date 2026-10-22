@@ -67,6 +67,7 @@ export const copy = {
   serviceRatingTitle: "Оцените работу сервиса",
   serviceRatingClose: "Закрыть",
   serviceRatingFailed: "Не удалось сохранить оценку.",
+  serviceRatingSend: "Поделиться",
   serviceRatingStar: (count: number) => {
     if (count === 1) return "1 звезда";
     if (count < 5) return `${count} звезды`;
