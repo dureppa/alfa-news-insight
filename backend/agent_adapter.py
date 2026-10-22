@@ -1,0 +1,176 @@
+"""Pure projection of a scoped, finalized run into the existing UI contract.
+
+No model, database, retrieval, publication or inferred risk classification.
+"""
+
+import hashlib
+from collections.abc import Mapping
+from datetime import date
+from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from pydantic import field_validator
+
+from agent.contracts import AgentModel, AudienceRole, NonBlank
+from agent.run_records import RunSnapshot
+from agent.verification import verify_grounding
+from backend.models import CardField, Evidence, Insight, Section, SourceDocument
+
+
+class SourceMetadata(AgentModel):
+    """Trusted source catalogue entry, resolved by the caller, never by LLM."""
+
+    source_id: NonBlank
+    title: NonBlank
+    kind: Literal["news", "company_csv", "bank_document"]
+    published_at: date | None = None
+    url: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str | None) -> str | None:
+        if value is not None:
+            parts = urlsplit(value)
+            if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+                raise ValueError("Source URL must be HTTPS without credentials")
+        return value
+
+
+class SourceBinding(AgentModel):
+    document_id: NonBlank
+    evidence_id: NonBlank
+    source_id: NonBlank
+    original_url: str | None = None
+
+
+class InsightExport(AgentModel):
+    """Internal handoff bundle, not a replacement HTTP response schema."""
+
+    run_id: UUID
+    company_id: NonBlank
+    audience_role: AudienceRole | None
+    insight: Insight
+    sources: tuple[SourceDocument, ...]
+    bindings: tuple[SourceBinding, ...]
+
+
+def completed_run_to_insight(
+    snapshot: RunSnapshot,
+    *,
+    company_id: str,
+    audience_role: AudienceRole | None,
+    news_source_id: str,
+    sources: Mapping[str, SourceMetadata],
+) -> InsightExport:
+    """Caller must authorize company/role; the adapter checks the exact scope again."""
+    context = snapshot.result.context
+    if company_id != context.company.company_id or audience_role != context.audience_role:
+        raise ValueError("Run does not belong to the requested company and audience role")
+    result = snapshot.result
+    draft = result.draft
+    if result.status != "finalized" or draft is None or not verify_grounding(context, draft).passed:
+        raise ValueError("Only finalized, grounded runs can become insights")
+    fragments = {
+        f.id: f for f in (*context.company.facts, *context.event.facts, *context.bank_materials)
+    }
+    if news_source_id not in {f.source_id for f in context.event.facts}:
+        raise ValueError("News source does not belong to the event")
+    news = sources.get(news_source_id)
+    if news is None or news.kind != "news" or news.source_id != news_source_id:
+        raise ValueError("Trusted news metadata is required")
+    documents: dict[str, SourceDocument] = {}
+    bindings: list[SourceBinding] = []
+    for claim in draft.claims:
+        for citation in claim.citations:
+            fragment = fragments[citation.evidence_id]
+            if fragment.id in documents:
+                continue
+            metadata = sources.get(fragment.source_id)
+            if metadata is None or metadata.source_id != fragment.source_id:
+                raise ValueError("Metadata is missing for a cited source")
+            expected = (
+                "company_csv"
+                if fragment.kind == "company_fact"
+                else ("news" if fragment.kind == "event_fact" else "bank_document")
+            )
+            if metadata.kind != expected:
+                raise ValueError("Source metadata kind conflicts with cited evidence")
+            key = "agent-" + hashlib.sha256(f"{snapshot.run_id}:{fragment.id}".encode()).hexdigest()
+            published_at = metadata.published_at or fragment.published_at
+            documents[fragment.id] = SourceDocument(
+                id=key,
+                title=metadata.title,
+                published_at=published_at.isoformat() if published_at else None,
+                page=fragment.page,
+                excerpt=fragment.text,
+            )
+            bindings.append(
+                SourceBinding(
+                    document_id=key,
+                    evidence_id=fragment.id,
+                    source_id=fragment.source_id,
+                    original_url=metadata.url,
+                )
+            )
+
+    def evidence(kind: str) -> Evidence | None:
+        claim = next((claim for claim in draft.claims if claim.kind == kind), None)
+        if claim is None:
+            return None
+        document = documents[claim.citations[0].evidence_id]
+        return Evidence(
+            label=document.title,
+            published_at=document.published_at,
+            page=document.page,
+            url=f"/sources/{document.id}",
+        )
+
+    def text(kind: str) -> str | None:
+        claims = [claim.text for claim in draft.claims if claim.kind == kind]
+        return "\n\n".join(claims) if claims else None
+
+    mechanisms = "\n\n".join(h.mechanism for h in draft.hypotheses)
+    missing = tuple(
+        dict.fromkeys(field for h in draft.hypotheses for field in h.missing_company_fields)
+    )
+    conditions = tuple(
+        dict.fromkeys(condition for h in draft.hypotheses for condition in h.conditions)
+    )
+    warnings = tuple(dict.fromkeys(w.message for w in verify_grounding(context, draft).warnings))
+    limitations = (*conditions, *(f"Неизвестно: {field}" for field in missing), *warnings)
+    fields = [
+        CardField(id="impactKind", value="watch"),
+        CardField(id="title", value=news.title),
+        CardField(id="summary", value=mechanisms),
+        CardField(
+            id="sourceName", value=(urlsplit(news.url).hostname if news.url else None) or news.title
+        ),
+    ]
+    if context.event.occurred_at is not None:
+        fields.append(CardField(id="happenedAt", value=context.event.occurred_at.isoformat()))
+    insight = Insight(
+        id=str(snapshot.run_id),
+        fields=tuple(fields),
+        sections=(
+            Section(id="whatHappened", body=text("event_fact"), evidence=evidence("event_fact")),
+            Section(
+                id="whyCompany", body=text("interpretation"), evidence=evidence("company_fact")
+            ),
+            Section(id="impact", body=mechanisms, evidence=evidence("interpretation")),
+            Section(
+                id="bankPosition", body=text("bank_position"), evidence=evidence("bank_position")
+            ),
+            Section(id="checkNext", body="Уточнить: " + "; ".join(missing) if missing else None),
+            Section(id="limitations", body="\n".join(limitations) or None),
+        ),
+        followups=(),
+    )
+    return InsightExport(
+        run_id=snapshot.run_id,
+        company_id=company_id,
+        audience_role=audience_role,
+        insight=insight,
+        sources=tuple(documents.values()),
+        bindings=tuple(bindings),
+    )
