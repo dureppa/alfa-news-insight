@@ -11,20 +11,11 @@ from agent.contracts import AgentModel, AudienceRole, NonBlank
 from recommendations.models import Article, CompanyRecord, SemanticEvidence, StoredEvent
 from recommendations.news import digest
 
-TEXT_VERSION = "company-news-e5-v1"
-PRODUCT_LABELS = {
-    "CL_PRODUCT_RKO_MARK": "расчётно-кассовое обслуживание",
-    "CL_PRODUCT_GAR_MARK": "банковские гарантии",
-    "CL_PRODUCT_LOA_MARK": "кредитный продукт, стоимость финансирования",
-    "CL_PRODUCT_LEA_MARK": "лизинг, условия финансирования оборудования",
-    "CL_PRODUCT_DEP_MARK": "депозитный продукт, условия размещения средств",
-    "CL_PRODUCT_ZPP_MARK": "зарплатный проект",
-    "FACTORING_MARK": "факторинг",
-}
+TEXT_VERSION = "company-news-e5-v2-facets"
 ROLE_QUERIES: dict[AudienceRole, str] = {
-    "management": "Интерес аудитории: стратегия, спрос, инвестиции, изменения отрасли.",
-    "finance": "Интерес аудитории: стоимость финансирования, ликвидность, депозиты, валютные условия.",
-    "risk": "Интерес аудитории: ограничения, регулирование, неопределённость, нарушения операций.",
+    "management": "Аудитория: руководство компании.",
+    "finance": "Аудитория: финансовый менеджер.",
+    "risk": "Аудитория: менеджер по рискам.",
 }
 
 
@@ -62,27 +53,49 @@ class SemanticHit(AgentModel):
     evidence: SemanticEvidence
 
 
-def company_query(company: CompanyRecord, role: AudienceRole | None) -> str:
+def company_queries(company: CompanyRecord, role: AudienceRole | None) -> tuple[str, ...]:
     if company.ambiguous:
         raise ValueError("Ambiguous company profile")
     if role is not None and role not in ROLE_QUERIES:
         raise ValueError("Unknown audience role")
-    lines = ["Новости для бизнеса."]
-    for field in ("MAINOKVED_CODE", "MAINOKVED_NAME"):
-        fact = next((f for f in company.profile.facts if f.id.endswith(":" + field)), None)
-        if fact:
-            lines.append(fact.text)
-    products = [name for key, name in PRODUCT_LABELS.items() if company.flags.get(key) is True]
-    if products:
-        lines.append("В банковском наборе отмечены: " + "; ".join(products) + ".")
+    queries: list[str] = []
+    if (
+        company.flags.get("CL_PRODUCT_LOA_MARK") is True
+        or company.flags.get("CL_PRODUCT_LEA_MARK") is True
+    ):
+        queries.append(
+            "Как изменение ключевой ставки Банка России и ставок кредитования влияет на стоимость финансирования компаний?"
+        )
+    if company.flags.get("CL_PRODUCT_DEP_MARK") is True:
+        queries.append(
+            "Как меняются процентные ставки по депозитам юридических лиц и условия размещения денежных средств предприятий?"
+        )
     if company.flags.get("FTS_FLAG") is True:
-        lines.append("Есть сведения ФТС; направление торговли и валюта неизвестны.")
+        queries.append("Как меняются валютные курсы, курс рубля, доллара и юаня?")
         if company.countries:
-            lines.append("Страны в сведениях ФТС: " + ", ".join(company.countries) + ".")
-    if role:
-        lines.append(ROLE_QUERIES[role])
-    # No revenue, registration location, negative product flags or inferred obligations.
-    return "query: " + "\n".join(lines)
+            queries.append(
+                "Какие новые внешнеторговые ограничения, пошлины и санкции затрагивают торговлю со странами: "
+                + ", ".join(company.countries)
+                + "?"
+            )
+    activity = next(
+        (
+            fact.text.partition(": ")[2]
+            for fact in company.profile.facts
+            if fact.id.endswith(":MAINOKVED_NAME")
+        ),
+        "",
+    )
+    if company.sector and activity:
+        queries.append(
+            "Какие изменения отраслевого регулирования, меры поддержки и ограничения затрагивают деятельность: "
+            + activity
+            + "?"
+        )
+    # Templates express search questions, not conclusions about debt, currency or operations.
+    # Without known features, a role alone cannot produce a personalized query.
+    suffix = " " + ROLE_QUERIES[role] if role else ""
+    return tuple("query: " + query + suffix for query in queries)
 
 
 def passages(text: str) -> tuple[str, ...]:
@@ -147,7 +160,7 @@ class SemanticSearch:
         role: AudienceRole | None,
         documents: Sequence[tuple[str, tuple[str, ...]]],
     ) -> tuple[SemanticHit, ...]:
-        query = company_query(company, role)
+        queries = company_queries(company, role)
         # Even identical query text in different snapshots/roles has an isolated cache key.
         namespace = json.dumps((company.company_id, company.source.source_id, role))
         chunks = [
@@ -156,32 +169,39 @@ class SemanticSearch:
             for text in texts
             for chunk in passages(text)
         ]
-        if not chunks:
+        if not chunks or not queries:
             return ()
-        vectors = self._vectors(((namespace, query), *(("passage", chunk) for _, chunk in chunks)))
-        query_vector = vectors[0]
+        vectors = self._vectors(
+            (
+                *((namespace, query) for query in queries),
+                *(("passage", chunk) for _, chunk in chunks),
+            )
+        )
         best: dict[str, SemanticHit] = {}
-        for (doc_id, chunk), vector in zip(chunks, vectors[1:], strict=True):
-            score = max(
-                -1.0,
-                min(
-                    1.0, sum(a * b for a, b in zip(query_vector.values, vector.values, strict=True))
-                ),
-            )
-            hit = SemanticHit(
-                document_id=doc_id,
-                evidence=SemanticEvidence(
-                    model_id=self.encoder.model_id,
-                    text_version=TEXT_VERSION,
-                    score=score,
-                    query_sha256=digest(query),
-                    passage_sha256=digest(chunk),
-                    matched_text=chunk.removeprefix("passage: "),
-                ),
-            )
-            previous = best.get(doc_id)
-            if previous is None or score > previous.evidence.score:
-                best[doc_id] = hit
+        for query, query_vector in zip(queries, vectors[: len(queries)], strict=True):
+            for (doc_id, chunk), vector in zip(chunks, vectors[len(queries) :], strict=True):
+                score = max(
+                    -1.0,
+                    min(
+                        1.0,
+                        sum(a * b for a, b in zip(query_vector.values, vector.values, strict=True)),
+                    ),
+                )
+                hit = SemanticHit(
+                    document_id=doc_id,
+                    evidence=SemanticEvidence(
+                        model_id=self.encoder.model_id,
+                        text_version=TEXT_VERSION,
+                        score=score,
+                        query_text=query,
+                        query_sha256=digest(query),
+                        passage_sha256=digest(chunk),
+                        matched_text=chunk.removeprefix("passage: "),
+                    ),
+                )
+                previous = best.get(doc_id)
+                if previous is None or score > previous.evidence.score:
+                    best[doc_id] = hit
         return tuple(sorted(best.values(), key=lambda hit: (-hit.evidence.score, hit.document_id)))
 
     def score_events(

@@ -126,6 +126,7 @@ class SemanticEvidence(AgentModel):
     text_version: NonBlank
     score: Annotated[float, Field(ge=-1, le=1, allow_inf_nan=False)]
     query_sha256: NonBlank
+    query_text: NonBlank | None = None
     passage_sha256: NonBlank
     matched_text: NonBlank
 

@@ -67,7 +67,7 @@ def test_embedding_cache_roundtrip_and_repeated_search_reuse(postgres: PostgresR
     assert search.search(company(), "finance", (("a", ("Ключевая ставка",)),)) == first
     assert len(encoder.calls) == 1
     search.search(company(), "risk", (("a", ("Ключевая ставка",)),))
-    assert len(encoder.calls[-1]) == 1
+    assert len(encoder.calls[-1]) == 4
 
 
 def test_profile_import_rolls_back_on_database_error(postgres: PostgresRepository) -> None:

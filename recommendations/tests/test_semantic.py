@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from recommendations.models import SemanticEvidence
-from recommendations.semantic import SemanticSearch, VectorRecord, company_query, passages
+from recommendations.semantic import SemanticSearch, VectorRecord, company_queries, passages
 from recommendations.semantic_evaluation import evaluate_semantic, score_ranking
 from recommendations.service import RecommendationService, rank_events
 from recommendations.tests.conftest import (
@@ -62,22 +62,40 @@ def test_query_uses_known_positive_flags_and_keeps_audience_separate() -> None:
         REGION="Секретный регион",
         REVENUE_COMPANY="99999999",
     )
-    text = company_query(record, "finance")
-    assert text.startswith("query: ")
-    assert "Строительство" in text and "кредитный продукт" in text and "депозитный продукт" in text
-    assert "лизинг" not in text
-    assert "КИТАЙ" in text and "направление торговли и валюта неизвестны" in text
+    queries = company_queries(record, "finance")
+    text = "\n".join(queries)
+    assert all(query.startswith("query: ") for query in queries)
+    assert (
+        "Строительство" in text
+        and "стоимость финансирования" in text
+        and "депозитам юридических лиц" in text
+    )
+    assert "КИТАЙ" in text
     assert "Секретный регион" not in text and "99999999" not in text
-    assert "Интерес аудитории" in text and "нет кредита" not in text
-    assert "Интерес аудитории" not in company_query(record, None)
+    assert "Аудитория" in text and "нет кредита" not in text
+    assert all("Аудитория" not in query for query in company_queries(record, None))
+    no_products = company(
+        CL_PRODUCT_LOA_MARK="0.0",
+        CL_PRODUCT_LEA_MARK="",
+        CL_PRODUCT_DEP_MARK="0.0",
+        FTS_FLAG="0.0",
+        FTS_COUNTRY_NAME="",
+    )
+    questions = "\n".join(company_queries(no_products, "finance"))
+    assert (
+        "стоимость финансирования" not in questions
+        and "депозитам" not in questions
+        and "валютные курсы" not in questions
+    )
+    assert company_queries(no_products.model_copy(update={"sector": None}), "finance") == ()
 
 
 def test_conflicting_fts_is_not_in_query_and_ambiguous_profile_is_rejected() -> None:
     record = company(FTS_FLAG="0.0", FTS_COUNTRY_NAME="КИТАЙ")
     assert "fts_conflict" in record.warnings
-    assert "КИТАЙ" not in company_query(record, "risk")
+    assert "КИТАЙ" not in "\n".join(company_queries(record, "risk"))
     with pytest.raises(ValueError, match="Ambiguous"):
-        company_query(record.model_copy(update={"ambiguous": True}), "finance")
+        company_queries(record.model_copy(update={"ambiguous": True}), "finance")
 
 
 def test_passages_retain_tail_and_exact_substrings() -> None:
@@ -95,18 +113,22 @@ def test_cache_reuses_passages_and_isolates_query_role_snapshot_and_model() -> N
     record = company()
     documents = (("a", ("Ставки банков", "Ставки банков")),)
     first = search.search(record, "finance", documents)
-    assert len(encoder.calls) == 1 and len(encoder.calls[0]) == 2  # query + one distinct passage
+    assert (
+        len(encoder.calls) == 1 and len(encoder.calls[0]) == 5
+    )  # Four questions + one distinct passage.
     assert search.search(record, "finance", documents) == first
     assert len(encoder.calls) == 1
     search.search(record, "management", documents)
-    assert len(encoder.calls[-1]) == 1 and encoder.calls[-1][0].startswith("query: ")
+    assert len(encoder.calls[-1]) == 4 and all(
+        text.startswith("query: ") for text in encoder.calls[-1]
+    )
     other_source = record.source.model_copy(update={"source_id": "another-snapshot"})
     search.search(record.model_copy(update={"source": other_source}), "finance", documents)
     assert len(encoder.calls) == 3
     encoder.model_id = "test-only-v2"
     search.search(record, "finance", documents)
-    assert len(encoder.calls[-1]) == 2
-    assert len(cache.records) == 6
+    assert len(encoder.calls[-1]) == 5
+    assert len(cache.records) == 18
 
 
 def test_content_change_reencodes_only_changed_text_and_changes_provenance() -> None:
