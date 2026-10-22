@@ -24,7 +24,7 @@ from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
 from agent.debug import DebugEvent, DebugJournal, now_utc
 from agent.execution import AnalysisPlan, ReviewResult, RevisionFeedback
-from agent.generation import CompactAnalysisDraft, CompactAnalysisPlan
+from agent.generation import CompactAnalysisPlan, InterpretationOutput, ReviewOutput, assemble_draft
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.product_codes import agent_context_payload
 from agent.settings import GatewaySettings
@@ -105,7 +105,7 @@ class LangChainGatewayModel:
         generated = await self._structured(
             "ANALYZE",
             prompts.ANALYZE,
-            CompactAnalysisDraft,
+            InterpretationOutput,
             {
                 **agent_context_payload(context),
                 "plan": plan.model_dump(mode="json"),
@@ -115,21 +115,29 @@ class LangChainGatewayModel:
                 "feedback": feedback.model_dump(mode="json") if feedback else None,
             },
         )
-        return AnalysisDraft.model_validate(generated.model_dump())
+        try:
+            return assemble_draft(context, plan, generated)
+        except ValueError:
+            raise ModelOutputError("The model selected invalid draft evidence") from None
 
     async def verify(
         self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
     ) -> ReviewResult:
-        return await self._structured(
+        generated = await self._structured(
             "VERIFY",
             prompts.VERIFY,
-            ReviewResult,
+            ReviewOutput,
             {
                 **agent_context_payload(context),
                 "draft": draft.model_dump(mode="json"),
                 "grounding": {**grounding.model_dump(mode="json"), "passed": grounding.passed},
             },
         )
+
+        try:
+            return generated.assemble()
+        except ValueError:
+            raise ModelOutputError("The model returned an invalid review action/fetch") from None
 
     async def check_api(self) -> CallUsage:
         """One small paid connectivity check; no company/document data is sent."""

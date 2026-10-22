@@ -11,7 +11,13 @@ from pydantic import SecretStr, ValidationError
 from agent.contracts import AgentContext, AnalysisDraft, SourceFragment, VerifyDecision
 from agent.execution import AnalysisPlan, ReviewResult
 from agent.gateway import LangChainGatewayModel
-from agent.generation import CompactAnalysisDraft, CompactAnalysisPlan
+from agent.generation import (
+    CompactAnalysisDraft,
+    CompactAnalysisPlan,
+    InterpretationOutput,
+    ReviewOutput,
+    assemble_draft,
+)
 from agent.ports import ModelOutputError
 from agent.product_codes import PRODUCT_CODE_SOURCE, agent_context_payload
 from agent.runner import run_agent
@@ -117,7 +123,20 @@ def test_all_three_requests_receive_glossary_and_unchanged_context(
     context = product_context(context)
     plan = AnalysisPlan(action="analyze", reason="Test", hypotheses=draft.hypotheses)
     review = ReviewResult(decision=VerifyDecision(action="finalize", reason="Scripted review"))
-    outputs = [plan.model_dump_json(), draft.model_dump_json(), review.model_dump_json()]
+    wire = InterpretationOutput(
+        mechanism=draft.hypotheses[0].mechanism,
+        text=draft.claims[-1].text,
+        conditions=draft.hypotheses[0].conditions,
+        missing_company_fields=draft.hypotheses[0].missing_company_fields,
+    )
+    draft = assemble_draft(context, plan, wire)
+    outputs = [
+        plan.model_dump_json(),
+        wire.model_dump_json(),
+        ReviewOutput(
+            action=review.decision.action, reason=review.decision.reason
+        ).model_dump_json(),
+    ]
     calls: list[httpx2.Request] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:

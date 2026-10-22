@@ -13,6 +13,7 @@ from agent.__main__ import main
 from agent.contracts import AgentContext, AnalysisDraft
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import LangChainGatewayModel
+from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.local_run import PreparedContextTools, SavedRun, analyze_prepared
 from agent.settings import DEFAULT_MODEL, GatewaySettings
 from agent.storage import PostgresRunRepository, RunStorageError
@@ -32,7 +33,20 @@ def test_saved_analysis_uses_real_runner_and_keeps_usage_link(
     configured = GatewaySettings(api_key=SecretStr("sk-offline-test"), usage_dir=tmp_path / "usage")
     plan = AnalysisPlan(action="analyze", reason="Test", hypotheses=draft.hypotheses)
     review = ReviewResult.model_validate({"decision": {"action": "finalize", "reason": "Test"}})
-    outputs = [plan.model_dump_json(), draft.model_dump_json(), review.model_dump_json()]
+    wire = InterpretationOutput(
+        mechanism=draft.hypotheses[0].mechanism,
+        text=draft.claims[-1].text,
+        conditions=draft.hypotheses[0].conditions,
+        missing_company_fields=draft.hypotheses[0].missing_company_fields,
+    )
+    draft = assemble_draft(context, plan, wire)
+    outputs = [
+        plan.model_dump_json(),
+        wire.model_dump_json(),
+        ReviewOutput(
+            action=review.decision.action, reason=review.decision.reason
+        ).model_dump_json(),
+    ]
     requests: list[httpx2.Request] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
