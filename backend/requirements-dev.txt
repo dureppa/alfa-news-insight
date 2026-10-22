@@ -3,3 +3,4 @@ pytest==8.4.2
 httpx==0.28.1
 ruff==0.14.2
 mypy==1.18.2
+rust-just==1.59.0

@@ -28,3 +28,7 @@ CREATE TABLE IF NOT EXISTS recommendations.events (
     PRIMARY KEY (event_id, source_id, extraction_key)
 );
 CREATE INDEX IF NOT EXISTS recommendation_event_date ON recommendations.events(published_at);
+CREATE TABLE IF NOT EXISTS recommendations.embeddings (
+    key text PRIMARY KEY,
+    payload jsonb NOT NULL
+);
