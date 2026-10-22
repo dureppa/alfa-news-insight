@@ -125,7 +125,11 @@ export function WelcomePage() {
           ) : null}
           <label>
             {copy.profileDirection}
-            <select value={directionId} onChange={(event) => setDirectionId(event.target.value)}>
+            <select
+              className="direction-select"
+              value={directionId}
+              onChange={(event) => setDirectionId(event.target.value)}
+            >
               {directions.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}

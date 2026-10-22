@@ -409,6 +409,10 @@ button.avatar img {
   margin-bottom: 24px;
 }
 
+.home-intro {
+  margin-left: 72px;
+}
+
 .eyebrow {
   margin-bottom: 8px;
   color: var(--red);
@@ -540,8 +544,34 @@ button.card-icon-button:focus-visible .card-vote-tip {
 }
 
 .feed-search {
+  position: relative;
   display: block;
   margin: 0 0 18px;
+}
+
+.feed-search input {
+  padding-right: 44px;
+}
+
+.feed-search-icon {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.welcome-panel select.direction-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 46px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6L8 10.5 12.5 6' fill='none' stroke='%23161616' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 22px center;
+  background-size: 14px 14px;
 }
 
 .cat-spinner {

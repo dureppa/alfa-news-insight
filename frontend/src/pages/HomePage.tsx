@@ -171,9 +171,11 @@ export function HomePage() {
   return (
     <main className="page">
       <header className="page-head rise">
-        <p className="eyebrow">{copy.homeEyebrow}</p>
-        <h1>{copy.homeTitle}</h1>
-        <p className="lede">{copy.homeLede(directionName)}</p>
+        <div className="home-intro">
+          <p className="eyebrow">{copy.homeEyebrow}</p>
+          <h1>{copy.homeTitle}</h1>
+          <p className="lede">{copy.homeLede(directionName)}</p>
+        </div>
         <p className="disclaimer">{copy.notAdvice}</p>
       </header>
       <label className="feed-search">
@@ -183,6 +185,7 @@ export function HomePage() {
           placeholder={copy.feedSearchPlaceholder}
           onChange={(event) => onQuery(event.target.value)}
         />
+        <SearchIcon />
       </label>
       {failed ? <RetryNotice message={failed} onRetry={retry} /> : null}
       {ready ? (
@@ -227,5 +230,20 @@ export function HomePage() {
         <CatSpinner label={copy.loadingCards} />
       )}
     </main>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg className="feed-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M15.5 15.5L20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
