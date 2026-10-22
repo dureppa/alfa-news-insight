@@ -10,7 +10,7 @@ Python, uv, Tesseract и Ghostscript на компьютере участник�
 ```bash
 docker version
 docker compose version
-docker compose -f compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
 ```
 
 Для первой сборки нужен интернет: скачиваются базовые образы, системные пакеты
@@ -56,7 +56,7 @@ cp "/путь/к/своему отчету.pdf" pdf_ingestion/data/input/report.
 ## 3. Обработать PDF
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   /input/report.pdf --output-dir /output/report
 ```
 
@@ -81,7 +81,7 @@ pdf_ingestion/data/output/report/
 Необязательные метаданные передаются обычными аргументами:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   /input/report.pdf --output-dir /output/report-with-metadata \
   --title "Подтверждённое название отчёта" \
   --published-at 2026-09-11
@@ -95,11 +95,11 @@ docker compose -f compose.pdf.yaml run --rm pdf-parser \
 ## 4. Проверить образ и тесты
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser --help
-docker compose -f compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --version
-docker compose -f compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --list-langs
-docker compose -f compose.pdf.yaml run --rm --entrypoint gs pdf-parser --version
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser --help
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --version
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint tesseract pdf-parser --list-langs
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint gs pdf-parser --version
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser \
   -m unittest discover -s /opt/parser-tests -v
 ```
 
@@ -112,7 +112,7 @@ Unit-тесты подменяют OCR. Реальную работу Tesseract 
 Для просмотра числа страниц и начала текста без локального Python:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser -c \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser -c \
   'import json; from pathlib import Path; d=json.loads(Path("/output/report/document.json").read_text()); print("Страниц:", len(d["pages"])); print(d["pages"][0]["text"][:1500])'
 ```
 

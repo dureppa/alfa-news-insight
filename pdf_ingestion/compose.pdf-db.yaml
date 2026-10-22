@@ -1,3 +1,5 @@
+name: alfa-news-insight
+
 services:
   postgres:
     image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
@@ -18,7 +20,7 @@ services:
   pdf-importer:
     profiles: ["tools"]
     build:
-      context: ./pdf_ingestion
+      context: .
     image: alfa-news-insight/pdf-parser:local
     entrypoint: ["alfa-pdf-db"]
     command: ["--help"]
@@ -32,7 +34,7 @@ services:
         condition: service_healthy
     volumes:
       - type: bind
-        source: "${PDF_OUTPUT_DIR:-./pdf_ingestion/data/output}"
+        source: "${PDF_OUTPUT_DIR:-./data/output}"
         target: /prepared
         # The importer writes import-report.json, leaving prepared bundles intact.
         read_only: false
@@ -46,7 +48,7 @@ services:
     mem_limit: "${PDF_MEMORY:-2g}"
     volumes:
       - type: bind
-        source: "${PDF_INPUT_DIR:-./pdf_ingestion/data/input}"
+        source: "${PDF_INPUT_DIR:-./data/input}"
         target: /input
         read_only: true
         bind:

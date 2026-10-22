@@ -89,8 +89,8 @@
 
 ## 4. Запуск через Docker
 
-Из корня репозитория. Основной OCR-запуск в `compose.pdf.yaml` остаётся отдельным.
-`compose.pdf-db.yaml` поднимает PostgreSQL и предоставляет одноразовые команды
+Из корня репозитория. Основной OCR-запуск в `pdf_ingestion/compose.pdf.yaml` остаётся отдельным.
+`pdf_ingestion/compose.pdf-db.yaml` поднимает PostgreSQL и предоставляет одноразовые команды
 `pdf-importer` и `pdf-preparer` из профиля `tools`. Они используют один образ
 Python-компонента; импорт не вызывает установленные OCR-программы.
 
@@ -101,7 +101,7 @@ cp .env.example .env
 ```
 
 Если `.env` уже существует, добавьте нужные параметры в него вручную, не перезаписывая.
-В `.env` задайте собственный `PDF_DB_PASSWORD`. Файл исключён из Git.
+В `.env` задайте собственный `PDF_DB_PASSWORD`. Файл исключён из Git. Команды ниже передают его через `--env-file .env`: файл Compose лежит в `pdf_ingestion/`, а пароль остаётся в корне.
 Пароль передаётся драйверу через `PGPASSWORD`, поэтому его не нужно вставлять в URL.
 `PDF_DB_PORT` по умолчанию — `55432`; порт опубликован только на `127.0.0.1`.
 
@@ -109,9 +109,9 @@ cp .env.example .env
 export PDF_UID="$(id -u)"
 export PDF_GID="$(id -g)"
 mkdir -p pdf_ingestion/data/input pdf_ingestion/data/output
-docker compose -f compose.pdf-db.yaml build pdf-importer
-docker compose -f compose.pdf-db.yaml up -d --wait postgres
-docker compose -f compose.pdf-db.yaml run --rm pdf-importer init
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-importer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml up -d --wait postgres
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-importer init
 ```
 
 `init` явно создаёт изолированную схему и начальные таблицы. Его можно повторить.
@@ -127,8 +127,8 @@ SQL находится в `sql/001_initial.sql` внутри пакета. Эт�
 как `/prepared` с правом записи для отчёта, блокировки и новых артефактов.
 
 ```bash
-docker compose -f compose.pdf-db.yaml build pdf-preparer
-docker compose -f compose.pdf-db.yaml run --rm pdf-preparer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-preparer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-preparer \
   prepare-directory /input --output-dir /prepared/batch
 ```
 
@@ -149,7 +149,7 @@ OCR: по умолчанию 2 CPU и 2 GiB RAM. У команды есть со
 автоматического перехода к OCR после ошибки БД нет.
 
 ```bash
-docker compose -f compose.pdf-db.yaml run --rm pdf-importer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-importer \
   import-directory /prepared/batch
 ```
 
@@ -170,7 +170,7 @@ docker compose -f compose.pdf-db.yaml run --rm pdf-importer \
 Для уже существующего результата пользователя:
 
 ```bash
-docker compose -f compose.pdf-db.yaml run --rm pdf-importer import \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-importer import \
   /prepared/check-20261021-013514/document.json
 ```
 
@@ -188,7 +188,7 @@ docker compose -f compose.pdf-db.yaml run --rm pdf-importer import \
 ### Посмотреть страницы
 
 ```bash
-docker compose -f compose.pdf-db.yaml exec postgres \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml exec postgres \
   psql -U pdf_ingestion -d alfa_pdf
 ```
 
@@ -201,7 +201,7 @@ WHERE processing_result_id = 1
 ORDER BY page_number;
 ```
 
-База сохраняется в именованном Docker-томе. `docker compose -f compose.pdf-db.yaml down`
+База сохраняется в именованном Docker-томе. `docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml down`
 останавливает сервисы, сохраняя данные. Параметр `--volumes` удалит том с БД;
 для обычной остановки он не нужен. Пароль образа задаётся при первом создании БД;
 изменение `.env` само по себе не меняет пароль уже созданной роли PostgreSQL.
@@ -251,7 +251,7 @@ uv run --frozen --project pdf_ingestion alfa-pdf-db import-directory \
 На выделенной тестовой БД из Docker можно запустить:
 
 ```bash
-docker compose -f compose.pdf-db.yaml run --rm --entrypoint sh pdf-importer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm --entrypoint sh pdf-importer \
   -c 'PDF_TEST_DATABASE_URL="$DATABASE_URL" python -m unittest discover -s /opt/parser-tests -v'
 ```
 

@@ -26,7 +26,7 @@
 mkdir -p pdf_ingestion/data/input pdf_ingestion/data/output
 export PDF_UID="$(id -u)"
 export PDF_GID="$(id -g)"
-docker compose -f compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
 ```
 
 Поместите исходные файлы в `pdf_ingestion/data/input/`. Обход берёт только обычные
@@ -46,7 +46,7 @@ PDF непосредственно в этом каталоге: расшире�
 ### Офлайн-подготовка без PostgreSQL
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-parser \
   prepare /input --output-dir /output/batch
 ```
 
@@ -59,8 +59,8 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint alfa-pdf-batch pdf-pars
 схему по [инструкции PostgreSQL](postgres.md). Затем:
 
 ```bash
-docker compose -f compose.pdf-db.yaml build pdf-preparer
-docker compose -f compose.pdf-db.yaml run --rm pdf-preparer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-preparer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-preparer \
   prepare-directory /input --output-dir /prepared/batch
 ```
 
@@ -213,9 +213,9 @@ Ghostscript и шрифтов. Например, обновление pikepdf т
 Образ после изменения кода должен быть пересобран:
 
 ```bash
-docker compose -f compose.pdf-db.yaml build pdf-importer
-docker compose -f compose.pdf-db.yaml up -d --wait postgres
-docker compose -f compose.pdf-db.yaml run --rm pdf-importer \
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml build pdf-importer
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml up -d --wait postgres
+docker compose --env-file .env -f pdf_ingestion/compose.pdf-db.yaml run --rm pdf-importer \
   import-directory /prepared/batch
 ```
 

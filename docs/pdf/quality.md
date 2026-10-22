@@ -98,8 +98,8 @@
 [инструкции Docker](docker.md):
 
 ```bash
-docker compose -f compose.pdf.yaml build pdf-parser
-docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml build pdf-parser
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm --entrypoint python pdf-parser \
   -m unittest discover -s /opt/parser-tests -v
 ```
 
@@ -111,7 +111,7 @@ docker compose -f compose.pdf.yaml run --rm --entrypoint python pdf-parser \
 Обработка своего PDF выполняется как раньше, с новым каталогом результата:
 
 ```bash
-docker compose -f compose.pdf.yaml run --rm pdf-parser \
+docker compose -f pdf_ingestion/compose.pdf.yaml run --rm pdf-parser \
   "/input/$PDF_NAME" --output-dir /output/quality-check
 ```
 

@@ -30,7 +30,7 @@
 - Python 3.12.7. Версия записана в `.python-version`.
 - Node.js 22 для образа страниц. Версия записана в `.nvmrc` и в `frontend/package.json` (`engines`). Локальный Node может быть 25: проверка `just project-check` от этого не требует смены глобального Node.
 - Для локального прогона: `just`, `uv` для окружения PDF-модуля и виртуальное окружение `.venv` для backend.
-- Docker используется для подготовки PDF и PostgreSQL через `compose.pdf.yaml` и `compose.pdf-db.yaml`. Образы страниц и API собираются по отдельности; общего проверенного запуска frontend/API через Compose пока нет.
+- Docker используется для подготовки PDF и PostgreSQL через `pdf_ingestion/compose.pdf.yaml` и `pdf_ingestion/compose.pdf-db.yaml`. Образы страниц и API собираются по отдельности; общего проверенного запуска frontend/API через Compose пока нет.
 
 Демонстрационный backend не читает `.env` и не требует переменных окружения. Адаптер агента сохраняет токены по модели и этапу в `agent/data/usage/<run_id>.jsonl` (каталог меняется через `ALFA_LLM_USAGE_DIR`, в контейнере требует постоянного volume). CLI показывает этапы, время и токены; `--debug-llm` или `ALFA_LLM_DEBUG=true` включает локальное сохранение текстов запросов/ответов в соседний каталог `debug` (по умолчанию `agent/data/debug`, содержит данные контекста). Команда агента `check-api` читает его только при явном `--env-file .env`; использует `ALFA_LLM_API_KEY` и параметры из [инструкции подключения](docs/agent/llm-gateway.md). Секрет сессии — строка `dev-only-alfa-news-insight` в `backend/app.py`. Это метка только для разработки, не секрет продакшена. Для PDF и PostgreSQL параметры задаются через `.env` по образцу `.env.example`; инструкции и переменные описаны в [документации импорта](docs/pdf/postgres.md).
 
@@ -99,7 +99,7 @@ docker build -t alfa-news-insight-frontend frontend
 - [Загрузка готового JSON в PostgreSQL без повторного OCR](docs/pdf/postgres.md).
 - [Пакетная подготовка: локальный кеш или проверка PostgreSQL перед OCR](docs/pdf/batch.md).
 
-Для PDF используются `compose.pdf.yaml` и `compose.pdf-db.yaml`. Они не заменяют
+Для PDF используются `pdf_ingestion/compose.pdf.yaml` и `pdf_ingestion/compose.pdf-db.yaml`. Они не заменяют
 заготовку `compose.yaml` для будущего общего запуска frontend/API.
 
 [План агента для MVP: инструменты, сценарий и порядок реализации](docs/agent/mvp-plan.md).
