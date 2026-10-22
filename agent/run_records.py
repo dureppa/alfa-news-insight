@@ -40,8 +40,9 @@ class RunSnapshot(AgentModel):
         if (
             self.input_context.company != self.result.context.company
             or self.input_context.event != self.result.context.event
+            or self.input_context.audience_role != self.result.context.audience_role
         ):
-            raise ValueError("Run results cannot replace the input company or event")
+            raise ValueError("Run results cannot replace the input company, event or audience role")
         call_ids = [record.call_id for record in self.usage_records]
         if len(set(call_ids)) != len(call_ids) or len(call_ids) > self.result.model_calls:
             raise ValueError("Usage records must represent distinct calls of this run")
@@ -50,7 +51,7 @@ class RunSnapshot(AgentModel):
                 record.run_id != self.run_id
                 or record.model != self.metadata.model
                 or record.prompt_version != self.metadata.prompt_version
-                or record.stage == "CHECK_API"
+                or record.stage in {"CHECK_API", "EXTRACT"}
             ):
                 raise ValueError("Usage record belongs to another run or configuration")
         return self

@@ -1,6 +1,8 @@
 """Storage contract and optional real PostgreSQL tests; synthetic fixtures only."""
 
 import asyncio
+import hashlib
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -13,7 +15,7 @@ from agent.contracts import AgentContext, AnalysisDraft, VerifyDecision
 from agent.execution import RunError, RunResult, TraceEvent
 from agent.run_records import RunMetadata, RunSnapshot
 from agent.settings import DEFAULT_MODEL
-from agent.storage import PostgresRunRepository, RunStorageError
+from agent.storage import PostgresRunRepository, RunStorageError, snapshot_payload, snapshot_sha256
 from agent.usage import UsageRecord
 from agent.verification import verify_grounding
 
@@ -83,6 +85,7 @@ def test_snapshot_rejects_foreign_or_duplicate_usage(snapshot: RunSnapshot) -> N
         (record, record),
         (record.model_copy(update={"run_id": uuid4()}),),
         (record.model_copy(update={"stage": "CHECK_API"}),),
+        (record.model_copy(update={"stage": "EXTRACT"}),),
     ):
         with pytest.raises(ValidationError):
             RunSnapshot.model_validate(snapshot.model_dump() | {"usage_records": records})
@@ -164,3 +167,51 @@ def test_database_errors_do_not_leak_credentials(monkeypatch: pytest.MonkeyPatch
         asyncio.run(repository.check_ready())
     assert "synthetic-secret" not in str(error.value)
     assert error.value.__suppress_context__
+
+
+def test_pre_role_snapshot_keeps_its_original_hash(snapshot: RunSnapshot) -> None:
+    legacy = snapshot.model_dump(mode="json")
+    del legacy["input_context"]["audience_role"]
+    del legacy["result"]["context"]["audience_role"]
+    expected = hashlib.sha256(
+        json.dumps(
+            legacy, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode()
+    ).hexdigest()
+    assert snapshot_sha256(RunSnapshot.model_validate(legacy)) == expected
+
+
+def test_snapshot_preserves_role_and_rejects_changed_role(snapshot: RunSnapshot) -> None:
+    role_context = snapshot.input_context.model_copy(update={"audience_role": "finance"})
+    role_snapshot = RunSnapshot.model_validate(
+        snapshot.model_dump()
+        | {
+            "input_context": role_context,
+            "result": snapshot.result.model_copy(update={"context": role_context}),
+        }
+    )
+    assert '"audience_role": "finance"' in json.dumps(snapshot_payload(role_snapshot))
+    assert snapshot_sha256(role_snapshot) != snapshot_sha256(snapshot)
+    with pytest.raises(ValidationError):
+        RunSnapshot.model_validate(snapshot.model_dump() | {"input_context": role_context})
+
+
+def test_role_roundtrip_in_postgres(
+    repository: PostgresRunRepository, snapshot: RunSnapshot
+) -> None:
+    context = snapshot.input_context.model_copy(update={"audience_role": "finance"})
+    value = RunSnapshot.model_validate(
+        snapshot.model_dump()
+        | {
+            "input_context": context,
+            "result": snapshot.result.model_copy(update={"context": context}),
+        }
+    )
+
+    async def exercise() -> None:
+        await repository.initialize()
+        assert await repository.save(value)
+        assert await repository.get(value.run_id, company_id=context.company.company_id) == value
+        assert not await repository.save(value)
+
+    asyncio.run(exercise())

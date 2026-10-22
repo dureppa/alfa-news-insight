@@ -21,9 +21,19 @@ class RunStorageError(RuntimeError):
         self.result_file = result_file
 
 
+def snapshot_payload(snapshot: RunSnapshot) -> dict[str, object]:
+    # Keep v1 hashes stable for runs saved before optional audience_role existed.
+    if snapshot.input_context.audience_role is None:
+        return snapshot.model_dump(
+            mode="json",
+            exclude={"input_context": {"audience_role"}, "result": {"context": {"audience_role"}}},
+        )
+    return snapshot.model_dump(mode="json")
+
+
 def snapshot_sha256(snapshot: RunSnapshot) -> str:
     data = json.dumps(
-        snapshot.model_dump(mode="json"),
+        snapshot_payload(snapshot),
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -108,7 +118,7 @@ class PostgresRunRepository:
                         snapshot.metadata.started_at,
                         snapshot.metadata.completed_at,
                         digest,
-                        Jsonb(snapshot.model_dump(mode="json")),
+                        Jsonb(snapshot_payload(snapshot)),
                     ),
                 )
                 created = await cursor.fetchone() is not None
