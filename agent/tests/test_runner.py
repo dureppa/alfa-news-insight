@@ -289,6 +289,40 @@ def test_opening_a_known_fragment_may_extend_its_context(
     assert context.bank_materials == (fragment,)  # Input was not mutated.
 
 
+@pytest.mark.parametrize("role", [None, "management", "finance", "risk"])
+def test_fetch_and_refinement_preserve_audience_and_company(
+    context: AgentContext, draft: AnalysisDraft, role: AudienceRole | None
+) -> None:
+    context = context.model_copy(update={"audience_role": role})
+    fragment = bank_fragment()
+    extended = bank_fragment("До. " + fragment.text + " После.")
+    model = model_for(
+        draft,
+        fetch=FetchRequest(query="synthetic search"),
+        drafts=(draft, draft),
+        reviews=(
+            review("refine_search", FetchRequest(fragment_ids=(fragment.id,))),
+            review("finalize"),
+        ),
+    )
+    tools = ScriptedTools(results=((fragment,),), opened=(extended,))
+
+    result = asyncio.run(run_agent(context, model, tools))
+
+    assert result.status == "finalized" and result.correction_used
+    assert result.model_calls == 5 and result.tool_calls == 2
+    assert [item.bank_materials for item in model.analyze_contexts] == [
+        (fragment,),
+        (extended,),
+    ]
+    for item in (*model.analyze_contexts, result.context):
+        assert item.audience_role == role
+        assert item.company == context.company
+        assert item.event == context.event
+        assert item.relevance_reasons == context.relevance_reasons
+    assert context.bank_materials == ()
+
+
 def test_unknown_fragment_cannot_be_opened_by_guessing_an_id(
     context: AgentContext, draft: AnalysisDraft
 ) -> None:

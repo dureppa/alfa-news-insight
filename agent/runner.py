@@ -240,6 +240,7 @@ def _merge_fragment(state: _State, fragment: SourceFragment, *, opened: bool) ->
         event=state.context.event,
         bank_materials=tuple(bank_sources.values()),
         relevance_reasons=state.context.relevance_reasons,
+        audience_role=state.context.audience_role,
     )
     _check_size(state, updated)
     state.context = updated
