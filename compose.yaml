@@ -62,5 +62,31 @@ services:
     command: ["python", "-m", "backend", "import-catalog", "/catalog"]
     restart: "no"
 
+  pdf-import:
+    profiles: ["pdf"]
+    build:
+      context: ./pdf_ingestion
+    image: alfa-news-insight/pdf-parser:local
+    user: "0:0"
+    init: true
+    cpus: "${PDF_CPUS:-2.0}"
+    mem_limit: "${PDF_MEMORY:-4g}"
+    environment:
+      DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+    volumes:
+      - ./pdf_ingestion/sources:/sources:ro
+      - pdf_prepared:/prepared
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command: >
+      alfa-pdf-db init &&
+      alfa-pdf-db prepare-directory /sources --output-dir /prepared &&
+      alfa-pdf-db import-directory /prepared
+    restart: "no"
+
 volumes:
   app_postgres_data:
+  pdf_prepared:
