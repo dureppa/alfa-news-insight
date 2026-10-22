@@ -70,7 +70,7 @@ export function InsightPage() {
         <InsightContents insightId={current.insight.id} sections={sections} />
       ) : null}
       <main className="page article">
-        <Link className="back" to="/home">
+        <Link className="back insight-back" to="/home">
           {copy.backToCards}
         </Link>
         {current?.status === "error" ? (
@@ -78,7 +78,7 @@ export function InsightPage() {
         ) : null}
         {current?.status === "partial" ? (
           <>
-            <header className="page-head">
+            <header className="page-head insight-header">
               <CardMarks insightId={current.card.id} fields={current.card.fields}>
                 <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
               </CardMarks>
@@ -90,7 +90,7 @@ export function InsightPage() {
         ) : null}
         {current?.status === "ready" ? (
           <div className="rise" key={current.insight.id}>
-            <header className="page-head">
+            <header className="page-head insight-header">
               <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
                 <CardContent
                   fields={current.insight.fields}

@@ -35,6 +35,7 @@ a {
 
 .brand {
   margin: 0;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.03em;
   text-decoration: none;
@@ -114,7 +115,7 @@ time,
 
 .insight-toc a {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 20px;
   font-weight: 700;
   text-decoration: none;
 }
@@ -138,7 +139,7 @@ time,
 
 .service-prompt {
   position: fixed;
-  top: 92px;
+  top: 280px;
   right: 20px;
   z-index: 6;
   width: min(280px, calc(100vw - 32px));
@@ -418,6 +419,10 @@ button.avatar img {
 
 .page-head {
   margin-bottom: 24px;
+}
+
+.insight-header {
+  padding-left: 14px;
 }
 
 .home-intro {
@@ -863,6 +868,10 @@ textarea:focus-visible {
   color: var(--muted);
   text-decoration: none;
   font-weight: 600;
+}
+
+.insight-back {
+  margin-left: 14px;
 }
 
 .article {
