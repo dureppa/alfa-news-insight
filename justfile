@@ -2,6 +2,7 @@
 #
 # Нужны программа just, виртуальное окружение .venv
 # (pip install -r backend/requirements-dev.txt)
+# uv для окружения PDF-модуля
 # и зависимости фронтенда (cd frontend && npm install).
 #
 # Новый набор тестов, который pytest или vitest сами не подхватят,
@@ -11,7 +12,7 @@
 default: project-check
 
 # Линтеры и типы Python и TypeScript, тесты API, тесты страниц и сборка фронтенда
-project-check: lint typecheck test-backend test-frontend build
+project-check: lint typecheck test-backend test-agent test-frontend test-pdf build
 
 # То же, что project-check
 check: project-check
@@ -32,9 +33,18 @@ typecheck:
 test-backend:
     cd backend && ../.venv/bin/python -m pytest
 
+# Контракты и программная проверка агента; API-ключ и БД не нужны.
+test-agent:
+    .venv/bin/python -m pytest agent/tests
+
 # Тесты страниц. Vitest сам берёт все файлы frontend/tests.
 test-frontend:
     cd frontend && npm test
+
+# PDF-тесты в отдельном окружении с зафиксированными зависимостями.
+# SQL-тестам дополнительно нужен PDF_TEST_DATABASE_URL тестовой БД.
+test-pdf:
+    uv run --frozen --project pdf_ingestion python -m unittest discover -s pdf_ingestion/tests -v
 
 # Сборка страниц: проверка типов и production-бандл
 build:

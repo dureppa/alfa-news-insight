@@ -11,3 +11,8 @@ coverage/
 
 # Локальные правила Cursor. Общие инструкции — в AGENTS.md.
 .cursor/
+*.egg-info/
+.env.*
+!.env.example
+pdf_ingestion/data/
+agent/data/

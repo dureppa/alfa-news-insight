@@ -1,0 +1,22 @@
+services:
+  pdf-parser:
+    build:
+      context: ./pdf_ingestion
+    image: alfa-news-insight/pdf-parser:local
+    init: true
+    user: "${PDF_UID:-1000}:${PDF_GID:-1000}"
+    cpus: "${PDF_CPUS:-2.0}"
+    mem_limit: "${PDF_MEMORY:-2g}"
+    network_mode: none
+    volumes:
+      - type: bind
+        source: "${PDF_INPUT_DIR:-./pdf_ingestion/data/input}"
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDF_OUTPUT_DIR:-./pdf_ingestion/data/output}"
+        target: /output
+        bind:
+          create_host_path: false

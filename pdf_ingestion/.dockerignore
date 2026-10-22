@@ -1,0 +1,12 @@
+# Send only package sources, metadata and tests to the builder.
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!src/**
+!tests/
+!tests/**
+**/__pycache__/
+**/*.py[cod]
