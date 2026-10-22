@@ -8,7 +8,8 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field, model_validator
 
 from agent.contracts import AgentModel, AudienceRole, NonBlank
-from recommendations.extraction import PROMPT_VERSION, materialize, validate_batch
+from recommendations.evidence import EVIDENCE_VERSION
+from recommendations.extraction import PROMPT_VERSION, materialize, validate_events
 from recommendations.models import Article, Coverage, RateKind, StoredEvent, Topic
 from recommendations.news import NewsCollector, canonical_url, digest, parse_article
 from recommendations.service import rank_events
@@ -181,6 +182,7 @@ class BenchmarkResult(AgentModel):
     extraction: tuple[ArticleExtractionScore, ...]
     companies: tuple[CompanyScore, ...]
     elapsed_ms: int
+    evidence_version: str | None = None
 
 
 def evaluate_benchmark(
@@ -209,13 +211,19 @@ def evaluate_benchmark(
         record = repository.get_extraction(key)
         actual: tuple[StoredEvent, ...] = ()
         state, error = "pending", None
+        codes: tuple[str, ...] = ()
         if record is not None:
             state, error = record.state, record.error_type
+            codes = record.rejected_event_codes
             if record.state == "completed" and record.batch is not None:
-                actual = materialize(article, validate_batch(record.batch, article))
+                raw = record.raw_batch or record.batch
+                batch, codes = validate_events(raw, article)
+                actual = materialize(article, batch)
                 events.extend(actual)
-            if record.state == "completed" and record.rejected_event_codes:
-                state = "partial"
+                if raw.events and not batch.events:
+                    state, error = "failed", "all_events_rejected"
+                elif codes:
+                    state = "partial"
         unmatched = list(actual)
         matched = 0
         for expected in judged.expected_events:
@@ -237,8 +245,8 @@ def evaluate_benchmark(
                 candidates=len(record.raw_batch.events)
                 if record and record.raw_batch
                 else len(actual),
-                rejected=len(record.rejected_event_codes) if record else 0,
-                rejection_codes=record.rejected_event_codes if record else (),
+                rejected=len(codes),
+                rejection_codes=codes,
             )
         )
     merged = merge_events(tuple(events))
@@ -311,4 +319,5 @@ def evaluate_benchmark(
         extraction=tuple(scores),
         companies=tuple(companies),
         elapsed_ms=round((perf_counter() - started) * 1000),
+        evidence_version=EVIDENCE_VERSION,
     )

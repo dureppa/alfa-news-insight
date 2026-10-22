@@ -7,7 +7,8 @@ from time import perf_counter
 
 from agent.contracts import AgentModel, AudienceRole
 from recommendations.benchmark import Benchmark, match_corpus
-from recommendations.extraction import PROMPT_VERSION, materialize, validate_batch
+from recommendations.evidence import EVIDENCE_VERSION
+from recommendations.extraction import PROMPT_VERSION, materialize, validate_events
 from recommendations.lexical import LEXICAL_VERSION, BM25Search
 from recommendations.models import Article, StoredEvent
 from recommendations.news import digest
@@ -64,6 +65,8 @@ class SemanticEvaluation(AgentModel):
     elapsed_ms: int
     lexical_version: str | None = None
     evaluation_scope: str = "mvp"
+    evidence_version: str | None = None
+    events_rejected: int = 0
 
 
 def score_ranking(
@@ -141,7 +144,7 @@ def evaluate_semantic(
     if not judgments:
         raise ValueError("Empty benchmark judgments in selected window")
     materialized: list[StoredEvent] = []
-    missing = failed = 0
+    missing = failed = rejected = 0
     for article in corpus.values():
         key = digest(json.dumps((article.content_sha256, extraction_model, PROMPT_VERSION)))
         record = repository.get_extraction(key)
@@ -150,7 +153,12 @@ def evaluate_semantic(
         elif record.state != "completed" or record.batch is None:
             failed += 1
         else:
-            materialized.extend(materialize(article, validate_batch(record.batch, article)))
+            raw = record.raw_batch or record.batch
+            batch, codes = validate_events(raw, article)
+            rejected += len(codes)
+            if raw.events and not batch.events:
+                failed += 1
+            materialized.extend(materialize(article, batch))
     # Reconstruct only the pinned articles, never enrich the benchmark with other live sources.
     events = merge_events(tuple(materialized))
     dates = {article.key: article.published_at for article in benchmark.articles}
@@ -262,4 +270,6 @@ def evaluate_semantic(
         elapsed_ms=round((perf_counter() - started) * 1000),
         lexical_version=LEXICAL_VERSION,
         evaluation_scope=benchmark.evaluation_scope,
+        evidence_version=EVIDENCE_VERSION,
+        events_rejected=rejected,
     )
