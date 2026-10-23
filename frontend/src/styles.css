@@ -1193,3 +1193,6 @@ a.entry:hover {
     transform: none;
   }
 }
+.agent-text {
+  white-space: pre-line;
+}

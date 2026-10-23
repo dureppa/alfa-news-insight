@@ -11,7 +11,7 @@ from openai import APIStatusError, AuthenticationError
 from pydantic import SecretStr, ValidationError
 
 from agent.__main__ import main
-from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
+from agent.contracts import AgentContext, AnalysisDraft, AudienceRole, SourceFragment
 from agent.debug import DebugEvent, DebugLoggingError
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import CallUsage, LangChainGatewayModel
@@ -89,9 +89,11 @@ def test_smoke_uses_only_the_selected_gateway_and_a_small_token_limit(base_url: 
     assert TEST_KEY not in usage.model_dump_json()
 
 
+@pytest.mark.parametrize("role", ["finance", "management", "risk"])
 def test_three_adapter_phases_execute_the_actual_controller(
-    context: AgentContext, draft: AnalysisDraft
+    context: AgentContext, draft: AnalysisDraft, role: AudienceRole
 ) -> None:
+    context = context.model_copy(update={"audience_role": role})
     plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
     review = ReviewResult.model_validate(
         {"decision": {"action": "finalize", "reason": "Synthetic review"}}
@@ -117,6 +119,7 @@ def test_three_adapter_phases_execute_the_actual_controller(
         payload = json.loads(request.content)
         requests.append(payload)
         assert payload["max_tokens"] == settings().max_output_tokens
+        assert json.loads(payload["messages"][1]["content"])["context"]["audience_role"] == role
         return response(outputs[len(requests) - 1])
 
     class UnusedTools:
@@ -141,6 +144,7 @@ def test_three_adapter_phases_execute_the_actual_controller(
         assert len({record.call_id for record in records}) == 3
         assert all(record.model == DEFAULT_MODEL for record in records)
         assert result.status == "finalized"
+        assert result.context.audience_role == role
         assert result.draft == draft and result.model_calls == 3
 
     asyncio.run(scenario())
