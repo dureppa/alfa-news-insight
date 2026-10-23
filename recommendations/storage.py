@@ -16,6 +16,7 @@ from recommendations.models import (
     SourceRecord,
     StoredEvent,
 )
+from recommendations.semantic import VectorRecord
 
 
 class Repository(Protocol):
@@ -39,6 +40,24 @@ class PostgresRepository:
     def initialize(self) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(Path(__file__).with_name("schema.sql").read_text())
+
+    def get_vectors(self, keys: tuple[str, ...]) -> tuple[VectorRecord, ...]:
+        if not keys:
+            return ()
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT payload::text FROM recommendations.embeddings WHERE key = ANY(%s)",
+                (list(keys),),
+            ).fetchall()
+        return tuple(VectorRecord.model_validate_json(row[0]) for row in rows)
+
+    def save_vectors(self, records: tuple[VectorRecord, ...]) -> None:
+        with psycopg.connect(self._dsn) as connection, connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO recommendations.embeddings (key, payload) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (key) DO NOTHING",
+                ((record.key, record.model_dump_json()) for record in records),
+            )
 
     def save_companies(self, digest: str, records: tuple[CompanyRecord, ...]) -> None:
         # All rows and the active snapshot switch are one transaction.

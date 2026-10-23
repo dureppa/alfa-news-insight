@@ -32,6 +32,10 @@ CSV компаний из материалов кейса и публичные 
 - openai 3.36.0 — SDK для Chat Completions по адресу организаторов
 - httpx2 2.16.0 — HTTP-транспорт SDK, включая локальный транспорт тестов
 - python-dotenv 1.2.4 — явное чтение `--env-file` в CLI
+- psycopg[binary] 3.3.6 — асинхронный драйвер PostgreSQL для снимков запусков агента;
+  psycopg и psycopg-binary зафиксированы в lock, лицензия LGPL-3.0-only.
+  Binary wheel включает libpq и его зависимости; сведения о лицензиях поставляются
+  в dist-info пакета psycopg-binary.
 
 Зависимости рекомендаций в том же окружении:
 
@@ -39,7 +43,19 @@ CSV компаний из материалов кейса и публичные 
 - beautifulsoup4 4.14.2 и soupsieve 3.0.3 — извлечение текста HTML
 - httpx2 2.16.0 — явный сбор публичных RSS/HTML без отдельного AI-сервиса
 - разрешённая генеративная модель определяется существующим `ALFA_LLM_MODEL`;
-  собственная embedding/reranker-модель не добавляется
+  `RECOMMENDATIONS_LLM_MODEL` может выбирать другую разрешённую модель для извлечения
+- numpy 2.5.4 — BSD-3-Clause, векторные операции локального энкодера
+- onnxruntime 1.31.0 — MIT, инференс на CPU
+- tokenizers 0.23.3 — Apache-2.0, локальная токенизация без выполнения кода из репозитория модели
+- новые транзитивные пакеты: flatbuffers, protobuf, huggingface-hub, hf-xet,
+  filelock, fsspec, tqdm (версии в lock); API и автозагрузка Hugging Face не вызываются
+
+Предобученный [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
+имеет лицензию MIT в model card. Локально используется квантованный ONNX-экспорт
+[Xenova/multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78),
+ревизия `761b726dd34fb83930e26aab4e9ac3899aa1fa78`. Веса и tokenizer не включены в Git;
+скачиваются явно с проверкой SHA-256. Это энкодер поиска, не генеративная LLM.
+Методика, размеры и ограничения — в [документации](docs/recommendations/embeddings.md).
 
 Транзитивные зависимости зафиксированы в lock. Образ API ставит прямой список
 `requirements.txt`, не `requirements.lock`; код агента к ASGI-приложению пока не подключён.
@@ -52,6 +68,7 @@ CSV компаний из материалов кейса и публичные 
 - httpx 0.28.1
 - ruff 0.14.2
 - mypy 1.18.2
+- rust-just 1.59.0 — локальная программа `just`, запуск общих проверок
 
 ## Страницы
 
@@ -87,8 +104,8 @@ CSV компаний из материалов кейса и публичные 
 
 ## Чего нет
 
-- Локальные embedding/reranker-модели не подключены; список разрешённых генеративных
-  моделей и адреса шлюза приведены в [docs/llm-gateway.md](docs/llm-gateway.md).
+- Собственный рекомендатель на размеченных компанией примерах не обучался.
+  Список разрешённых генеративных моделей и адреса шлюза — [docs/agent/llm-gateway.md](docs/agent/llm-gateway.md).
 - Обезличенные CSV кейса импортируются явно; исходные данные предоставлены командой
   и не распространяются в репозитории. Дата среза и единицы выручки не подтверждены.
 - Публичные источники: https://www.cbr.ru/news/ и https://www.interfax.ru/.

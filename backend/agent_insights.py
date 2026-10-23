@@ -1,0 +1,182 @@
+"""Карточки из сохранённых разборов агента.
+
+Лента по-прежнему начинается с рекомендаций. Если для того же события есть
+завершённый запуск этой компании и этого направления, вместо короткой карточки
+отдаётся разбор из `completed_run_to_insight`. Модель отсюда не вызывается.
+"""
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import psycopg
+from pydantic import ValidationError
+
+from agent.contracts import AudienceRole
+from agent.run_records import RunSnapshot
+from backend.agent_adapter import SourceMetadata, completed_run_to_insight
+from backend.database import database_url, ensure_password
+from backend.feed import as_role, recommendation_items
+from backend.models import Insight, SourceDocument
+from recommendations.models import SourceRecord
+from recommendations.service import RecommendationService
+from recommendations.storage import PostgresRepository
+
+SourceReader = Callable[[str], SourceRecord]
+
+
+@dataclass(frozen=True)
+class PublishedInsight:
+    event_id: str
+    insight: Insight
+    sources: tuple[SourceDocument, ...]
+
+
+def agent_database_url() -> str | None:
+    value = os.environ.get("ALFA_AGENT_DATABASE_URL", "").strip()
+    if value:
+        return value
+    return database_url()
+
+
+def merge_feed(recommended: list[Insight], published: list[PublishedInsight]) -> list[Insight]:
+    """Рекомендация остаётся, пока для её события нет завершённого разбора."""
+
+    by_event: dict[str, PublishedInsight] = {}
+    for item in published:
+        by_event.setdefault(item.event_id, item)
+    if not recommended:
+        return [item.insight for item in by_event.values()]
+    merged: list[Insight] = []
+    for card in recommended:
+        replacement = by_event.get(card.id)
+        merged.append(replacement.insight if replacement is not None else card)
+    return merged
+
+
+def project_snapshot(
+    snapshot: RunSnapshot, role: AudienceRole, read_source: SourceReader
+) -> PublishedInsight | None:
+    context = snapshot.result.context
+    if snapshot.input_context.audience_role != role or context.event.event_id == "":
+        return None
+    news_source_id = next(
+        (fact.source_id for fact in context.event.facts if fact.kind == "event_fact"),
+        "",
+    )
+    if not news_source_id:
+        return None
+    fragments = {
+        fact.id: fact
+        for fact in (*context.company.facts, *context.event.facts, *context.bank_materials)
+    }
+    cited: set[str] = set()
+    if snapshot.result.draft is not None:
+        for claim in snapshot.result.draft.claims:
+            for citation in claim.citations:
+                fragment = fragments.get(citation.evidence_id)
+                if fragment is not None:
+                    cited.add(fragment.source_id)
+    catalogue: dict[str, SourceMetadata] = {}
+    try:
+        for source_id in cited:
+            record = read_source(source_id)
+            published = record.published_at.date() if record.published_at is not None else None
+            url = record.url if record.url and record.url.startswith("https://") else None
+            catalogue[source_id] = SourceMetadata(
+                source_id=record.source_id,
+                title=record.title,
+                kind=record.kind,
+                published_at=published,
+                url=url,
+            )
+        bundle = completed_run_to_insight(
+            snapshot,
+            company_id=context.company.company_id,
+            audience_role=role,
+            news_source_id=news_source_id,
+            sources=catalogue,
+        )
+    except (KeyError, ValidationError, ValueError):
+        return None
+    return PublishedInsight(
+        event_id=context.event.event_id,
+        insight=bundle.insight,
+        sources=bundle.sources,
+    )
+
+
+def _snapshots(company_id: str) -> list[RunSnapshot]:
+    url = agent_database_url()
+    if url is None or not company_id or company_id.startswith("company-"):
+        return []
+    ensure_password()
+    try:
+        with psycopg.connect(url, connect_timeout=5) as connection:
+            rows = connection.execute(
+                "SELECT payload::text FROM agent_analysis.runs "
+                "WHERE company_id = %s AND status = 'finalized' "
+                "ORDER BY completed_at DESC LIMIT 30",
+                (company_id,),
+            ).fetchall()
+    except psycopg.Error:
+        return []
+    snapshots: list[RunSnapshot] = []
+    for row in rows:
+        if not isinstance(row[0], str):
+            continue
+        try:
+            snapshots.append(RunSnapshot.model_validate_json(row[0]))
+        except ValidationError:
+            continue
+    return snapshots
+
+
+def _reader() -> SourceReader | None:
+    url = database_url()
+    if url is None:
+        return None
+    repository = PostgresRepository(url)
+    service = RecommendationService(repository)
+
+    def read_source(source_id: str) -> SourceRecord:
+        return service.get_source(source_id)
+
+    return read_source
+
+
+def published_insights(company_id: str | None, direction_id: str) -> list[PublishedInsight]:
+    role = as_role(direction_id)
+    reader = _reader()
+    if role is None or reader is None or not company_id:
+        return []
+    published: list[PublishedInsight] = []
+    for snapshot in _snapshots(company_id):
+        item = project_snapshot(snapshot, role, reader)
+        if item is not None:
+            published.append(item)
+    return published
+
+
+def feed_items(company_id: str | None, direction_id: str) -> list[Insight]:
+    return merge_feed(
+        recommendation_items(company_id, direction_id),
+        published_insights(company_id, direction_id),
+    )
+
+
+def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> Insight | None:
+    for item in feed_items(company_id, direction_id):
+        if item.id == insight_id:
+            return item
+    return None
+
+
+def source_for(
+    company_id: str | None, direction_id: str, source_id: str
+) -> SourceDocument | None:
+    for item in published_insights(company_id, direction_id):
+        for document in item.sources:
+            if document.id == source_id:
+                return document
+    return None

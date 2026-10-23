@@ -72,6 +72,7 @@ class InsightFeed(ApiModel):
 
     cards: tuple[InsightCard, ...]
     next_cursor: str | None = Field(default=None, alias="nextCursor")
+    notice: str | None = None
 
 
 class Insight(InsightCard):

@@ -29,8 +29,10 @@ services:
       ALFA_LLM_API_KEY: ${ALFA_LLM_API_KEY:-}
       ALFA_LLM_BASE_URL: ${ALFA_LLM_BASE_URL:-https://changellenge.up.railway.app/v1}
       ALFA_LLM_MODEL: ${ALFA_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
-      ALFA_LLM_MAX_OUTPUT_TOKENS: ${ALFA_LLM_MAX_OUTPUT_TOKENS:-2048}
+      RECOMMENDATIONS_LLM_MODEL: ${RECOMMENDATIONS_LLM_MODEL:-google/gemma-4-26b-a4b-it}
+      ALFA_LLM_MAX_OUTPUT_TOKENS: ${ALFA_LLM_MAX_OUTPUT_TOKENS:-4096}
       ALFA_LLM_TIMEOUT_SECONDS: ${ALFA_LLM_TIMEOUT_SECONDS:-30}
+      ALFA_LLM_USAGE_DIR: /tmp/llm-usage
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,5 +64,100 @@ services:
     command: ["python", "-m", "backend", "import-catalog", "/catalog"]
     restart: "no"
 
+  news-import:
+    profiles: ["news"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      RECOMMENDATIONS_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+      ALFA_LLM_API_KEY: ${ALFA_LLM_API_KEY:-}
+      ALFA_LLM_BASE_URL: ${ALFA_LLM_BASE_URL:-https://changellenge.up.railway.app/v1}
+      ALFA_LLM_MODEL: ${ALFA_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
+      RECOMMENDATIONS_LLM_MODEL: ${RECOMMENDATIONS_LLM_MODEL:-google/gemma-4-26b-a4b-it}
+      ALFA_LLM_MAX_OUTPUT_TOKENS: ${ALFA_LLM_MAX_OUTPUT_TOKENS:-2048}
+      ALFA_LLM_TIMEOUT_SECONDS: ${ALFA_LLM_TIMEOUT_SECONDS:-30}
+      ALFA_LLM_USAGE_DIR: /tmp/llm-usage
+      NEWS_LIMIT: ${NEWS_LIMIT:-20}
+      NEWS_MAX_LLM_CALLS: ${NEWS_MAX_LLM_CALLS:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        python -m recommendations init-db
+        python -m recommendations collect-news --sources cbr interfax --limit "$$NEWS_LIMIT"
+        if [ -z "$$ALFA_LLM_API_KEY" ]; then
+          echo "Статьи сохранены. Для извлечения событий укажите ALFA_LLM_API_KEY в .env и повторите команду."
+          exit 0
+        fi
+        python -m recommendations update-news --sources cbr interfax --limit "$$NEWS_LIMIT" --max-llm-calls "$$NEWS_MAX_LLM_CALLS"
+    restart: "no"
+
+  agent-review:
+    profiles: ["agent"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      RECOMMENDATIONS_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      ALFA_AGENT_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+      ALFA_LLM_API_KEY: ${ALFA_LLM_API_KEY:-}
+      ALFA_LLM_BASE_URL: ${ALFA_LLM_BASE_URL:-https://changellenge.up.railway.app/v1}
+      ALFA_LLM_MODEL: ${ALFA_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
+      ALFA_LLM_MAX_OUTPUT_TOKENS: ${ALFA_LLM_MAX_OUTPUT_TOKENS:-4096}
+      ALFA_LLM_TIMEOUT_SECONDS: ${ALFA_LLM_TIMEOUT_SECONDS:-30}
+      ALFA_LLM_USAGE_DIR: /tmp/llm-usage
+      AGENT_COMPANY_ID: ${AGENT_COMPANY_ID:-}
+      AGENT_ROLE: ${AGENT_ROLE:-finance}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$ALFA_LLM_API_KEY" ]; then
+          echo "Укажите ALFA_LLM_API_KEY в .env. Разбор не запущен."
+          exit 1
+        fi
+        if [ -z "$$AGENT_COMPANY_ID" ]; then
+          echo "Укажите AGENT_COMPANY_ID в .env. Один запуск разбирает одну компанию и одно направление."
+          exit 1
+        fi
+        python -m agent init-db
+        python -m agent analyze-recommended --company-id "$$AGENT_COMPANY_ID" --role "$$AGENT_ROLE" --store-db --output-dir /tmp/agent-runs
+    restart: "no"
+
+  pdf-import:
+    profiles: ["pdf"]
+    build:
+      context: ./pdf_ingestion
+    image: alfa-news-insight/pdf-parser:local
+    user: "0:0"
+    init: true
+    cpus: "${PDF_CPUS:-2.0}"
+    mem_limit: "${PDF_MEMORY:-4g}"
+    environment:
+      DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+    volumes:
+      - ./pdf_ingestion/sources:/sources:ro
+      - pdf_prepared:/prepared
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command: >
+      alfa-pdf-db init &&
+      alfa-pdf-db prepare-directory /sources --output-dir /prepared &&
+      alfa-pdf-db import-directory /prepared
+    restart: "no"
+
 volumes:
   app_postgres_data:
+  pdf_prepared:

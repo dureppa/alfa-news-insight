@@ -29,7 +29,10 @@ function contrast(foreground: string, background: string) {
 describe("styles", () => {
   it("keeps white button text on the red button at or above 4.5:1", () => {
     const css = readStyles();
-    const button = css.match(/button\s*\{[^}]*background:\s*var\(--red-button\)[^}]*\}/)?.[0] ?? "";
+    const button =
+      css.match(
+        /button:where\(:not\(\[class\]\)\)\s*\{[^}]*background:\s*var\(--red-button\)[^}]*\}/,
+      )?.[0] ?? "";
     const background = css.match(/--red-button:\s*(#[0-9a-fA-F]{6})/)?.[1] ?? "";
     expect(button).toContain("background: var(--red-button)");
     expect(button).toMatch(/color:\s*white/);

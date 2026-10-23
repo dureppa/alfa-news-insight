@@ -1,9 +1,10 @@
 """Versioned matching and role preferences. These values are ordering, not probabilities."""
 
 from agent.contracts import AgentModel, AudienceRole
+from recommendations.evidence import has_currency_rate_evidence
 from recommendations.models import Channel, CompanyRecord, RelevanceReason, StoredEvent
 
-RULES_VERSION = "company-role-v2-coverage"
+RULES_VERSION = "company-role-v3-fx-evidence"
 
 
 class Rule(AgentModel):
@@ -81,6 +82,9 @@ def match_rules(
     role_reasons: list[RelevanceReason] = []
     strength = priority = 0
     details = event.details
+    # Previously materialized events must also pass the current semantic type gate.
+    if details.topic == "fx" and not has_currency_rate_evidence(details):
+        return 0, 0, (), ()
     if details.scope == "retail":
         return 0, 0, (), ()
     # Anonymized profiles cannot establish a relationship to a named entity.

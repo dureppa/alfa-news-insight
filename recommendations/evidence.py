@@ -40,6 +40,45 @@ RATE_PATTERNS: dict[RateKind, str] = {
     "loan": r"кредит|за[её]м|заимствован|лизинг|loan|lending",
     "deposit": r"депозит|вклад|deposit",
 }
+EVIDENCE_VERSION = "event-evidence-v2-fx"
+_CURRENCY = re.compile(
+    r"\b(?:рубл\w*|юан\w*|доллар\w*|евро|иен\w*|йен\w*|фунт\w*|франк\w*|"
+    r"лир\w*|рупи\w*|тенге|дирхам\w*|манат\w*|злот\w*|валют\w*|"
+    r"USD|EUR|CNY|RUB|JPY|GBP|CHF|TRY|INR|KZT|AED|USDRUB|CNYRUB|EURRUB)\b",
+    re.IGNORECASE,
+)
+_OTHER_ASSET = re.compile(
+    r"\b(?:brent|wti|нефт\w*|золот\w*|акци\w*|облигаци\w*|баррел\w*|"
+    r"сырь\w*|товар\w*|биткоин\w*|bitcoin|btc)\b",
+    re.IGNORECASE,
+)
+_FX_ACTION = re.compile(
+    r"курс\w*|укреп\w*|ослаб\w*|подорож\w*|подешев\w*|сниз\w*|"
+    r"вырос\w*|рост\w*|упал\w*|паден\w*|повыс\w*|торг\w*|котиров\w*|"
+    r"exchange\s+rate|strengthen\w*|weaken\w*",
+    re.IGNORECASE,
+)
+
+
+def has_currency_rate_evidence(event: ExtractedEvent) -> bool:
+    """Conservative FX gate: a dollar-denominated asset price is not a currency move.
+
+    Inspect the event subject and its own quote, not unrelated article paragraphs.
+    Unknown currency names are left for review rather than treated as supported FX.
+    Commodity names in a genuine currency quote can still explain the move.
+    """
+    if not _CURRENCY.search(event.subject.value) or _OTHER_ASSET.search(event.subject.value):
+        return False
+    quote = event.subject.quote
+    if not _CURRENCY.search(quote):
+        return False
+    # A static rate such as "USD/RUB — 90" also provides exchange-rate evidence.
+    currencies = {match.group().casefold() for match in _CURRENCY.finditer(quote)}
+    return bool(_FX_ACTION.search(quote)) or (
+        len(currencies) >= 2 and bool(re.search(r"\d", quote))
+    )
+
+
 KIND_TOPICS: dict[EventKind, Topic] = {
     "policy_rate": "interest_rate",
     "loan_rate": "interest_rate",

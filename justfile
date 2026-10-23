@@ -33,7 +33,8 @@ typecheck:
 test-backend:
     cd backend && ../.venv/bin/python -m pytest
 
-# Контракты и программная проверка агента; API-ключ и БД не нужны.
+# Контракты и программная проверка агента; API-ключ не нужен.
+# SQL-тестам дополнительно нужен AGENT_TEST_DATABASE_URL отдельной тестовой БД.
 test-agent:
     .venv/bin/python -m pytest agent/tests
 

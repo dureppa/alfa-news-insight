@@ -150,7 +150,7 @@ export function WelcomePage() {
             </p>
           ) : null}
           <Button type="submit" view="primary" size={56} block disabled={!canCreate}>
-            {copy.profileCreate}
+            {pending ? copy.profilePreparing : copy.profileCreate}
           </Button>
         </form>
       </section>

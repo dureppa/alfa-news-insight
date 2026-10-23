@@ -1,0 +1,144 @@
+"""Подбор новостей и один разбор в момент создания пользователя.
+
+Лента по-прежнему только читает базу. Этот модуль вызывается из
+`POST /api/profile`, когда выбрана компания каталога. Повтор для той же
+компании, направления и события модель не вызывает.
+"""
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+import httpx2
+import psycopg
+from dotenv import dotenv_values
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from pydantic import SecretStr
+
+from agent.contracts import AudienceRole
+from agent.gateway import LangChainGatewayModel
+from agent.local_run import analyze_prepared
+from agent.ports import ModelBudgetExceededError
+from agent.recommendations import recommendation_service, select_recommended_context
+from agent.settings import GatewaySettings
+from agent.storage import PostgresRunRepository
+from backend.database import database_url, ensure_password
+from backend.feed import as_role
+from recommendations.extraction import GatewayEventExtractor, update_articles
+from recommendations.news import NewsCollector
+from recommendations.settings import gateway_settings
+from recommendations.storage import Repository
+
+_NEWS_SOURCES = ("cbr", "interfax")
+_NEWS_LIMIT = 20
+_MAX_NEW_CALLS = 8
+
+
+def prepare_company(company_id: str, direction_id: str) -> None:
+    if not company_id or company_id.startswith("company-"):
+        return
+    role = as_role(direction_id)
+    if role is None:
+        return
+    _fill_env()
+    if database_url() is None or not os.environ.get("ALFA_LLM_API_KEY", "").strip():
+        return
+    ensure_password()
+    try:
+        asyncio.run(_prepare(company_id, role))
+    except ModelBudgetExceededError:
+        print("Общий бюджет ключа исчерпан. Подбор остановлен.", file=sys.stderr)
+    except Exception as error:
+        print(f"Подбор новостей не завершился: {type(error).__name__}", file=sys.stderr)
+
+
+def _run_dir() -> Path:
+    path = Path(os.environ.get("AGENT_RUN_DIR", "").strip() or "agent/data/runs")
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".write-probe"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+    except OSError:
+        path = Path("/tmp/agent-runs")
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _fill_env() -> None:
+    for key, value in dotenv_values(".env").items():
+        if value and not os.environ.get(key, "").strip():
+            os.environ[key] = value
+
+
+def _dsn() -> str:
+    raw = os.environ.get("ALFA_AGENT_DATABASE_URL", "").strip() or (database_url() or "")
+    params = conninfo_to_dict(raw)
+    if "password" not in params and os.environ.get("PGPASSWORD"):
+        params["password"] = os.environ["PGPASSWORD"]
+    params.setdefault("connect_timeout", "5")
+    return make_conninfo("", **params)
+
+
+def _review_saved(company_id: str, event_id: str, role: AudienceRole) -> bool:
+    try:
+        with psycopg.connect(_dsn()) as connection:
+            row = connection.execute(
+                "SELECT 1 FROM agent_analysis.runs "
+                "WHERE company_id = %s AND event_id = %s AND status = 'finalized' "
+                "AND payload #>> '{input_context,audience_role}' = %s "
+                "LIMIT 1",
+                (company_id, event_id, role),
+            ).fetchone()
+    except psycopg.Error:
+        return False
+    return row is not None
+
+
+async def _prepare(company_id: str, role: AudienceRole) -> None:
+    service = recommendation_service(os.environ)
+    ranked = await asyncio.to_thread(service.recommend_events, company_id, role, limit=1)
+    if not ranked.events:
+        await _collect_and_extract(service.repository)
+        ranked = await asyncio.to_thread(service.recommend_events, company_id, role, limit=1)
+    if not ranked.events:
+        print(
+            f"Для компании {company_id} подходящих событий нет. Разбор не запускался.",
+            file=sys.stderr,
+        )
+        return
+    event_id = ranked.events[0].event_id
+    if _review_saved(company_id, event_id, role):
+        return
+    context = await select_recommended_context(service, company_id, role)
+    if context is None:
+        return
+    repository = PostgresRunRepository(SecretStr(_dsn()))
+    await repository.initialize()
+    _result_path, saved = await analyze_prepared(
+        GatewaySettings.from_env(),
+        context,
+        _run_dir(),
+        repository=repository,
+    )
+    print(
+        f"Разбор компании {company_id} сохранён, статус {saved.result.status}.",
+        file=sys.stderr,
+    )
+
+
+async def _collect_and_extract(repository: Repository) -> None:
+    async with httpx2.AsyncClient(
+        headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"},
+        trust_env=False,
+    ) as client:
+        articles, _errors = await NewsCollector(client).collect(_NEWS_SOURCES, _NEWS_LIMIT)
+    settings = gateway_settings()
+    async with LangChainGatewayModel(settings) as gateway:
+        await update_articles(
+            repository,
+            GatewayEventExtractor(gateway, settings.model),
+            articles,
+            max_calls=_MAX_NEW_CALLS,
+        )
