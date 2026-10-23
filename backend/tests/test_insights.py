@@ -53,7 +53,8 @@ def test_feed_returns_cards_page_by_page(client, register):
     first = client.get("/api/insights")
     assert first.status_code == 200
     page = first.json()
-    assert list(page) == ["cards", "nextCursor"]
+    assert set(page) == {"cards", "nextCursor", "notice"}
+    assert page["notice"] is None
     assert [item["id"] for item in page["cards"]] == ["rate", "duty"]
     assert page["nextCursor"] == "duty"
 
@@ -431,6 +432,35 @@ def test_a_new_profile_starts_without_the_previous_marks(client):
     assert second.json()["favorites"] == []
     assert client.get("/api/insights/marks").json() == {"favorites": [], "usefulness": []}
     assert client.get("/api/profile").json()["id"] == second.json()["id"]
+
+
+def test_unmatched_events_replace_demo_cards(client, monkeypatch):
+    from backend.stubs import _stub
+
+    card = _stub(
+        "event:found",
+        "Отрасль",
+        "2026-10-21",
+        "Найденное событие",
+        "Кратко",
+        "Факт",
+        "Не совпало с компанией",
+        "Влияние",
+        None,
+        "Ограничение",
+        "ЦБ или Интерфакс",
+    )
+    monkeypatch.setattr("backend.app.database_url", lambda: "host=db")
+    monkeypatch.setattr("backend.app.feed_items", lambda *_args: [])
+    monkeypatch.setattr("backend.app.corpus_items", lambda: [card])
+
+    page = client.get("/api/insights", params={"directionId": "finance"})
+
+    assert page.status_code == 200
+    body = page.json()
+    assert [item["id"] for item in body["cards"]] == ["event:found"]
+    assert "нет новых событий" in body["notice"]
+    assert "rate" not in body["notice"]
 
 
 def test_company_search_waits_for_the_list(client):

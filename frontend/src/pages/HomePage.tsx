@@ -26,6 +26,7 @@ type ReadySnapshot = {
   cards: InsightCard[];
   nextCursor: string | null;
   partial: boolean;
+  notice: string | null;
 };
 
 type FeedSnapshot = ReadySnapshot | { attempt: number; profileKey: string; message: string };
@@ -69,6 +70,7 @@ export function HomePage() {
           cards: result.cards,
           nextCursor,
           partial: result.partial,
+          notice: result.notice,
         });
         followSearch(nextCursor, result.partial);
       })
@@ -188,9 +190,14 @@ export function HomePage() {
         <SearchIcon />
       </label>
       {failed ? <RetryNotice message={failed} onRetry={retry} /> : null}
+      {ready?.notice ? (
+        <p className="empty-note" role="status">
+          {ready.notice}
+        </p>
+      ) : null}
       {ready ? (
         ready.cards.length === 0 && !ready.partial ? (
-          <p className="empty-note">{copy.feedEmpty}</p>
+          ready.notice ? null : <p className="empty-note">{copy.feedEmpty}</p>
         ) : (
           <>
             {visible.length > 0 ? (

@@ -13,9 +13,12 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from backend.accounts import authenticate, get_user, register, update_profile
 from backend.agent_bridge import explain_selection
+from backend.agent_insights import feed_items, insight_for, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
-from backend.feed import recommendation_items
+from backend.database import database_url
+from backend.feed import UNMATCHED_NOTICE, corpus_insight, corpus_items
+from backend.live_prepare import prepare_company
 from backend.models import (
     ActionRecord,
     ApiModel,
@@ -217,9 +220,11 @@ def known_insight(
     if item is not None:
         return item
     company_id, _profile_role = profile_company(request)
-    for candidate in recommendation_items(company_id, role_id or _profile_role):
-        if candidate.id == insight_id:
-            return candidate
+    item = insight_for(company_id, role_id or _profile_role, insight_id)
+    if item is not None:
+        return item
+    if database_url() is not None:
+        return corpus_insight(insight_id)
     return None
 
 
@@ -368,6 +373,8 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
             direction_name=option.name,
         ),
     )
+    if company_key:
+        prepare_company(company_key, option.id)
     return profile_view(request, stored_id)
 
 
@@ -402,8 +409,11 @@ def save_service_rating(request: Request, body: ServiceRatingIn) -> DemoProfile 
 
 
 @app.get("/api/sources/{source_id}", response_model=SourceDocument)
-def source(source_id: str) -> SourceDocument | JSONResponse:
+def source(request: Request, source_id: str) -> SourceDocument | JSONResponse:
     item = get_source(source_id)
+    if item is None:
+        company_id, role_id = profile_company(request)
+        item = source_for(company_id, role_id, source_id)
     if item is None:
         return error("Такой источник не найден.", 404)
     return item
@@ -420,9 +430,14 @@ def insights(
         return direction
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
-    recommended = recommendation_items(company_id, role_id)
+    recommended = feed_items(company_id, role_id)
+    notice: str | None = None
     if recommended:
         page = slice_feed(recommended, cursor.strip())
+    elif database_url() is not None:
+        found = corpus_items()
+        page = slice_feed(found, cursor.strip())
+        notice = UNMATCHED_NOTICE
     else:
         page = insight_page(direction, cursor.strip())
     if page is None:
@@ -431,6 +446,7 @@ def insights(
     return InsightFeed(
         cards=tuple(as_card(item) for item in cards),
         next_cursor=next_cursor,
+        notice=notice,
     )
 
 
