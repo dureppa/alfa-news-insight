@@ -5,6 +5,7 @@
 отдаётся разбор из `completed_run_to_insight`. Модель отсюда не вызывается.
 """
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
 
 SourceReader = Callable[[str], SourceRecord]
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -97,7 +99,12 @@ def project_snapshot(
             news_source_id=news_source_id,
             sources=catalogue,
         )
-    except (KeyError, ValidationError, ValueError):
+    except (KeyError, ValidationError, ValueError) as error:
+        logger.warning(
+            "agent_insight_projection_failed run=%s error=%s",
+            snapshot.run_id,
+            type(error).__name__,
+        )
         return None
     return PublishedInsight(
         event_id=context.event.event_id,
@@ -119,7 +126,8 @@ def _snapshots(company_id: str) -> list[RunSnapshot]:
                 "ORDER BY completed_at DESC LIMIT 30",
                 (company_id,),
             ).fetchall()
-    except psycopg.Error:
+    except psycopg.Error as error:
+        logger.warning("agent_insight_storage_unavailable error=%s", type(error).__name__)
         return []
     snapshots: list[RunSnapshot] = []
     for row in rows:
@@ -128,6 +136,7 @@ def _snapshots(company_id: str) -> list[RunSnapshot]:
         try:
             snapshots.append(RunSnapshot.model_validate_json(row[0]))
         except ValidationError:
+            logger.warning("agent_insight_snapshot_invalid")
             continue
     return snapshots
 
@@ -166,9 +175,15 @@ def feed_items(company_id: str | None, direction_id: str) -> list[Insight]:
 
 
 def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> Insight | None:
-    for item in feed_items(company_id, direction_id):
-        if item.id == insight_id:
-            return item
+    # A recommendation's event URL can be opened before a run exists. Resolve that
+    # same URL to the ready analysis once available, within the current scope.
+    # Direct run links must also survive changes in the recommendation ranking.
+    for published in published_insights(company_id, direction_id):
+        if insight_id in (published.insight.id, published.event_id):
+            return published.insight
+    for card in recommendation_items(company_id, direction_id):
+        if card.id == insight_id:
+            return card
     return None
 
 
