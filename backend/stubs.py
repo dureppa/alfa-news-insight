@@ -33,10 +33,11 @@ def _stub(
     hypothesis: str,
     check_next: str | None,
     limitations: str,
+    source_name: str = "Демо-источник",
 ) -> Insight:
     return Insight(
         id=insight_id,
-        fields=_card(impact_kind, happened_at, title, summary, "Демо-источник"),
+        fields=_card(impact_kind, happened_at, title, summary, source_name),
         sections=_sections(
             fact,
             why_company,

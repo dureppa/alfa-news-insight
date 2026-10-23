@@ -195,6 +195,7 @@ export type FeedLoad = {
   cards: InsightCard[];
   partial: boolean;
   nextCursor: string | null;
+  notice: string | null;
 };
 
 export type InsightLoad =
@@ -270,7 +271,7 @@ export async function fetchInsights(directionId: string, cursor = ""): Promise<F
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new ApiError(copy.cardsMissing);
   }
-  const record = data as { cards?: unknown; nextCursor?: unknown };
+  const record = data as { cards?: unknown; nextCursor?: unknown; notice?: unknown };
   if (!Array.isArray(record.cards)) {
     throw new ApiError(copy.cardsMissing);
   }
@@ -290,7 +291,8 @@ export async function fetchInsights(directionId: string, cursor = ""): Promise<F
   }
   const nextCursor =
     typeof record.nextCursor === "string" && record.nextCursor ? record.nextCursor : null;
-  return { cards, partial: skipped > 0, nextCursor: skipped > 0 ? null : nextCursor };
+  const notice = typeof record.notice === "string" && record.notice ? record.notice : null;
+  return { cards, partial: skipped > 0, nextCursor: skipped > 0 ? null : nextCursor, notice };
 }
 
 export async function fetchInsight(id: string, directionId: string): Promise<InsightLoad> {
