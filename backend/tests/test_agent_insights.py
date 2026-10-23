@@ -113,7 +113,6 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
 
     monkeypatch.setattr("backend.app.profile_company", lambda request: (company, "finance"))
     monkeypatch.setattr("backend.app.database_url", lambda: "configured")
-    monkeypatch.setattr("backend.app.corpus_insight", lambda key: raw if key == event_id else None)
     monkeypatch.setattr("backend.agent_insights.recommendation_items", recommendations)
     monkeypatch.setattr("backend.agent_insights._snapshots", snapshots)
     monkeypatch.setattr("backend.agent_insights._reader", lambda: read_source)

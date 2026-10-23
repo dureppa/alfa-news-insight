@@ -434,33 +434,23 @@ def test_a_new_profile_starts_without_the_previous_marks(client):
     assert client.get("/api/profile").json()["id"] == second.json()["id"]
 
 
-def test_unmatched_events_replace_demo_cards(client, monkeypatch):
-    from backend.stubs import _stub
-
-    card = _stub(
-        "event:found",
-        "Отрасль",
-        "2026-10-21",
-        "Найденное событие",
-        "Кратко",
-        "Факт",
-        "Не совпало с компанией",
-        "Влияние",
-        None,
-        "Ограничение",
-        "ЦБ или Интерфакс",
-    )
+def test_no_personal_recommendations_show_an_empty_feed(client, monkeypatch):
     monkeypatch.setattr("backend.app.database_url", lambda: "host=db")
     monkeypatch.setattr("backend.app.feed_items", lambda *_args: [])
-    monkeypatch.setattr("backend.app.corpus_items", lambda: [card])
+    monkeypatch.setattr("backend.app.insight_for", lambda *_args: None)
 
     page = client.get("/api/insights", params={"directionId": "finance"})
 
     assert page.status_code == 200
-    body = page.json()
-    assert [item["id"] for item in body["cards"]] == ["event:found"]
-    assert "нет новых событий" in body["notice"]
-    assert "rate" not in body["notice"]
+    assert page.json() == {
+        "cards": [],
+        "nextCursor": None,
+        "notice": "Пока нет подходящих рекомендаций для вашей компании и выбранного направления. "
+        "После обновления новостей проверьте ленту ещё раз.",
+    }
+    # An old corpus-only link must not bypass the personal feed.
+    detail = client.get("/api/insights/event:unmatched", params={"directionId": "finance"})
+    assert detail.status_code == 404
 
 
 def test_company_search_waits_for_the_list(client):

@@ -40,7 +40,7 @@ def test_extraction_uses_shared_gateway_and_records_its_prompt_version(tmp_path:
         data = json.loads(payload["messages"][1]["content"])
         assert data["fragments"][0] == {"id": 1, "text": item.source.text}
         assert "text" not in data
-        assert payload["max_tokens"] == 2048
+        assert payload["max_tokens"] == 4096
         return httpx2.Response(
             200,
             json={

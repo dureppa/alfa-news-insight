@@ -145,6 +145,22 @@ describe("pages", () => {
     expect(screen.getByPlaceholderText("Поиск новости")).toBeInTheDocument();
   });
 
+  it("shows the personal empty-state notice without unrelated news cards", async () => {
+    const notice = "Пока нет подходящих рекомендаций для вашей компании и выбранного направления.";
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights") return json({ cards: [], nextCursor: null, notice });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/home");
+
+    expect(await screen.findByText(notice)).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("link", { name: /Ставка/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Ниже все события, которые нашлись в этих источниках."),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps a favorite and a news rating across the feed and the insight", async () => {
     vi.stubGlobal(
       "fetch",
