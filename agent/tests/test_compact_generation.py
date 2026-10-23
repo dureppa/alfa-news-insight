@@ -283,3 +283,51 @@ def test_scripted_verify_keeps_valid_conditional_channel(
     result = asyncio.run(run_agent(context, model_for(conditional), ScriptedTools()))
     assert result.status == "finalized" and result.draft == conditional
     assert not result.correction_used and result.model_calls == 3
+
+
+@pytest.mark.parametrize("error_persists", [False, True])
+@pytest.mark.parametrize(
+    ("code", "bad_text"),
+    [
+        (
+            "CL_PRODUCT_LOA_MARK",
+            "Новые кредитные предложения — условия размещения средств компании.",
+        ),
+        (
+            "CL_PRODUCT_DEP_MARK",
+            "Доходность нового депозита может быть ниже доходности действующего договора компании.",
+        ),
+    ],
+)
+def test_semantic_text_error_does_not_hide_behind_correct_mechanism(
+    context: AgentContext, draft: AnalysisDraft, error_persists: bool, code: str, bad_text: str
+) -> None:
+    # Scripted semantics: grounding cannot detect these saved ANALYZE failure shapes.
+    context, corrected = contract_draft(context, draft, code)
+    claims = tuple(
+        claim.model_copy(update={"text": bad_text}) if claim.kind == "interpretation" else claim
+        for claim in corrected.claims
+    )
+    bad = AnalysisDraft(hypotheses=corrected.hypotheses, claims=claims)
+    assert verify_grounding(context, bad).passed
+    diagnostic = VerifyDecision(
+        action="revise_analysis",
+        reason="claim:interpretation: убрать подмену стороны сделки или неизвестной базы сравнения.",
+    )
+    model = model_for(
+        bad,
+        drafts=(bad, bad if error_persists else corrected),
+        reviews=(
+            ReviewResult(decision=diagnostic),
+            ReviewResult(
+                decision=diagnostic
+                if error_persists
+                else VerifyDecision(action="finalize", reason="Scripted approval")
+            ),
+        ),
+    )
+    result = asyncio.run(run_agent(context, model, ScriptedTools()))
+    assert result.correction_used and result.model_calls == 5 and result.tool_calls == 0
+    assert model.feedbacks[1] is not None and model.feedbacks[1].decision == diagnostic
+    assert result.status == ("insufficient_data" if error_persists else "finalized")
+    assert result.draft == (None if error_persists else corrected)

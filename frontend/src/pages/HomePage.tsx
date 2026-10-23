@@ -197,7 +197,9 @@ export function HomePage() {
       ) : null}
       {ready ? (
         ready.cards.length === 0 && !ready.partial ? (
-          ready.notice ? null : <p className="empty-note">{copy.feedEmpty}</p>
+          ready.notice ? null : (
+            <p className="empty-note">{copy.feedEmpty}</p>
+          )
         ) : (
           <>
             {visible.length > 0 ? (
