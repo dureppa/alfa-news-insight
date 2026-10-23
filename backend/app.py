@@ -11,13 +11,14 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
+from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
-from backend.agent_bridge import explain_selection
+from backend.agent_bridge import ExplanationUnavailableError, explain_selection
 from backend.agent_insights import feed_items, insight_for, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
-from backend.feed import UNMATCHED_NOTICE, corpus_insight, corpus_items
+from backend.feed import UNMATCHED_NOTICE
 from backend.live_prepare import prepare_company
 from backend.models import (
     ActionRecord,
@@ -223,8 +224,6 @@ def known_insight(
     item = insight_for(company_id, role_id or _profile_role, insight_id)
     if item is not None:
         return item
-    if database_url() is not None:
-        return corpus_insight(insight_id)
     return None
 
 
@@ -435,8 +434,7 @@ def insights(
     if recommended:
         page = slice_feed(recommended, cursor.strip())
     elif database_url() is not None:
-        found = corpus_items()
-        page = slice_feed(found, cursor.strip())
+        page = slice_feed([], cursor.strip())
         notice = UNMATCHED_NOTICE
     else:
         page = insight_page(direction, cursor.strip())
@@ -518,10 +516,28 @@ def insight_explain(
         return error("Фрагмент пустой.", 400)
     if len(fragment) > 400:
         return error("Фрагмент слишком длинный.", 400)
-    if insight_title(request, insight_id) is None:
+    _company_id, role_id = profile_company(request)
+    option = find_option(DIRECTIONS, role_id)
+    direction = option.name if option else "Финансы"
+    item = known_insight(request, insight_id, direction, role_id)
+    if item is None:
         return error("Такой карточки нет.", 404)
-    company_id, role_id = profile_company(request)
-    return FragmentOut(explanation=explain_selection(fragment, company_id, insight_id, role_id))
+    blocks = tuple(
+        dict.fromkeys(
+            section.body
+            for section in item.sections
+            if section.body and fragment in normalize_selection(section.body)
+        )
+    )
+    if len(blocks) != 1:
+        return error("Выделение должно однозначно относиться к одному блоку разбора.", 400)
+    if len(blocks[0]) > 12000:
+        return error("Блок слишком длинный для уточнения.", 400)
+    selection = ExplanationRequest(fragment=fragment, block_text=blocks[0])
+    try:
+        return FragmentOut(explanation=explain_selection(selection))
+    except ExplanationUnavailableError as exc:
+        return error(str(exc), 503)
 
 
 @app.get("/api/insights/{insight_id}", response_model=Insight)

@@ -11,7 +11,7 @@ from openai import APIStatusError, AuthenticationError
 from pydantic import SecretStr, ValidationError
 
 from agent.__main__ import main
-from agent.contracts import AgentContext, AnalysisDraft, SourceFragment
+from agent.contracts import AgentContext, AnalysisDraft, AudienceRole, SourceFragment
 from agent.debug import DebugEvent, DebugLoggingError
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.gateway import CallUsage, LangChainGatewayModel
@@ -19,6 +19,7 @@ from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.ports import ModelBudgetExceededError, ModelOutputError
 from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, PRIMARY_BASE_URL, RESERVE_BASE_URL, GatewaySettings
+from agent.tests.test_runner import ScriptedTools
 from agent.usage import UsageJournal, UsagePersistenceError, UsageRecord
 
 TEST_KEY = "sk-unit-test-not-a-real-key"
@@ -88,9 +89,11 @@ def test_smoke_uses_only_the_selected_gateway_and_a_small_token_limit(base_url: 
     assert TEST_KEY not in usage.model_dump_json()
 
 
+@pytest.mark.parametrize("role", ["finance", "management", "risk"])
 def test_three_adapter_phases_execute_the_actual_controller(
-    context: AgentContext, draft: AnalysisDraft
+    context: AgentContext, draft: AnalysisDraft, role: AudienceRole
 ) -> None:
+    context = context.model_copy(update={"audience_role": role})
     plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
     review = ReviewResult.model_validate(
         {"decision": {"action": "finalize", "reason": "Synthetic review"}}
@@ -116,6 +119,7 @@ def test_three_adapter_phases_execute_the_actual_controller(
         payload = json.loads(request.content)
         requests.append(payload)
         assert payload["max_tokens"] == settings().max_output_tokens
+        assert json.loads(payload["messages"][1]["content"])["context"]["audience_role"] == role
         return response(outputs[len(requests) - 1])
 
     class UnusedTools:
@@ -140,12 +144,67 @@ def test_three_adapter_phases_execute_the_actual_controller(
         assert len({record.call_id for record in records}) == 3
         assert all(record.model == DEFAULT_MODEL for record in records)
         assert result.status == "finalized"
+        assert result.context.audience_role == role
         assert result.draft == draft and result.model_calls == 3
 
     asyncio.run(scenario())
 
     assert len(requests) == 3
     assert [usage.stage for usage in usages] == ["PLAN", "ANALYZE", "VERIFY"]
+
+
+def test_complete_review_diagnostic_reaches_the_single_analysis_correction(
+    context: AgentContext, draft: AnalysisDraft
+) -> None:
+    plan = AnalysisPlan(action="analyze", reason="Synthetic plan", hypotheses=draft.hypotheses)
+    first = InterpretationOutput(mechanism="Synthetic mechanism", text="Synthetic error")
+    corrected = InterpretationOutput(mechanism="Synthetic mechanism", text="Synthetic correction")
+    action = " Действие: удалить неподтверждённое утверждение, сохранив неизвестные условия."
+    reason = "Н" * (647 - len(action)) + action
+    outputs = [
+        plan.model_dump_json(),
+        first.model_dump_json(),
+        ReviewOutput(action="revise_analysis", reason=reason).model_dump_json(),
+        corrected.model_dump_json(),
+        ReviewOutput(action="finalize", reason="Scripted approval").model_dump_json(),
+    ]
+    requests: list[dict[str, object]] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if len(requests) == 4:
+            data = json.loads(payload["messages"][1]["content"])
+            assert data["feedback"]["decision"]["reason"] == reason
+            assert data["context"] == context.model_dump(mode="json")
+            assert data["previous_draft"] == assemble_draft(context, plan, first).model_dump(
+                mode="json"
+            )
+        return response(outputs[len(requests) - 1])
+
+    async def scenario() -> None:
+        tools = ScriptedTools()
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle)
+        ) as model:
+            result = await run_agent(context, model, tools)
+        assert result.status == "finalized" and result.correction_used
+        assert result.model_calls == 5 and result.tool_calls == 0
+        assert result.draft == assemble_draft(context, plan, corrected)
+        records = [
+            UsageRecord.model_validate_json(line)
+            for line in model.usage_journal.path.read_text().splitlines()
+        ]
+        assert [record.stage for record in records] == [
+            "PLAN",
+            "ANALYZE",
+            "VERIFY",
+            "ANALYZE",
+            "VERIFY",
+        ]
+
+    asyncio.run(scenario())
+    assert len(requests) == 5
 
 
 def test_document_text_is_data_and_sdk_environment_cannot_redirect_the_key(
@@ -629,3 +688,48 @@ def test_cli_debug_flag_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("agent.__main__._check", check)
     assert main(["check-api", "--debug-llm"]) == 0
     assert seen == [True]
+
+
+@pytest.mark.parametrize("length", [647, 1200, 1201])
+def test_review_length_bound_preserves_feedback_or_rejects_without_retry(
+    context: AgentContext,
+    draft: AnalysisDraft,
+    length: int,
+) -> None:
+    calls = 0
+    usages: list[CallUsage] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        data = json.loads(request.content)
+        # Wire instruction and context are distinct; source text is unchanged.
+        assert json.loads(data["messages"][1]["content"])["context"] == context.model_dump(
+            mode="json"
+        )
+        assert '"maxLength": 1200' in data["messages"][0]["content"]
+        return response(json.dumps({"action": "revise_analysis", "reason": "x" * length}))
+
+    async def scenario() -> None:
+        async with LangChainGatewayModel(
+            settings(), transport=httpx2.MockTransport(handle), on_usage=usages.append
+        ) as model:
+            from agent.ports import ModelOutputError
+            from agent.verification import verify_grounding
+
+            if length > 1200:
+                with pytest.raises(ModelOutputError):
+                    await model.verify(context, draft, verify_grounding(context, draft))
+            else:
+                review = await model.verify(context, draft, verify_grounding(context, draft))
+                assert review.decision.action == "revise_analysis"
+                assert review.decision.reason == "x" * length
+            records = [
+                UsageRecord.model_validate_json(line)
+                for line in model.usage_journal.path.read_text().splitlines()
+            ]
+            assert len(records) == 1 and records[0].stage == "VERIFY"
+            assert records[0].total_tokens == 15
+
+    asyncio.run(scenario())
+    assert calls == len(usages) == 1

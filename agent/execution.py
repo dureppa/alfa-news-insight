@@ -81,8 +81,8 @@ class RunLimits(AgentModel):
     max_model_calls: Annotated[int, Field(strict=True, ge=1, le=5)] = 5
     max_tool_calls: Annotated[int, Field(strict=True, ge=1, le=8)] = 8
     max_context_chars: Annotated[int, Field(strict=True, ge=1)] = 40_000
-    call_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 30.0
-    run_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 90.0
+    call_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60.0
+    run_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 240.0
 
 
 class TraceEvent(AgentModel):

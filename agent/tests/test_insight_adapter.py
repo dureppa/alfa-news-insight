@@ -142,3 +142,106 @@ def test_grounding_is_rechecked_not_trusted_from_saved_flag(snapshot: RunSnapsho
 
 def test_export_is_deterministic(snapshot: RunSnapshot) -> None:
     assert export(snapshot) == export(snapshot)
+
+
+def test_actionable_checks_preserve_raw_gaps_sources_and_saved_draft(snapshot: RunSnapshot) -> None:
+    original = snapshot.model_dump_json()
+    draft = snapshot.result.draft
+    assert draft is not None
+    hypothesis = draft.hypotheses[0].model_copy(
+        update={
+            "missing_company_fields": (
+                "profile_as_of",
+                "тип ставки и дата пересмотра",
+                "revenue_unit",
+                "unknown_code",
+            ),
+        }
+    )
+    updated = snapshot.model_copy(
+        update={
+            "result": snapshot.result.model_copy(
+                update={
+                    "draft": draft.model_copy(update={"hypotheses": (hypothesis,)}),
+                }
+            ),
+        }
+    )
+    unchanged = updated.model_dump_json()
+    bundle = export(updated)
+    sections = {s.id: s for s in bundle.insight.sections}
+    assert sections["checkNext"].body is not None
+    assert sections["checkNext"].body.startswith("1. Если есть действующий договор")
+    assert sections["limitations"].body is not None
+    for gap in hypothesis.missing_company_fields:
+        assert gap not in sections["checkNext"].body
+    assert "тип ставки и дата пересмотра" in sections["limitations"].body
+    assert "когда обновлялись сведения" in sections["limitations"].body
+    assert "в каких единицах указана выручка" in sections["limitations"].body
+    assert "Не удалось уточнить один из параметров" in sections["limitations"].body
+    assert "profile_as_of" not in sections["limitations"].body
+    assert bundle.sources == export(snapshot).sources
+    assert bundle.bindings == export(snapshot).bindings
+    assert updated.model_dump_json() == unchanged
+    assert snapshot.model_dump_json() == original
+
+
+def test_client_labels_never_rewrite_raw_sources_or_bank_position(snapshot: RunSnapshot) -> None:
+    from agent.contracts import Citation, Claim
+
+    context = snapshot.result.context
+    draft = snapshot.result.draft
+    assert draft is not None
+    raw = "CL_PRODUCT_LEA_MARK: 1.0"
+    fact = context.company.facts[0].model_copy(update={"text": raw})
+    company = context.company.model_copy(update={"facts": (fact,)})
+    bank = SourceFragment(id="bank", source_id="pdf", kind="bank_position", text=raw)
+    context = context.model_copy(update={"company": company, "bank_materials": (bank,)})
+    claims = [
+        claim.model_copy(
+            update={
+                "text": raw if claim.kind == "interpretation" else claim.text,
+                "citations": tuple(
+                    citation.model_copy(update={"quote": raw})
+                    if citation.evidence_id == fact.id
+                    else citation
+                    for citation in claim.citations
+                ),
+            }
+        )
+        for claim in draft.claims
+    ]
+    claims.append(
+        Claim(
+            id="bank-claim",
+            kind="bank_position",
+            text=raw,
+            citations=(Citation(evidence_id=bank.id, quote=raw),),
+        ),
+    )
+    updated = snapshot.model_copy(
+        update={
+            "result": snapshot.result.model_copy(
+                update={
+                    "context": context,
+                    "draft": draft.model_copy(update={"claims": tuple(claims)}),
+                }
+            )
+        }
+    )
+    sources = catalogue(updated) | {
+        "pdf": SourceMetadata(source_id="pdf", title="Позиция банка", kind="bank_document")
+    }
+    original = updated.model_dump_json()
+    bundle = completed_run_to_insight(
+        updated,
+        company_id=context.company.company_id,
+        audience_role=context.audience_role,
+        news_source_id=context.event.facts[0].source_id,
+        sources=sources,
+    )
+    sections = {section.id: section for section in bundle.insight.sections}
+    assert sections["whyCompany"].body == "наличие лизинговых продуктов: отмечено в данных"
+    assert sections["bankPosition"].body == raw
+    assert any(source.excerpt == raw for source in bundle.sources)
+    assert updated.model_dump_json() == original

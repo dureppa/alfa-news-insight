@@ -15,6 +15,8 @@ from pydantic import field_validator
 from agent.contracts import AgentModel, AudienceRole, NonBlank
 from agent.run_records import RunSnapshot
 from agent.verification import verify_grounding
+from backend.agent_checks import hypothesis_checks
+from backend.agent_copy import client_analysis_text, client_limitations
 from backend.models import CardField, Evidence, Insight, Section, SourceDocument
 
 
@@ -130,7 +132,7 @@ def completed_run_to_insight(
         claims = [claim.text for claim in draft.claims if claim.kind == kind]
         return "\n\n".join(claims) if claims else None
 
-    mechanisms = "\n\n".join(h.mechanism for h in draft.hypotheses)
+    mechanisms = client_analysis_text("\n\n".join(h.mechanism for h in draft.hypotheses))
     missing = tuple(
         dict.fromkeys(field for h in draft.hypotheses for field in h.missing_company_fields)
     )
@@ -138,7 +140,7 @@ def completed_run_to_insight(
         dict.fromkeys(condition for h in draft.hypotheses for condition in h.conditions)
     )
     warnings = tuple(dict.fromkeys(w.message for w in verify_grounding(context, draft).warnings))
-    limitations = (*conditions, *(f"Неизвестно: {field}" for field in missing), *warnings)
+    interpretation = text("interpretation")
     fields = [
         CardField(id="impactKind", value="watch"),
         CardField(id="title", value=news.title),
@@ -155,14 +157,16 @@ def completed_run_to_insight(
         sections=(
             Section(id="whatHappened", body=text("event_fact"), evidence=evidence("event_fact")),
             Section(
-                id="whyCompany", body=text("interpretation"), evidence=evidence("company_fact")
+                id="whyCompany",
+                body=client_analysis_text(interpretation) if interpretation else None,
+                evidence=evidence("company_fact"),
             ),
             Section(id="impact", body=mechanisms, evidence=evidence("interpretation")),
             Section(
                 id="bankPosition", body=text("bank_position"), evidence=evidence("bank_position")
             ),
-            Section(id="checkNext", body="Уточнить: " + "; ".join(missing) if missing else None),
-            Section(id="limitations", body="\n".join(limitations) or None),
+            Section(id="checkNext", body=hypothesis_checks(draft.hypotheses)),
+            Section(id="limitations", body=client_limitations(conditions, missing, warnings)),
         ),
         followups=(),
     )

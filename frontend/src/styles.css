@@ -1402,3 +1402,6 @@ textarea:focus-visible {
     transform: none;
   }
 }
+.agent-text {
+  white-space: pre-line;
+}

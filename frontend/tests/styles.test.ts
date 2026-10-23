@@ -52,4 +52,8 @@ describe("styles", () => {
     );
     expect(css).toContain("prefers-reduced-motion");
   });
+
+  it("preserves separate lines in agent checks and limitations", () => {
+    expect(readStyles()).toMatch(/\.agent-text\s*\{[^}]*white-space:\s*pre-line/);
+  });
 });

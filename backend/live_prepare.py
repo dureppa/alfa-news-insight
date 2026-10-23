@@ -126,6 +126,12 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
         f"Разбор компании {company_id} сохранён, статус {saved.result.status}.",
         file=sys.stderr,
     )
+    if saved.result.error is not None:
+        print(
+            f"Ошибка разбора: stage={saved.result.error.stage} "
+            f"code={saved.result.error.code} run={saved.run_id}.",
+            file=sys.stderr,
+        )
 
 
 async def _collect_and_extract(repository: Repository) -> None:

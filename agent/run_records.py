@@ -51,7 +51,7 @@ class RunSnapshot(AgentModel):
                 record.run_id != self.run_id
                 or record.model != self.metadata.model
                 or record.prompt_version != self.metadata.prompt_version
-                or record.stage in {"CHECK_API", "EXTRACT"}
+                or record.stage in {"CHECK_API", "EXTRACT", "EXPLAIN"}
             ):
                 raise ValueError("Usage record belongs to another run or configuration")
         return self
