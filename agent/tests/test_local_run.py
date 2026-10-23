@@ -11,13 +11,53 @@ from pydantic import SecretStr
 
 from agent.__main__ import main
 from agent.contracts import AgentContext, AnalysisDraft
-from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
+from agent.execution import AnalysisPlan, FetchRequest, ReviewResult, RunLimits, RunResult
 from agent.gateway import LangChainGatewayModel
 from agent.generation import InterpretationOutput, ReviewOutput, assemble_draft
 from agent.local_run import PreparedContextTools, SavedRun, analyze_prepared
+from agent.ports import AnalysisModel, BankTools
+from agent.runner import run_agent
 from agent.settings import DEFAULT_MODEL, GatewaySettings
 from agent.storage import PostgresRunRepository, RunStorageError
 from agent.usage import UsageRecord
+
+
+def test_configured_gateway_timeout_reaches_the_actual_controller(
+    context: AgentContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured = GatewaySettings(
+        api_key=SecretStr("sk-offline-test"), usage_dir=tmp_path / "usage", timeout_seconds=75
+    )
+    assert (
+        GatewaySettings.from_env({"ALFA_LLM_API_KEY": "sk-offline-test"}).max_output_tokens == 4096
+    )
+    assert GatewaySettings.from_env({"ALFA_LLM_API_KEY": "sk-offline-test"}).timeout_seconds == 60
+
+    async def controller(
+        context: AgentContext, model: AnalysisModel, tools: BankTools, *, limits: RunLimits
+    ) -> RunResult:
+        assert limits.call_timeout_seconds == 75 and limits.run_timeout_seconds == 240
+        assert limits.max_model_calls == 5
+        return await run_agent(context, model, tools, limits=limits)
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        from agent.tests.test_gateway import response
+
+        assert json.loads(request.content)["max_tokens"] == 4096
+        return response('{"action":"not_relevant","reason":"Scripted terminal plan"}')
+
+    def factory(settings: GatewaySettings, *, bank_search_available: bool) -> LangChainGatewayModel:
+        return LangChainGatewayModel(
+            settings,
+            bank_search_available=bank_search_available,
+            transport=httpx2.MockTransport(handle),
+        )
+
+    monkeypatch.setattr("agent.local_run.run_agent", controller)
+    monkeypatch.setattr("agent.local_run.LangChainGatewayModel", factory)
+    _, saved = asyncio.run(analyze_prepared(configured, context, tmp_path / "runs"))
+    assert saved.result.status == "not_relevant" and saved.result.model_calls == 1
+    assert saved.metadata is not None and saved.metadata.max_output_tokens == 4096
 
 
 @pytest.mark.parametrize("store_mode", ["local", "postgres", "db_failure"])

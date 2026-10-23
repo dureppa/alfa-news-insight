@@ -1,19 +1,22 @@
 """Run an explicitly prepared context locally, without pretending search is connected."""
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 from agent import prompts
 from agent.contracts import AgentContext, AgentModel, SourceFragment
-from agent.execution import FetchRequest, RunResult
+from agent.execution import FetchRequest, RunLimits, RunResult
 from agent.gateway import LangChainGatewayModel
 from agent.run_records import RunMetadata, RunSnapshot
 from agent.runner import run_agent
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository, RunStorageError
 from agent.usage import UsageRecord
+
+logger = logging.getLogger(__name__)
 
 
 class PreparedContextTools:
@@ -63,10 +66,17 @@ async def analyze_prepared(
         await repository.check_ready()
     started_at = datetime.now(UTC)
     prompt_version = prompts.PROMPT_VERSION
+    limits = RunLimits(call_timeout_seconds=settings.timeout_seconds)
+    logger.info(
+        "[RUN] max_output_tokens=%d call_timeout_seconds=%s run_timeout_seconds=%s",
+        settings.max_output_tokens,
+        limits.call_timeout_seconds,
+        limits.run_timeout_seconds,
+    )
     async with LangChainGatewayModel(settings, bank_search_available=False) as model:
         path = output_dir / f"{model.usage_journal.run_id}.json"
         with path.open("x", encoding="utf-8") as output:
-            result = await run_agent(context, model, PreparedContextTools(context))
+            result = await run_agent(context, model, PreparedContextTools(context), limits=limits)
             saved = SavedRun(
                 run_id=model.usage_journal.run_id,
                 usage_file=str(model.usage_journal.path.resolve()),

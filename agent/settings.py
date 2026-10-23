@@ -31,8 +31,8 @@ class GatewaySettings(AgentModel):
     debug_llm: bool = False
     base_url: GatewayURL = PRIMARY_BASE_URL
     model: GatewayModelName = DEFAULT_MODEL
-    max_output_tokens: Annotated[int, Field(ge=64, le=4096)] = 2048
-    timeout_seconds: Annotated[float, Field(gt=0, le=90, allow_inf_nan=False)] = 30.0
+    max_output_tokens: Annotated[int, Field(ge=64, le=4096)] = 4096
+    timeout_seconds: Annotated[float, Field(gt=0, le=90, allow_inf_nan=False)] = 60.0
 
     @field_validator("api_key")
     @classmethod
@@ -57,7 +57,7 @@ class GatewaySettings(AgentModel):
                 "debug_llm": values.get("ALFA_LLM_DEBUG", "false"),
                 "base_url": values.get("ALFA_LLM_BASE_URL", PRIMARY_BASE_URL),
                 "model": values.get("ALFA_LLM_MODEL", DEFAULT_MODEL),
-                "max_output_tokens": values.get("ALFA_LLM_MAX_OUTPUT_TOKENS", "2048"),
-                "timeout_seconds": values.get("ALFA_LLM_TIMEOUT_SECONDS", "30"),
+                "max_output_tokens": values.get("ALFA_LLM_MAX_OUTPUT_TOKENS", "4096"),
+                "timeout_seconds": values.get("ALFA_LLM_TIMEOUT_SECONDS", "60"),
             }
         )
