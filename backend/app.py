@@ -18,7 +18,7 @@ from backend.agent_insights import feed_items, insight_for, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
-from backend.feed import UNMATCHED_NOTICE, corpus_insight, corpus_items
+from backend.feed import UNMATCHED_NOTICE
 from backend.live_prepare import prepare_company
 from backend.models import (
     ActionRecord,
@@ -224,8 +224,6 @@ def known_insight(
     item = insight_for(company_id, role_id or _profile_role, insight_id)
     if item is not None:
         return item
-    if database_url() is not None:
-        return corpus_insight(insight_id)
     return None
 
 
@@ -436,8 +434,7 @@ def insights(
     if recommended:
         page = slice_feed(recommended, cursor.strip())
     elif database_url() is not None:
-        found = corpus_items()
-        page = slice_feed(found, cursor.strip())
+        page = slice_feed([], cursor.strip())
         notice = UNMATCHED_NOTICE
     else:
         page = insight_page(direction, cursor.strip())
