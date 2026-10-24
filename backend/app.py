@@ -4,11 +4,12 @@
 подключаются здесь, без изменения страниц.
 """
 
+import json
 import secrets
 
 import psycopg
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -21,6 +22,7 @@ from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE
 from backend.live_prepare import prepare_company
+from backend.live_review import analysis_pending, iter_card_review
 from backend.models import (
     ActionRecord,
     ApiModel,
@@ -558,4 +560,35 @@ def insight(
     item = known_insight(request, insight_id, direction, direction_id)
     if item is None:
         return error("Такой карточки нет.", 404)
-    return item
+    company_id, profile_role = profile_company(request)
+    role_id = direction_id or profile_role
+    headers = {}
+    if analysis_pending(company_id, role_id, insight_id, direction):
+        headers["X-Analysis"] = "pending"
+    return JSONResponse(item.model_dump(mode="json", by_alias=True), headers=headers)
+
+
+@app.get("/api/insights/{insight_id}/live", response_model=None)
+async def insight_live(
+    request: Request,
+    insight_id: str,
+    direction_id: str = Query("", alias="directionId"),
+) -> StreamingResponse | JSONResponse:
+    direction = direction_name(request, direction_id)
+    if isinstance(direction, JSONResponse):
+        return direction
+    company_id, profile_role = profile_company(request)
+    role_id = direction_id or profile_role
+
+    async def events():
+        async for payload in iter_card_review(company_id, role_id, insight_id, direction):
+            if payload is None:
+                yield b": ping\n\n"
+            else:
+                yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

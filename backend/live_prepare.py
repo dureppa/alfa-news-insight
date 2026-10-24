@@ -1,13 +1,14 @@
-"""Подбор новостей и один разбор в момент создания пользователя.
+"""Подбор новостей при создании пользователя и разбор одной карточки позже.
 
-Лента по-прежнему только читает базу. Этот модуль вызывается из
-`POST /api/profile`, когда выбрана компания каталога. Повтор для той же
-компании, направления и события модель не вызывает.
+Лента по-прежнему только читает базу. `POST /api/profile` собирает и
+ранжирует новости. Модель вызывается из `review_event`, когда открыта
+карточка. Повтор для той же компании, направления и события модель не вызывает.
 """
 
 import asyncio
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx2
@@ -20,14 +21,15 @@ from agent.bank_rag import configured_bank_tools
 from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
-from agent.ports import ModelBudgetExceededError
-from agent.recommendations import recommendation_service, select_recommended_context
+from agent.ports import AnalysisProgress, ModelBudgetExceededError
+from agent.recommendations import recommendation_service
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository
 from backend.database import database_url, ensure_password
 from backend.feed import as_role
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.news import NewsCollector
+from recommendations.service import RecommendationService
 from recommendations.settings import gateway_settings
 from recommendations.storage import Repository
 
@@ -105,16 +107,45 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
         ranked = await asyncio.to_thread(service.recommend_events, company_id, role, limit=1)
     if not ranked.events:
         print(
-            f"Для компании {company_id} подходящих событий нет. Разбор не запускался.",
+            f"Для компании {company_id} подходящих событий нет.",
             file=sys.stderr,
         )
         return
-    event_id = ranked.events[0].event_id
+    print(
+        f"Для компании {company_id} новости подобраны. Разбор откроется с карточки.",
+        file=sys.stderr,
+    )
+
+
+def _event_context(
+    service: RecommendationService, company_id: str, event_id: str, role: AudienceRole
+):
+    now = datetime.now(UTC)
+    context = service.build_agent_context(company_id, event_id, role, as_of=now)
+    if (
+        context.company.company_id != company_id
+        or context.event.event_id != event_id
+        or context.audience_role != role
+    ):
+        raise ValueError("ML context does not match the requested company, event or role")
+    return context
+
+
+async def review_event(
+    company_id: str,
+    role: AudienceRole,
+    event_id: str,
+    progress: AnalysisProgress | None = None,
+) -> None:
+    """Один разбор выбранной новости тем же запуском, что и раньше."""
     if _review_saved(company_id, event_id, role):
         return
-    context = await select_recommended_context(service, company_id, role)
-    if context is None:
-        return
+    _fill_env()
+    if database_url() is None or not os.environ.get("ALFA_LLM_API_KEY", "").strip():
+        raise RuntimeError("review_unconfigured")
+    ensure_password()
+    service = recommendation_service(os.environ)
+    context = await asyncio.to_thread(_event_context, service, company_id, event_id, role)
     repository = PostgresRunRepository(SecretStr(_dsn()))
     await repository.initialize()
     bank_tools = configured_bank_tools()
@@ -126,6 +157,7 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
         _run_dir(),
         repository=repository,
         bank_tools=bank_tools,
+        progress=progress,
     )
     print(
         f"Разбор компании {company_id} сохранён, статус {saved.result.status}.",
