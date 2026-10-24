@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from pydantic import SecretStr, ValidationError
 
 from agent.bank_rag.chunking import fingerprint, product_anchor, search_text, split_page
+from agent.bank_rag.layouts import select_layout_text, validate_stored_layout
 from agent.bank_rag.models import (
     BankDocument,
     CorpusManifest,
@@ -59,7 +60,18 @@ class BankRepository:
                 if pdf_hash in seen_documents:
                     raise ValueError("Select only one processing version for each document")
                 seen_documents.add(pdf_hash)
-                source_id = "bankpdf:" + fingerprint([pdf_hash, result_hash, metadata_hash])
+                layout_row = None
+                if selection.layout_result_id is not None:
+                    layout_row = connection.execute(
+                        "SELECT layout_sha256,payload FROM pdf_ingestion.layout_results WHERE id=%s AND processing_result_id=%s",
+                        (selection.layout_result_id, selection.processing_result_id),
+                    ).fetchone()
+                    if layout_row is None:
+                        raise ValueError("Layout does not belong to this processing result")
+                source_identity = [pdf_hash, result_hash, metadata_hash]
+                if layout_row is not None:
+                    source_identity.append(layout_row[0])
+                source_id = "bankpdf:" + fingerprint(source_identity)
                 document = BankDocument(
                     source_id=source_id,
                     title=metadata.get("title") or metadata["original_filename"],
@@ -72,6 +84,8 @@ class BankRepository:
                     "metadata_sha256": metadata_hash,
                     "review_status": review,
                 }
+                if layout_row is not None:
+                    provenance["layout_sha256"] = layout_row[0]
                 resolved.append(provenance)
                 pages = connection.execute(
                     "SELECT page_number,raw_text FROM pdf_ingestion.pages "
@@ -82,6 +96,13 @@ class BankRepository:
                     raise ValueError("Incomplete PDF page set")
                 issues = (quality or {}).get("issues", [])
                 fragments: list[IndexedFragment] = []
+                layout = (
+                    validate_stored_layout(
+                        layout_row[1], layout_row[0], pdf_hash, result_hash, pages
+                    )
+                    if layout_row is not None
+                    else None
+                )
                 for page_number, text in pages:
                     warnings = (
                         ["Текст PDF не прошёл ручную проверку."] if review == "unreviewed" else []
@@ -95,6 +116,20 @@ class BankRepository:
                     warnings.extend(
                         str(i["message"]) for i in issues if i["page_number"] == page_number
                     )
+                    if layout is not None:
+                        assert layout_row is not None
+                        regions = tuple(r for r in selection.text_regions if r.page == page_number)
+                        fragments.extend(
+                            select_layout_text(
+                                layout,
+                                layout_row[0],
+                                document,
+                                regions,
+                                manifest.chunking,
+                                tuple(warnings),
+                            )
+                        )
+                        continue
                     fragments.extend(
                         split_page(
                             text,
@@ -105,11 +140,27 @@ class BankRepository:
                             warnings=tuple(warnings),
                         )
                     )
+                if layout is not None and len(fragments) != len(selection.text_regions):
+                    raise ValueError("Some selected regions are absent or invalid")
                 prepared.append((document, provenance, fragments))
             # DB numeric IDs are not the identity of text; retain immutable source hashes.
             identity = sorted(
                 [[r["source_sha256"], r["result_sha256"], r["metadata_sha256"]] for r in resolved]
             )
+            if manifest.chunking.version == "layout-blocks-v1":
+                identity = sorted(
+                    [
+                        [
+                            r["source_sha256"],
+                            r["result_sha256"],
+                            r["metadata_sha256"],
+                            r["layout_sha256"],
+                            r["text_regions"],
+                        ]
+                        for r in resolved
+                    ],
+                    key=lambda value: str(value[0]),
+                )
             digest = fingerprint([identity, manifest.chunking.model_dump()])
             old = connection.execute(
                 "SELECT fingerprint FROM bank_rag.corpora WHERE corpus_id=%s", (corpus_id,)

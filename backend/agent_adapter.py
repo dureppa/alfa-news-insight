@@ -17,7 +17,7 @@ from agent.run_records import RunSnapshot
 from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_text, client_limitations
-from backend.models import CardField, Evidence, Insight, Section, SourceDocument
+from backend.models import CardField, Evidence, Insight, Section, SourceDocument, SourceRegion
 
 
 class SourceMetadata(AgentModel):
@@ -106,6 +106,14 @@ def completed_run_to_insight(
                 published_at=published_at.isoformat() if published_at else None,
                 page=fragment.page,
                 excerpt=fragment.text,
+                quality_warnings=fragment.quality_warnings,
+                region=SourceRegion(
+                    bbox=fragment.origin.bbox,
+                    page_width=fragment.origin.page_width,
+                    page_height=fragment.origin.page_height,
+                )
+                if fragment.origin
+                else None,
             )
             bindings.append(
                 SourceBinding(

@@ -15,6 +15,7 @@ from agent.bank_rag.models import (
     CorpusManifest,
     SearchUnavailableError,
     Selection,
+    TextRegion,
 )
 from agent.bank_rag.storage import BankRepository
 from agent.contracts import AgentContext, AnalysisDraft
@@ -123,7 +124,9 @@ def test_missing_corpus_is_not_empty_relevance(
         repository.search("missing-" + uuid4().hex, FetchRequest(query="ставка"))
 
 
+@pytest.mark.parametrize("layout_mode", [False, True])
 def test_sql_tools_gateway_run_storage_and_http_sources(
+    layout_mode: bool,
     bank_repository: tuple[BankRepository, CorpusManifest],
     context: "AgentContext",
     draft: "AnalysisDraft",
@@ -149,6 +152,8 @@ def test_sql_tools_gateway_run_storage_and_http_sources(
     from recommendations.models import SourceRecord
 
     repository, manifest = bank_repository
+    if layout_mode:
+        manifest = layout_manifest(repository, manifest)
     corpus = "flow-" + uuid4().hex
     repository.prepare(corpus, manifest)
     tools = PostgresBankTools(repository, corpus)
@@ -241,6 +246,12 @@ def test_sql_tools_gateway_run_storage_and_http_sources(
         source = client.get("/api/sources/" + pdf.id)
         assert source.status_code == 200 and source.json()["excerpt"] == fragment.text
         assert source.json()["page"] == fragment.page
+        assert source.json()["qualityWarnings"]
+        if layout_mode:
+            assert fragment.origin is not None
+            assert source.json()["region"]["bbox"] == list(fragment.origin.bbox)
+        else:
+            assert "region" not in source.json()
         assert (
             client.get(
                 "/api/insights/" + str(saved.run_id), params={"directionId": "risk"}
@@ -309,3 +320,69 @@ def test_top_k_keeps_eligible_context_with_lower_lexical_coverage(
     assert "Маржа" in found[0].text
     assert any("Маржа" not in fragment.text for fragment in found)
     assert len(found) <= 5
+
+
+def layout_manifest(repository: BankRepository, manifest: CorpusManifest) -> CorpusManifest:
+    from agent.bank_rag.layouts import canonical_layout_hash
+    from agent.tests.test_layout_corpus import synthetic_layout
+
+    selection = manifest.selections[0]
+    with repository.connect() as connection:
+        connection.execute(
+            Path("pdf_ingestion/src/alfa_pdf_ingestion/sql/002_layout.sql").read_text()
+        )
+        row = connection.execute(
+            "SELECT d.source_sha256,r.result_sha256,p.raw_text FROM pdf_ingestion.processing_results r JOIN pdf_ingestion.documents d ON d.id=r.document_id JOIN pdf_ingestion.pages p ON p.processing_result_id=r.id WHERE r.id=%s AND p.page_number=1",
+            (selection.processing_result_id,),
+        ).fetchone()
+        assert row is not None
+        data = synthetic_layout(row[2], row[0], row[1]).model_dump(mode="json")
+        inserted = connection.execute(
+            "INSERT INTO pdf_ingestion.layout_results(processing_result_id,layout_sha256,profile_sha256,payload) VALUES (%s,%s,%s,%s) RETURNING id",
+            (selection.processing_result_id, canonical_layout_hash(data), "0" * 64, Jsonb(data)),
+        ).fetchone()
+        assert inserted is not None
+    return CorpusManifest(
+        chunking=ChunkSettings(version="layout-blocks-v1"),
+        selections=(
+            Selection(
+                processing_result_id=selection.processing_result_id,
+                publication_id=selection.publication_id,
+                layout_result_id=inserted[0],
+                text_regions=(
+                    TextRegion(
+                        page=1, block_ids=("b0", "b1"), review_note="Synthetic reviewed prose"
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+def test_new_layout_corpus_does_not_mutate_legacy_and_rejects_table(
+    bank_repository: tuple[BankRepository, CorpusManifest],
+) -> None:
+    repository, old = bank_repository
+    legacy = "old-" + uuid4().hex
+    repository.prepare(legacy, old)
+    before = repository.search(legacy, FetchRequest(query="ключевая ставка"))
+    manifest = layout_manifest(repository, old)
+    corpus = "new-" + uuid4().hex
+    assert repository.prepare(corpus, manifest) == 1
+    assert repository.prepare(corpus, manifest) == 1
+    current = repository.search(corpus, FetchRequest(query="ключевая ставка"))
+    assert current and current[0].origin is not None
+    assert before == repository.search(legacy, FetchRequest(query="ключевая ставка"))
+    assert before[0].origin is None and before[0].id != current[0].id
+    region = manifest.selections[0].text_regions[0]
+    changed = manifest.model_copy(
+        update={
+            "selections": (
+                manifest.selections[0].model_copy(
+                    update={"text_regions": (region.model_copy(update={"review_note": "changed"}),)}
+                ),
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="immutable"):
+        repository.prepare(corpus, changed)

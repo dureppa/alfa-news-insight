@@ -949,6 +949,33 @@ describe("pages", () => {
     expect(screen.getByText("стр. 4 · 10 октября 2026")).toBeInTheDocument();
   });
 
+  it("shows OCR quality warnings and preserves paragraph breaks", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/sources/layout-source") {
+        return json({
+          id: "layout-source",
+          title: "Текстовый фрагмент PDF",
+          page: 10,
+          excerpt: "Первый абзац.\n\nВторой абзац.",
+          qualityWarnings: ["Возможны ошибки распознавания."],
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/sources/layout-source");
+    expect(
+      await screen.findByRole("heading", { name: "Текстовый фрагмент PDF" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("О качестве текста")).toHaveTextContent(
+      "Возможны ошибки распознавания.",
+    );
+    expect(screen.getByText("Первый абзац. Второй абзац.")).toHaveClass("source-excerpt");
+    expect(screen.getByText("Первый абзац. Второй абзац.").textContent).toBe(
+      "Первый абзац.\n\nВторой абзац.",
+    );
+  });
+
   it("shows the server message when the source is missing", async () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/me") return json(user);

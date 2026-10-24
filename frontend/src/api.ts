@@ -178,6 +178,8 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt?: unknown;
     page?: unknown;
     excerpt?: unknown;
+    qualityWarnings?: unknown;
+    region?: unknown;
   };
   if (typeof source.id !== "string" || typeof source.title !== "string") {
     throw new ApiError(copy.sourceMissing);
@@ -188,7 +190,39 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt: typeof source.publishedAt === "string" ? source.publishedAt : null,
     page: typeof source.page === "number" ? source.page : null,
     excerpt: typeof source.excerpt === "string" && source.excerpt ? source.excerpt : null,
+    region: readSourceRegion(source.region),
+    qualityWarnings: Array.isArray(source.qualityWarnings)
+      ? source.qualityWarnings.filter((warning): warning is string => typeof warning === "string")
+      : [],
   };
+}
+
+function readSourceRegion(value: unknown): SourceDocument["region"] {
+  if (!value || typeof value !== "object") return undefined;
+  const region = value as { bbox?: unknown; pageWidth?: unknown; pageHeight?: unknown };
+  if (
+    !Array.isArray(region.bbox) ||
+    region.bbox.length !== 4 ||
+    !region.bbox.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) ||
+    typeof region.pageWidth !== "number" ||
+    !Number.isFinite(region.pageWidth) ||
+    region.pageWidth <= 0 ||
+    typeof region.pageHeight !== "number" ||
+    !Number.isFinite(region.pageHeight) ||
+    region.pageHeight <= 0
+  )
+    return undefined;
+  const bbox = region.bbox as [number, number, number, number];
+  if (
+    bbox[0] < 0 ||
+    bbox[1] < 0 ||
+    bbox[0] >= bbox[2] ||
+    bbox[1] >= bbox[3] ||
+    bbox[2] > region.pageWidth + 0.1 ||
+    bbox[3] > region.pageHeight + 0.1
+  )
+    return undefined;
+  return { bbox, pageWidth: region.pageWidth, pageHeight: region.pageHeight };
 }
 
 export type FeedLoad = {

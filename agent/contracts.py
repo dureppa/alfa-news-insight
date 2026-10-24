@@ -25,6 +25,31 @@ class AgentModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class LayoutOrigin(AgentModel):
+    """Immutable coordinate basis, distinct from offsets in legacy raw page text."""
+
+    layout_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    block_ids: Annotated[tuple[NonBlank, ...], Field(min_length=1)]
+    start: Annotated[int, Field(strict=True, ge=0)]
+    end: Annotated[int, Field(strict=True, gt=0)]
+    bbox: tuple[float, float, float, float]
+    page_width: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    page_height: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+    @model_validator(mode="after")
+    def validate_region(self) -> Self:
+        import math
+
+        if self.end <= self.start or len(set(self.block_ids)) != len(self.block_ids):
+            raise ValueError("Invalid block span")
+        x0, y0, x1, y1 = self.bbox
+        if not all(math.isfinite(v) for v in self.bbox) or not (
+            0 <= x0 < x1 <= self.page_width + 0.1 and 0 <= y0 < y1 <= self.page_height + 0.1
+        ):
+            raise ValueError("Region must be within the source page")
+        return self
+
+
 class SourceFragment(AgentModel):
     """An existing source fragment, supplied by an application adapter.
 
@@ -41,6 +66,7 @@ class SourceFragment(AgentModel):
     published_at: date | None = None
     page: Annotated[int, Field(strict=True, ge=1)] | None = None
     quality_warnings: tuple[NonBlank, ...] = ()
+    origin: LayoutOrigin | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def validate_company_scope(self) -> Self:
@@ -48,6 +74,12 @@ class SourceFragment(AgentModel):
             raise ValueError("A company fact requires company_id")
         if self.kind != "company_fact" and self.company_id is not None:
             raise ValueError("Only company facts carry company_id in this contract")
+        if self.origin is not None and (
+            self.kind not in {"bank_context", "bank_position"}
+            or self.page is None
+            or self.origin.end - self.origin.start != len(self.text)
+        ):
+            raise ValueError("Layout origin must describe exactly this bank fragment")
         return self
 
 
