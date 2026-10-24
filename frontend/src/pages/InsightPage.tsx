@@ -74,7 +74,7 @@ export function InsightPage() {
     claim: slot.claim,
     claimLabel: claimLabels[slot.claim],
     body: null,
-    emptyText: "emptyText" in slot ? slot.emptyText : null,
+    emptyText: null,
     evidence: null,
   }));
 
@@ -144,14 +144,19 @@ export function InsightPage() {
               <section className="blocks">
                 {sections.map((section) => (
                   <article id={section.id} key={section.id}>
-                    <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
-                    <h2>{section.title}</h2>
-                    {section.body ? (
-                      <p className="agent-text">{section.body}</p>
+                    {section.id === "limitations" ? (
+                      <details className="analysis-details">
+                        <summary>{section.title}</summary>
+                        <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
+                        <SectionBody section={section} />
+                      </details>
                     ) : (
-                      <p className="missing">{section.emptyText}</p>
+                      <>
+                        <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
+                        <h2>{section.title}</h2>
+                        <SectionBody section={section} />
+                      </>
                     )}
-                    {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
                   </article>
                 ))}
               </section>
@@ -163,6 +168,31 @@ export function InsightPage() {
         ) : null}
         {!current ? <CatSpinner label={copy.openingInsight} /> : null}
       </main>
+    </>
+  );
+}
+
+function SectionBody({ section }: { section: SectionView }) {
+  const lines = section.body?.split("\n").filter((line) => line.trim()) ?? [];
+  const numbered = section.id === "checkNext" && lines.every((line) => /^\d+\.\s/.test(line));
+  return (
+    <>
+      {section.body ? (
+        numbered ? (
+          <ol className="analysis-checks" aria-label={section.title}>
+            {lines.map((line, index) => (
+              <li key={index} className="agent-text">
+                {line.replace(/^\d+\.\s*/, "")}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="agent-text">{section.body}</p>
+        )
+      ) : section.emptyText ? (
+        <p className="missing">{section.emptyText}</p>
+      ) : null}
+      {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
     </>
   );
 }

@@ -27,17 +27,16 @@ def hypothesis_checks(hypotheses: tuple[Hypothesis, ...]) -> str | None:
             "тип ставки" in gap
             or "фиксирован" in gap
             or "плавающ" in gap
+            or ("ставк" in gap and ("кредит" in gap or "договор" in gap or "спред" in gap))
             or gap in {"rate_type", "interest_rate_type"}
             for gap in gaps
         )
         revision = any("пересмотр" in gap or "пролонгац" in gap for gap in gaps)
         if credit:
-            checks.append(
-                "Проверьте, есть ли у компании действующие кредитные договоры: отметка о кредитном продукте сама по себе этого не подтверждает."
-            )
+            checks.append("Проверьте, есть ли у компании действующие кредитные договоры.")
         if rate_type and revision:
             checks.append(
-                "Если есть действующий договор, уточните тип ставки (фиксированная или плавающая), дату и условия ее пересмотра или продления договора."
+                "Если есть действующий договор, уточните тип ставки и её привязку к ключевой, дату и условия пересмотра."
             )
         elif rate_type:
             checks.append(

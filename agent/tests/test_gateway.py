@@ -118,7 +118,11 @@ def test_three_adapter_phases_execute_the_actual_controller(
     def handle(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
         requests.append(payload)
-        assert payload["max_tokens"] == settings().max_output_tokens
+        assert payload["max_tokens"] == (
+            {1: settings().plan_max_output_tokens, 3: settings().verify_max_output_tokens}.get(
+                len(requests), settings().max_output_tokens
+            )
+        )
         assert json.loads(payload["messages"][1]["content"])["context"]["audience_role"] == role
         return response(outputs[len(requests) - 1])
 
@@ -612,7 +616,7 @@ def test_debug_records_request_and_response_without_keys_headers_or_reasoning(
             ["request", "response", "invalid_response"] if invalid else ["request", "response"]
         )
         assert events[0].system_text and events[0].data_text
-        assert events[0].max_output_tokens == configured.max_output_tokens
+        assert events[0].max_output_tokens == configured.plan_max_output_tokens
         assert events[1].response_text == content.replace(TEST_KEY, "[REDACTED]")
         assert events[1].usage is not None and events[1].usage.total_tokens == 15
         assert events[1].finish_reason == "stop"

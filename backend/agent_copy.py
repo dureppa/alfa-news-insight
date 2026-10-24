@@ -21,6 +21,7 @@ _FLAG_VALUE = re.compile(
 _TECHNICAL_CODE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+")
 _DIAGNOSTICS = {
     "profile_as_of": "Неизвестно, когда обновлялись сведения о компании.",
+    "дата, на которую актуален профиль компании": "Неизвестно, когда обновлялись сведения о компании.",
     "profile_date_unknown": "Неизвестно, когда обновлялись сведения о компании.",
     "дата среза профиля компании": "Неизвестно, когда обновлялись сведения о компании.",
     "дата обновления сведений о компании": "Неизвестно, когда обновлялись сведения о компании.",
@@ -39,6 +40,15 @@ def client_analysis_text(text: str) -> str:
         return f"{meaning}: {state}"
 
     return _KNOWN_CODE.sub(lambda match: _LABELS[match[0]], _FLAG_VALUE.sub(flag, text))
+
+
+_INTERNAL_WARNINGS = frozenset(
+    {
+        "Текст PDF не прошёл ручную проверку.",
+        "Фрагмент выделен из текста документа. Ошибки распознавания могут сохраняться.",
+        "Автоматическая проверка качества OCR для этой версии отсутствует.",
+    }
+)
 
 
 def client_limitations(
@@ -62,5 +72,10 @@ def client_limitations(
 
     lines = [item(condition) for condition in conditions]
     lines.extend(item(field, unknown_parameter=True) for field in missing)
-    lines.extend(item(warning) for message in warnings for warning in message.split("; "))
+    lines.extend(
+        item(warning)
+        for message in warnings
+        for warning in message.split("; ")
+        if warning.strip() not in _INTERNAL_WARNINGS
+    )
     return "\n".join(f"• {line}" for line in dict.fromkeys(lines)) or None

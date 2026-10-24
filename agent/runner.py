@@ -36,7 +36,8 @@ from agent.execution import (
     TraceEvent,
 )
 from agent.ports import AnalysisModel, BankTools, ModelBudgetExceededError, ModelOutputError
-from agent.verification import decide_after_verify, verify_grounding, verify_hypotheses
+from agent.publication_checks import publication_checks
+from agent.verification import decide_after_verify, verify_hypotheses
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,9 @@ async def run_agent(
         async with asyncio.timeout(state.limits.run_timeout_seconds):
             return await _execute(state, model, tools)
     except TimeoutError:
+        logger.info(
+            "[%s] timeout scope=run seconds=%s", state.stage, state.limits.run_timeout_seconds
+        )
         return _failed(state, "timeout")
     except _RunError as error:
         return _failed(state, error.code)
@@ -102,7 +106,7 @@ async def _execute(state: _State, model: AnalysisModel, tools: BankTools) -> Run
     draft = await _analyze(state, model, plan, previous_draft=None, feedback=None)
     for _ in range(2):
         state.stage, state.operation = "VERIFY", "verify_grounding"
-        grounding = verify_grounding(state.context, draft)
+        grounding = publication_checks(state.context, draft)
         logger.info(
             "[VERIFY] grounding issues=%s",
             ",".join(issue.code for issue in grounding.issues) or "none",
@@ -274,6 +278,7 @@ async def _invoke[T](
         async with asyncio.timeout(state.limits.call_timeout_seconds):
             result = await call()
     except TimeoutError:
+        logger.info("[%s] timeout scope=call seconds=%s", stage, state.limits.call_timeout_seconds)
         raise _RunError("timeout") from None
     except ModelBudgetExceededError:
         raise _RunError("budget_exceeded") from None

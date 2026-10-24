@@ -69,7 +69,10 @@ async def analyze_prepared(
         await repository.check_ready()
     started_at = datetime.now(UTC)
     prompt_version = prompts.PROMPT_VERSION
-    limits = RunLimits(call_timeout_seconds=settings.timeout_seconds)
+    limits = RunLimits(
+        call_timeout_seconds=settings.timeout_seconds,
+        run_timeout_seconds=max(240, settings.timeout_seconds * RunLimits().max_model_calls + 30),
+    )
     logger.info(
         "[RUN] max_output_tokens=%d call_timeout_seconds=%s run_timeout_seconds=%s",
         settings.max_output_tokens,
@@ -99,6 +102,8 @@ async def analyze_prepared(
                     model=settings.model,
                     prompt_version=prompt_version,
                     max_output_tokens=settings.max_output_tokens,
+                    plan_max_output_tokens=settings.plan_max_output_tokens,
+                    verify_max_output_tokens=settings.verify_max_output_tokens,
                     started_at=started_at,
                     completed_at=datetime.now(UTC),
                 ),

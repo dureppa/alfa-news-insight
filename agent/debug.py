@@ -33,6 +33,7 @@ class DebugEvent(AgentModel):
     usage: CallUsage | None = None
     elapsed_ms: int | None = None
     error_type: str | None = None
+    validation_issues: tuple[str, ...] = ()
 
 
 class DebugLoggingError(RuntimeError):

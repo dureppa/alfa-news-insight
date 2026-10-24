@@ -108,7 +108,6 @@ function LivePass({
         if (!slot) return null;
         const hideEmpty = "hideWhenEmpty" in slot && slot.hideWhenEmpty;
         if (cell.phase === "filled" && !cell.body && hideEmpty) return null;
-        const emptyText = "emptyText" in slot ? slot.emptyText : null;
         return (
           <article id={slot.id} key={slot.id}>
             <p className={`claim claim-${slot.claim}`}>{claimLabels[slot.claim]}</p>
@@ -124,9 +123,7 @@ function LivePass({
               </p>
             ) : cell.body ? (
               <TypedBody key={cell.body} text={cell.body} instant={slot.id === "whatHappened"} />
-            ) : (
-              <p className="missing">{emptyText}</p>
-            )}
+            ) : null}
           </article>
         );
       })}

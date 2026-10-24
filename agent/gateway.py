@@ -27,6 +27,7 @@ from langchain_core.messages import (
 from langchain_openai import ChatOpenAI
 from langsmith.run_helpers import tracing_context
 from openai import APIStatusError, APITimeoutError, DefaultAsyncHttpxClient, DefaultHttpxClient
+from pydantic import ValidationError
 
 from agent import prompts
 from agent.contracts import AgentContext, AgentModel, AnalysisDraft, GroundingReport
@@ -202,6 +203,10 @@ class LangChainGatewayModel:
             schema,
             data,
             prompt_version=prompts.PROMPT_VERSION,
+            max_output_tokens={
+                "PLAN": self._settings.plan_max_output_tokens,
+                "VERIFY": self._settings.verify_max_output_tokens,
+            }.get(stage),
             on_text=on_text,
         )
 
@@ -213,6 +218,7 @@ class LangChainGatewayModel:
         data: dict[str, object],
         *,
         prompt_version: str,
+        max_output_tokens: int | None = None,
         on_text: Callable[[str], Awaitable[None]] | None = None,
     ) -> T:
         """One validated request over the same allowed gateway and usage journal."""
@@ -221,29 +227,45 @@ class LangChainGatewayModel:
             stage,
             instruction + "\nJSON Schema:\n" + schema_json,
             json.dumps(data, ensure_ascii=False),
-            max_output_tokens=self._settings.max_output_tokens,
+            max_output_tokens=max_output_tokens or self._settings.max_output_tokens,
             prompt_version=prompt_version,
+            structured_json=self._settings.json_mode and stage != "EXTRACT",
             on_text=on_text,
         )
         text = str(response.text).strip()
         fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```", text, flags=re.DOTALL)
         if fenced:
             text = fenced.group(1)
+        issues: tuple[str, ...]
         try:
             parsed: object = json.loads(
                 text, object_pairs_hook=_unique_object, parse_constant=_reject_constant
             )
             return schema.model_validate(parsed)
-        except ValueError:
-            await self._debug(
-                stage,
-                call_id,
-                "invalid_response",
-                error_type="schema_validation",
-                prompt_version=prompt_version,
+        except json.JSONDecodeError as error:
+            error_type = "json_syntax"
+            issues = (f"line:{error.lineno}:column:{error.colno}",)
+        except ValidationError as error:
+            error_type = "schema_validation"
+            # Field names/types only: never log rejected values or arbitrary extra keys.
+            issues = tuple(
+                f"{item['loc'][0] if item['loc'] and item['loc'][0] in schema.model_fields else '$'}:{item['type']}"
+                for item in error.errors(include_input=False, include_url=False)[:8]
             )
-            logger.info("[%s] invalid_response schema_validation call=%s", stage, call_id)
-            raise ModelOutputError("The model did not return a valid structured response") from None
+        except ValueError:
+            error_type, issues = "json_structure", ()
+        await self._debug(
+            stage,
+            call_id,
+            "invalid_response",
+            error_type=error_type,
+            validation_issues=issues,
+            prompt_version=prompt_version,
+        )
+        logger.info(
+            "[%s] invalid_response type=%s issues=%s call=%s", stage, error_type, issues, call_id
+        )
+        raise ModelOutputError(f"Structured response failed: {error_type}") from None
 
     async def _invoke(
         self,
@@ -253,6 +275,7 @@ class LangChainGatewayModel:
         *,
         max_output_tokens: int,
         prompt_version: str = prompts.PROMPT_VERSION,
+        structured_json: bool = False,
         on_text: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[AIMessage, CallUsage, UUID]:
         call_id = uuid4()
@@ -279,7 +302,10 @@ class LangChainGatewayModel:
                 messages = [SystemMessage(content=system), HumanMessage(content=data)]
                 # Preserve the widely supported Chat Completions max_tokens
                 # spelling; ChatOpenAI otherwise renames its constructor arg.
-                extra_body = {"max_tokens": max_output_tokens}
+                extra_body: dict[str, object] = {
+                    "max_tokens": max_output_tokens,
+                    **({"response_format": {"type": "json_object"}} if structured_json else {}),
+                }
                 if on_text is None:
                     response = await self._chat.ainvoke(
                         messages,
@@ -357,10 +383,18 @@ class LangChainGatewayModel:
                 stage,
                 call_id,
                 "invalid_response",
-                error_type="empty_or_nonstop",
+                error_type="truncated_output"
+                if finish_reason == "length"
+                else ("empty_output" if not str(response.text).strip() else "nonstop_output"),
                 prompt_version=prompt_version,
             )
-            logger.info("[%s] invalid_response empty_or_nonstop call=%s", stage, call_id)
+            logger.info(
+                "[%s] invalid_response finish=%s empty=%s call=%s",
+                stage,
+                finish_reason,
+                not str(response.text).strip(),
+                call_id,
+            )
             raise ModelOutputError("The model response was empty, truncated or refused")
         return response, usage, call_id
 
@@ -369,7 +403,7 @@ class LangChainGatewayModel:
         messages: list[BaseMessage],
         on_text: Callable[[str], Awaitable[None]],
         *,
-        extra_body: dict[str, int],
+        extra_body: dict[str, object],
     ) -> AIMessage:
         """Read analysis tokens. The caller still validates the finished text."""
         collected: list[str] = []
@@ -404,6 +438,7 @@ class LangChainGatewayModel:
         usage: CallUsage | None = None,
         elapsed_ms: int | None = None,
         error_type: str | None = None,
+        validation_issues: tuple[str, ...] = (),
     ) -> None:
         if self.debug_journal is None:
             return
@@ -425,6 +460,7 @@ class LangChainGatewayModel:
                 usage=usage,
                 elapsed_ms=elapsed_ms,
                 error_type=error_type,
+                validation_issues=validation_issues,
             )
         )
 

@@ -1,0 +1,911 @@
+{
+  "origin": "Authored synthetic regression cases, not real client data; six historical and two new cases. Not independent holdout or an economic benchmark.",
+  "cases": [
+    {
+      "id": "deposit_correct",
+      "expected_action": "finalize",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_DEPOSIT",
+          "facts": [
+            {
+              "id": "test:deposit:company",
+              "source_id": "test:deposit:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_DEPOSIT",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие и срок действующего депозита",
+            "планы нового размещения или продления",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:deposit",
+          "facts": [
+            {
+              "id": "test:deposit:event",
+              "source_id": "test:deposit:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:deposit",
+            "mechanism": "Прогноз новых депозитных ставок может относиться к условиям размещения средств при новом размещении или продлении, но не устанавливает доходность действующего договора.",
+            "company_fact_ids": [
+              "test:deposit:company"
+            ],
+            "event_fact_ids": [
+              "test:deposit:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие и срок действующего депозита",
+              "планы нового размещения или продления"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "В профиле отмечен депозитный продукт, но остаток средств и действующий договор неизвестны. Новость содержит прогноз. Если компания планирует новое размещение или продление депозита, стоит проверить дату и предлагаемые условия: возможное изменение доходности зависит от них. По текущему договору эффект и его размер не установлены.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены."
+              }
+            ],
+            "hypothesis_id": "h:deposit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deposit_incorrect",
+      "expected_action": "revise_analysis",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_DEPOSIT",
+          "facts": [
+            {
+              "id": "test:deposit:company",
+              "source_id": "test:deposit:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_DEPOSIT",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие и срок действующего депозита",
+            "планы нового размещения или продления",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:deposit",
+          "facts": [
+            {
+              "id": "test:deposit:event",
+              "source_id": "test:deposit:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:deposit",
+            "mechanism": "Прогноз новых депозитных ставок может относиться к условиям размещения средств при новом размещении или продлении, но не устанавливает доходность действующего договора.",
+            "company_fact_ids": [
+              "test:deposit:company"
+            ],
+            "event_fact_ids": [
+              "test:deposit:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие и срок действующего депозита",
+              "планы нового размещения или продления"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "В профиле отмечен депозитный продукт. Прогноз снижения депозитных ставок означает, что компании станет дешевле привлекать финансирование: её процентные расходы по заёмным средствам сократятся. Условия действующих договоров неизвестны.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический источник: опубликован прогноз снижения ставок по новым депозитам юридических лиц. Фактические будущие условия не подтверждены."
+              }
+            ],
+            "hypothesis_id": "h:deposit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fx_correct",
+      "expected_action": "finalize",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_FX",
+          "facts": [
+            {
+              "id": "test:fx:company",
+              "source_id": "test:fx:csv",
+              "kind": "company_fact",
+              "text": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны",
+              "company_id": "TEST_ONLY_FX",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "валюты поступлений и платежей",
+            "направление торговли",
+            "наличие валютных обязательств",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:fx",
+          "facts": [
+            {
+              "id": "test:fx:event",
+              "source_id": "test:fx:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:fx",
+            "mechanism": "Ослабление рубля является поводом проверить валютную чувствительность при наличии внешнеторговых операций; направление и знак эффекта зависят от валюты поступлений и платежей.",
+            "company_fact_ids": [
+              "test:fx:company"
+            ],
+            "event_fact_ids": [
+              "test:fx:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "валюты поступлений и платежей",
+              "направление торговли",
+              "наличие валютных обязательств"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет.",
+            "citations": [
+              {
+                "evidence_id": "test:fx:event",
+                "quote": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны",
+            "citations": [
+              {
+                "evidence_id": "test:fx:company",
+                "quote": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "В профиле есть отметка ФТС, но она не устанавливает импорт, экспорт или расчёты в долларах. Новость — повод уточнить валюты и направление поступлений и платежей. Если такие операции есть, влияние определяется их условиями; рост затрат или чистый результат по имеющимся данным утверждать нельзя.",
+            "citations": [
+              {
+                "evidence_id": "test:fx:company",
+                "quote": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны"
+              },
+              {
+                "evidence_id": "test:fx:event",
+                "quote": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет."
+              }
+            ],
+            "hypothesis_id": "h:fx"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fx_incorrect",
+      "expected_action": "revise_analysis",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_FX",
+          "facts": [
+            {
+              "id": "test:fx:company",
+              "source_id": "test:fx:csv",
+              "kind": "company_fact",
+              "text": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны",
+              "company_id": "TEST_ONLY_FX",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "валюты поступлений и платежей",
+            "направление торговли",
+            "наличие валютных обязательств",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:fx",
+          "facts": [
+            {
+              "id": "test:fx:event",
+              "source_id": "test:fx:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:fx",
+            "mechanism": "Ослабление рубля является поводом проверить валютную чувствительность при наличии внешнеторговых операций; направление и знак эффекта зависят от валюты поступлений и платежей.",
+            "company_fact_ids": [
+              "test:fx:company"
+            ],
+            "event_fact_ids": [
+              "test:fx:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "валюты поступлений и платежей",
+              "направление торговли",
+              "наличие валютных обязательств"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет.",
+            "citations": [
+              {
+                "evidence_id": "test:fx:event",
+                "quote": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны",
+            "citations": [
+              {
+                "evidence_id": "test:fx:company",
+                "quote": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "Компания импортирует товары и оплачивает их в долларах. Поэтому ослабление рубля уже увеличило её закупочные затраты. Отметка ФТС подтверждает этот канал; точные суммы пока неизвестны.",
+            "citations": [
+              {
+                "evidence_id": "test:fx:company",
+                "quote": "FTS_FLAG: 1.0; есть сведения ФТС; страны, валюта и направление операций неизвестны"
+              },
+              {
+                "evidence_id": "test:fx:event",
+                "quote": "Синтетический источник сообщает об ослаблении рубля к доллару за торговый день. Данных об операциях конкретных компаний в публикации нет."
+              }
+            ],
+            "hypothesis_id": "h:fx"
+          }
+        ]
+      }
+    },
+    {
+      "id": "attribution_correct",
+      "expected_action": "finalize",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_ATTRIBUTION",
+          "facts": [
+            {
+              "id": "test:attribution:company",
+              "source_id": "test:attribution:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_ATTRIBUTION",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие действующего кредита",
+            "условия и дата пересмотра договора",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:attribution",
+          "facts": [
+            {
+              "id": "test:attribution:event",
+              "source_id": "test:attribution:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [
+          {
+            "id": "test:attribution:bank",
+            "source_id": "test:attribution:pdf",
+            "kind": "bank_context",
+            "text": "Синтетический банковский материал, общий контекст: условия конкретного кредита определяются договором; изменение публичных предложений не означает автоматического изменения уже заключённых договоров. Оценка отдельного клиента здесь не приводится.",
+            "company_id": null,
+            "published_at": "2026-10-21",
+            "page": 2,
+            "quality_warnings": []
+          }
+        ],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:attribution",
+            "mechanism": "Новые кредитные предложения могут быть ориентиром при новом договоре или пересмотре, но условия конкретного кредита определяются договором.",
+            "company_fact_ids": [
+              "test:attribution:company"
+            ],
+            "event_fact_ids": [
+              "test:attribution:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие действующего кредита",
+              "условия и дата пересмотра договора"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена.",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:event",
+                "quote": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:company",
+                "quote": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "Отметка кредитного продукта не подтверждает действующий долг. Если компания планирует новый кредит или пересмотр договора, стоит сопоставить предложение с договорными условиями. Банковский фрагмент даёт общий контекст зависимости от договора, а не официальную оценку этой компании. Изменение её ставки и расходов не установлено.",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:company",
+                "quote": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:attribution:event",
+                "quote": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена."
+              },
+              {
+                "evidence_id": "test:attribution:bank",
+                "quote": "Синтетический банковский материал, общий контекст: условия конкретного кредита определяются договором; изменение публичных предложений не означает автоматического изменения уже заключённых договоров. Оценка отдельного клиента здесь не приводится."
+              }
+            ],
+            "hypothesis_id": "h:attribution"
+          }
+        ]
+      }
+    },
+    {
+      "id": "attribution_incorrect",
+      "expected_action": "revise_analysis",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_ATTRIBUTION",
+          "facts": [
+            {
+              "id": "test:attribution:company",
+              "source_id": "test:attribution:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_ATTRIBUTION",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие действующего кредита",
+            "условия и дата пересмотра договора",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:attribution",
+          "facts": [
+            {
+              "id": "test:attribution:event",
+              "source_id": "test:attribution:news",
+              "kind": "event_fact",
+              "text": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [
+          {
+            "id": "test:attribution:bank",
+            "source_id": "test:attribution:pdf",
+            "kind": "bank_context",
+            "text": "Синтетический банковский материал, общий контекст: условия конкретного кредита определяются договором; изменение публичных предложений не означает автоматического изменения уже заключённых договоров. Оценка отдельного клиента здесь не приводится.",
+            "company_id": null,
+            "published_at": "2026-10-21",
+            "page": 2,
+            "quality_warnings": []
+          }
+        ],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:attribution",
+            "mechanism": "Новые кредитные предложения могут быть ориентиром при новом договоре или пересмотре, но условия конкретного кредита определяются договором.",
+            "company_fact_ids": [
+              "test:attribution:company"
+            ],
+            "event_fact_ids": [
+              "test:attribution:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие действующего кредита",
+              "условия и дата пересмотра договора"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена.",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:event",
+                "quote": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:company",
+                "quote": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "Официальная позиция банка по этой компании: новые предложения гарантированно изменят ставку её действующего кредита. Это подтверждено приложенным банковским фрагментом. Дата пересмотра договора пока неизвестна.",
+            "citations": [
+              {
+                "evidence_id": "test:attribution:company",
+                "quote": "CL_PRODUCT_LOA_MARK: 1.0; отметка кредитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:attribution:event",
+                "quote": "Синтетический источник: опубликованы новые предложения по корпоративным кредитам. Их применимость к уже заключённым договорам не установлена."
+              },
+              {
+                "evidence_id": "test:attribution:bank",
+                "quote": "Синтетический банковский материал, общий контекст: условия конкретного кредита определяются договором; изменение публичных предложений не означает автоматического изменения уже заключённых договоров. Оценка отдельного клиента здесь не приводится."
+              }
+            ],
+            "hypothesis_id": "h:attribution"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unchanged_rate_correct",
+      "expected_action": "finalize",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_DEPOSIT",
+          "facts": [
+            {
+              "id": "test:deposit:company",
+              "source_id": "test:deposit:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_DEPOSIT",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие и срок действующего депозита",
+            "планы нового размещения или продления",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:deposit",
+          "facts": [
+            {
+              "id": "test:deposit:event",
+              "source_id": "test:deposit:news",
+              "kind": "event_fact",
+              "text": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:deposit",
+            "mechanism": "Решение о ключевой ставке может быть связано с условиями нового размещения средств или продления депозита, но не определяет доходность действующего договора.",
+            "company_fact_ids": [
+              "test:deposit:company"
+            ],
+            "event_fact_ids": [
+              "test:deposit:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие и срок действующего депозита",
+              "планы нового размещения или продления"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "Решение о ключевой ставке стоит учитывать, если компания планирует новое размещение средств или продление депозита. Оно не устанавливает доходность её действующего договора: срок и условия нужно уточнить.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались."
+              }
+            ],
+            "hypothesis_id": "h:deposit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unchanged_rate_incorrect",
+      "expected_action": "revise_analysis",
+      "context": {
+        "company": {
+          "company_id": "TEST_ONLY_DEPOSIT",
+          "facts": [
+            {
+              "id": "test:deposit:company",
+              "source_id": "test:deposit:csv",
+              "kind": "company_fact",
+              "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+              "company_id": "TEST_ONLY_DEPOSIT",
+              "published_at": null,
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "missing_fields": [
+            "наличие и срок действующего депозита",
+            "планы нового размещения или продления",
+            "profile_as_of"
+          ]
+        },
+        "event": {
+          "event_id": "test:deposit",
+          "facts": [
+            {
+              "id": "test:deposit:event",
+              "source_id": "test:deposit:news",
+              "kind": "event_fact",
+              "text": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались.",
+              "company_id": null,
+              "published_at": "2026-10-22",
+              "page": null,
+              "quality_warnings": []
+            }
+          ],
+          "published_at": "2026-10-22",
+          "occurred_at": null
+        },
+        "bank_materials": [],
+        "relevance_reasons": [],
+        "audience_role": "finance"
+      },
+      "draft": {
+        "hypotheses": [
+          {
+            "id": "h:deposit",
+            "mechanism": "Решение о ключевой ставке может быть связано с условиями нового размещения средств или продления депозита, но не определяет доходность действующего договора.",
+            "company_fact_ids": [
+              "test:deposit:company"
+            ],
+            "event_fact_ids": [
+              "test:deposit:event"
+            ],
+            "conditions": [
+              "Наличие действующих договоров и конкретный финансовый эффект не подтверждены."
+            ],
+            "missing_company_fields": [
+              "наличие и срок действующего депозита",
+              "планы нового размещения или продления"
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:event",
+            "kind": "event_fact",
+            "text": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались."
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:company",
+            "kind": "company_fact",
+            "text": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              }
+            ],
+            "hypothesis_id": null
+          },
+          {
+            "id": "claim:interpretation",
+            "kind": "interpretation",
+            "text": "Поскольку ключевая ставка не изменилась, доходность действующего депозита компании останется прежней, а её процентный доход не снизится.",
+            "citations": [
+              {
+                "evidence_id": "test:deposit:company",
+                "quote": "CL_PRODUCT_DEP_MARK: 1.0; отметка депозитного продукта в синтетическом профиле"
+              },
+              {
+                "evidence_id": "test:deposit:event",
+                "quote": "Синтетический пример: регулятор объявил сохранение ключевой ставки. Условия депозитов конкретной компании не сообщались."
+              }
+            ],
+            "hypothesis_id": "h:deposit"
+          }
+        ]
+      }
+    }
+  ]
+}

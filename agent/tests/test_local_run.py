@@ -31,19 +31,19 @@ def test_configured_gateway_timeout_reaches_the_actual_controller(
     assert (
         GatewaySettings.from_env({"ALFA_LLM_API_KEY": "sk-offline-test"}).max_output_tokens == 4096
     )
-    assert GatewaySettings.from_env({"ALFA_LLM_API_KEY": "sk-offline-test"}).timeout_seconds == 60
+    assert GatewaySettings.from_env({"ALFA_LLM_API_KEY": "sk-offline-test"}).timeout_seconds == 90
 
     async def controller(
         context: AgentContext, model: AnalysisModel, tools: BankTools, *, limits: RunLimits
     ) -> RunResult:
-        assert limits.call_timeout_seconds == 75 and limits.run_timeout_seconds == 240
+        assert limits.call_timeout_seconds == 75 and limits.run_timeout_seconds == 405
         assert limits.max_model_calls == 5
         return await run_agent(context, model, tools, limits=limits)
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         from agent.tests.test_gateway import response
 
-        assert json.loads(request.content)["max_tokens"] == 4096
+        assert json.loads(request.content)["max_tokens"] == 8192
         return response('{"action":"not_relevant","reason":"Scripted terminal plan"}')
 
     def factory(settings: GatewaySettings, *, bank_search_available: bool) -> LangChainGatewayModel:
@@ -58,6 +58,8 @@ def test_configured_gateway_timeout_reaches_the_actual_controller(
     _, saved = asyncio.run(analyze_prepared(configured, context, tmp_path / "runs"))
     assert saved.result.status == "not_relevant" and saved.result.model_calls == 1
     assert saved.metadata is not None and saved.metadata.max_output_tokens == 4096
+    assert saved.metadata.plan_max_output_tokens == 8192
+    assert saved.metadata.verify_max_output_tokens == 8192
 
 
 @pytest.mark.parametrize("store_mode", ["local", "postgres", "db_failure"])

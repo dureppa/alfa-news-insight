@@ -42,6 +42,8 @@ def test_analysis_reports_a_closed_field_before_the_rest_of_the_form(
         body = json.loads(request.content)
         assert body["stream"] is True
         assert body["model"] == DEFAULT_MODEL
+        assert body["max_tokens"] == settings().max_output_tokens
+        assert body["response_format"] == {"type": "json_object"}
         return httpx2.Response(
             200,
             content=_frames(payload),
