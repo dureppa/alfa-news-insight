@@ -206,7 +206,7 @@ class BankRepository:
                     "(SELECT count(*) FROM unnest(q.words) w WHERE f.search_vector @@ (CASE WHEN w IN ('рынок','рынк') THEN '(рынок | рынк)' ELSE quote_literal(w) END)::tsquery) AS hits "
                     "FROM bank_rag.fragments f JOIN bank_rag.memberships m USING(fragment_id),q "
                     "WHERE m.corpus_id=%s AND f.search_vector @@ q.query AND (q.anchor IS NULL OR f.search_vector @@ q.anchor)) "
-                    "SELECT fragment FROM candidates WHERE hits >= GREATEST(LEAST(2,total),ceil(total*0.5)) AND hits=(SELECT max(hits) FROM candidates) "
+                    "SELECT fragment FROM candidates WHERE hits >= GREATEST(LEAST(2,total),ceil(total*0.5)) "
                     "ORDER BY hits::float/NULLIF(total,0) DESC,ts_rank_cd(search_vector,query,32) DESC,fragment_id LIMIT %s",
                     (
                         search_text(request.query),

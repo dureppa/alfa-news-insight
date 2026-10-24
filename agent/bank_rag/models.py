@@ -8,7 +8,7 @@ from pydantic import Field, field_validator
 
 from agent.contracts import AgentModel, NonBlank, SourceFragment
 
-SEARCH_VERSION: Final = "russian-coverage-v3"
+SEARCH_VERSION: Final = "russian-coverage-v4"
 
 
 class Selection(AgentModel):

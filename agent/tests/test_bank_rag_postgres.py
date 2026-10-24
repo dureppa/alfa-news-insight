@@ -290,3 +290,22 @@ def test_russian_irregular_market_forms_are_equivalent(
     genitive = repository.search(corpus, FetchRequest(query="состояние рынка труда"))
     assert nominative and genitive
     assert {f.id for f in nominative} & {f.id for f in genitive}
+
+
+def test_top_k_keeps_eligible_context_with_lower_lexical_coverage(
+    bank_repository: tuple[BankRepository, CorpusManifest],
+) -> None:
+    repository, manifest = bank_repository
+    with repository.connect() as connection:
+        connection.execute(
+            "UPDATE pdf_ingestion.pages SET raw_text='Маржа банка неизвестна. ' || raw_text "
+            "WHERE processing_result_id=%s",
+            (manifest.selections[0].processing_result_id,),
+        )
+    corpus = "coverage-" + uuid4().hex
+    repository.prepare(corpus, manifest)
+    found = repository.search(corpus, FetchRequest(query="ключевая ставка маржа", limit=5))
+    assert len(found) >= 2
+    assert "Маржа" in found[0].text
+    assert any("Маржа" not in fragment.text for fragment in found)
+    assert len(found) <= 5
