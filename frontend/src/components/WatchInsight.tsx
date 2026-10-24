@@ -1,0 +1,167 @@
+import { useEffect, useRef, useState } from "react";
+import { ApiError, streamInsight, type LiveEvent } from "../api";
+import { copy } from "../copy";
+import { claimLabels, insightSlots } from "../protocol";
+import type { Insight } from "../types";
+import { RetryNotice } from "./RetryNotice";
+
+type Cell = {
+  id: string;
+  phase: "thinking" | "filled";
+  body: string | null;
+};
+
+export function WatchInsight({
+  insight,
+  directionId,
+  onReady,
+}: {
+  insight: Insight;
+  directionId: string;
+  onReady: (insight: Insight) => void;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const happened = insight.sections.find((section) => section.id === "whatHappened")?.body ?? null;
+  return (
+    <LivePass
+      key={attempt}
+      insightId={insight.id}
+      directionId={directionId}
+      happened={happened}
+      onReady={onReady}
+      onRetry={() => setAttempt((current) => current + 1)}
+    />
+  );
+}
+
+function LivePass({
+  insightId,
+  directionId,
+  happened,
+  onReady,
+  onRetry,
+}: {
+  insightId: string;
+  directionId: string;
+  happened: string | null;
+  onReady: (insight: Insight) => void;
+  onRetry: () => void;
+}) {
+  const [cells, setCells] = useState<Cell[]>(() => initialCells(happened));
+  const [failed, setFailed] = useState<string | null>(null);
+  const onReadyRef = useRef(onReady);
+
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    let settled = false;
+    streamInsight(insightId, directionId, apply, controller.signal)
+      .then(() => {
+        if (active && !settled) setFailed(copy.analysisMissing);
+      })
+      .catch((reason: unknown) => {
+        if (!active || controller.signal.aborted) return;
+        setFailed(reason instanceof ApiError ? reason.message : copy.analysisMissing);
+      });
+
+    function apply(event: LiveEvent) {
+      if (!active) return;
+      if (event.type === "section") {
+        setCells((current) =>
+          current.map((cell) =>
+            cell.id === event.id ? { ...cell, phase: "filled", body: event.body } : cell,
+          ),
+        );
+        return;
+      }
+      if (event.type === "reset") {
+        setCells((current) =>
+          current.map((cell) =>
+            event.ids.includes(cell.id) ? { ...cell, phase: "thinking", body: null } : cell,
+          ),
+        );
+        return;
+      }
+      if (event.type === "error") {
+        settled = true;
+        setFailed(event.message);
+        return;
+      }
+      settled = true;
+      onReadyRef.current(event.insight);
+    }
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [directionId, insightId]);
+
+  return (
+    <section className="blocks">
+      {cells.map((cell) => {
+        const slot = insightSlots.find((item) => item.id === cell.id);
+        if (!slot) return null;
+        const hideEmpty = "hideWhenEmpty" in slot && slot.hideWhenEmpty;
+        if (cell.phase === "filled" && !cell.body && hideEmpty) return null;
+        return (
+          <article id={slot.id} key={slot.id}>
+            <p className={`claim claim-${slot.claim}`}>{claimLabels[slot.claim]}</p>
+            <h2>{slot.title}</h2>
+            {cell.phase === "thinking" ? (
+              <p className="agent-thinking" aria-busy="true">
+                <span>{copy.agentThinking}</span>
+                <span className="agent-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </p>
+            ) : cell.body ? (
+              <TypedBody key={cell.body} text={cell.body} instant={slot.id === "whatHappened"} />
+            ) : null}
+          </article>
+        );
+      })}
+      {failed ? <RetryNotice message={failed} onRetry={onRetry} /> : null}
+    </section>
+  );
+}
+
+function initialCells(happened: string | null): Cell[] {
+  return insightSlots.map((slot) =>
+    slot.id === "whatHappened"
+      ? { id: slot.id, phase: "filled", body: happened }
+      : { id: slot.id, phase: "thinking", body: null },
+  );
+}
+
+function reducedMotion(instant: boolean): boolean {
+  return (
+    instant ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+  );
+}
+
+function TypedBody({ text, instant }: { text: string; instant: boolean }) {
+  const reduce = reducedMotion(instant);
+  const [count, setCount] = useState(reduce ? text.length : 0);
+
+  useEffect(() => {
+    if (reduce) return;
+    let shown = 0;
+    const timer = window.setInterval(() => {
+      shown = Math.min(text.length, shown + 2);
+      setCount(shown);
+      if (shown >= text.length) window.clearInterval(timer);
+    }, 16);
+    return () => window.clearInterval(timer);
+  }, [reduce, text]);
+
+  return <p className="agent-text">{text.slice(0, count)}</p>;
+}

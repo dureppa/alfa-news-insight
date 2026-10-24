@@ -11,6 +11,7 @@ frontend/dist
 pdf_ingestion/data
 recommendations/data
 agent/data
+backups
 backend/tests
 *.md
 .env

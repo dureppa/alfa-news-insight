@@ -999,6 +999,70 @@ describe("pages", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Такой источник не найден.");
     expect(screen.queryByText(/Жёсткая денежно-кредитная политика/)).not.toBeInTheDocument();
   });
+
+  it("shows each finished cell while the agent is still writing the others", async () => {
+    let releaseReady: () => void = () => {};
+    const readyGate = new Promise<void>((resolve) => {
+      releaseReady = resolve;
+    });
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/me") return json(user);
+      if (route(path) === "/api/insights/rate/live") {
+        const encoder = new TextEncoder();
+        return new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  [
+                    `data: ${JSON.stringify({ type: "section", id: "whatHappened", body: "Регулятор повысил ставку." })}\n\n`,
+                    `data: ${JSON.stringify({ type: "section", id: "impact", body: "Канал — стоимость финансирования." })}\n\n`,
+                  ].join(""),
+                ),
+              );
+              await readyGate;
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify({ type: "ready", insight: detail })}\n\n`),
+              );
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (route(path) === "/api/insights/rate") {
+        return new Response(
+          JSON.stringify({
+            ...detail,
+            sections: detail.sections.map((section) =>
+              section.id === "whyCompany"
+                ? { ...section, body: "Этот черновик нельзя показывать." }
+                : section,
+            ),
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json", "X-Analysis": "pending" },
+          },
+        );
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/insights/rate");
+
+    expect(await screen.findByText("Регулятор повысил ставку.")).toBeInTheDocument();
+    expect(screen.queryByText("Этот черновик нельзя показывать.")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Агент думает").length).toBeGreaterThan(1);
+    expect(await screen.findByText("Канал — стоимость финансирования.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Почему важно компании" })).toBeInTheDocument();
+    expect(screen.getAllByText("Агент думает").length).toBeGreaterThan(0);
+    releaseReady();
+
+    expect(
+      await screen.findByRole("heading", { name: "Уточнения по этому разбору" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
+  });
 });
 
 it("shows actions as a list and keeps additional conditions collapsed", async () => {

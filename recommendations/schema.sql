@@ -38,3 +38,28 @@ CREATE TABLE IF NOT EXISTS recommendations.page_snapshots (
     payload jsonb NOT NULL
 );
 CREATE INDEX IF NOT EXISTS recommendation_page_expiry ON recommendations.page_snapshots(expires_at);
+CREATE TABLE IF NOT EXISTS recommendations.article_cards (
+    source_id text PRIMARY KEY REFERENCES recommendations.articles(source_id),
+    payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.pipeline_runs (
+    run_id text PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.card_failures (
+    source_id text PRIMARY KEY REFERENCES recommendations.articles(source_id),
+    preparation_version text NOT NULL,
+    embedding_model text NOT NULL,
+    attempts integer NOT NULL,
+    retry_after timestamptz NOT NULL,
+    error_code text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.fetch_states (
+    url text PRIMARY KEY,
+    kind text NOT NULL CHECK (kind IN ('feed','listing','article')),
+    next_check_at timestamptz NOT NULL,
+    payload jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recommendation_fetch_due ON recommendations.fetch_states(kind, next_check_at);
+CREATE INDEX IF NOT EXISTS recommendation_article_url ON recommendations.articles ((payload #>> '{source,url}'));

@@ -17,14 +17,18 @@ from pydantic import TypeAdapter, ValidationError
 from agent.bank_rag import bank_database_url
 from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
+from recommendations.article_recommendations import article_service
 from recommendations.benchmark import Benchmark, collect_benchmark, evaluate_benchmark
+from recommendations.card_evaluation import evaluate_card_review
 from recommendations.companies import read_companies
+from recommendations.diagnostics import pipeline_status
 from recommendations.encoder import DEFAULT_ENCODER_DIR, LocalE5Encoder, download_encoder
 from recommendations.evaluation import EvaluationCase, evaluate
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
 from recommendations.pdf_news import PdfCollection, collect_pdf_news
+from recommendations.pipeline import PipelineSettings, run_pipeline
 from recommendations.semantic import SemanticSearch
 from recommendations.semantic_evaluation import evaluate_semantic
 from recommendations.service import AmbiguousProfileError, RecommendationService, check_time
@@ -41,6 +45,32 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init-db", help="Создать изолированную схему recommendations")
+    commands.add_parser("pipeline-status", help="Состояние сбора, ошибки и размер БД; без LLM")
+    review = commands.add_parser(
+        "evaluate-card-review", help="Метрики размеченных первых пяти карточек; без БД и LLM"
+    )
+    review.add_argument("input", type=Path)
+    review.add_argument("--reviewer", choices=("author", "human"), required=True)
+    pipeline = commands.add_parser(
+        "run-news-pipeline", help="Сбор, превью и локальные эмбеддинги по расписанию; без LLM"
+    )
+    pipeline.add_argument("--once", action="store_true")
+    pipeline.add_argument("--prepare-only", action="store_true")
+    pipeline.add_argument(
+        "--download-model",
+        action="store_true",
+        help="Явно скачать закреплённые E5-веса при отсутствии",
+    )
+    local = commands.add_parser(
+        "recommend-articles", help="Локальные кандидаты по готовым статьям; без LLM"
+    )
+    local.add_argument("--company-id", required=True)
+    local.add_argument("--role", choices=("management", "finance", "risk"))
+    local.add_argument("--limit", type=int, default=10)
+    local.add_argument("--cursor")
+    local.add_argument("--as-of", type=datetime.fromisoformat)
+    local.add_argument("--min-score", type=float, default=0.80)
+    local.add_argument("--encoder-dir", type=Path, default=None)
     encoder = commands.add_parser(
         "download-encoder", help="Явно скачать закреплённую локальную E5, без ключа и БД"
     )
@@ -301,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.env_file:
             load_dotenv(args.env_file, override=False)
+        if args.command == "evaluate-card-review":
+            print(evaluate_card_review(args.input, args.reviewer).model_dump_json(indent=2))
+            return 0
         if args.command == "download-encoder":
             with httpx2.Client(timeout=60, follow_redirects=True, trust_env=False) as client:
                 downloaded = download_encoder(args.encoder_dir, client)
@@ -311,6 +344,41 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Set RECOMMENDATIONS_DATABASE_URL")
         repository = PostgresRepository(dsn)
         service = RecommendationService(repository)
+        if args.command == "pipeline-status":
+            print(
+                pipeline_status(dsn, PipelineSettings.from_env().interval_seconds).model_dump_json(
+                    indent=2
+                )
+            )
+            return 0
+        if args.command == "run-news-pipeline":
+            return asyncio.run(
+                run_pipeline(
+                    dsn,
+                    PipelineSettings.from_env(),
+                    once=args.once,
+                    prepare_only=args.prepare_only,
+                    download_model=args.download_model,
+                )
+            )
+        if args.command == "recommend-articles":
+            model_dir = str(
+                args.encoder_dir
+                or os.environ.get("RECOMMENDATIONS_ENCODER_DIR", DEFAULT_ENCODER_DIR)
+            )
+            print(
+                article_service(dsn, model_dir)
+                .recommend_articles(
+                    args.company_id,
+                    args.role,
+                    limit=args.limit,
+                    cursor=args.cursor,
+                    as_of=args.as_of,
+                    min_score=args.min_score,
+                )
+                .model_dump_json(indent=2)
+            )
+            return 0
         if args.command == "init-db":
             repository.initialize()
             print('{"initialized": true}')

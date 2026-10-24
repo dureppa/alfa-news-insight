@@ -10,7 +10,7 @@ from agent import prompts
 from agent.contracts import AgentContext, AgentModel, SourceFragment
 from agent.execution import FetchRequest, RunLimits, RunResult
 from agent.gateway import LangChainGatewayModel
-from agent.ports import BankTools
+from agent.ports import AnalysisProgress, BankTools
 from agent.run_records import RunMetadata, RunSnapshot
 from agent.runner import run_agent
 from agent.settings import GatewaySettings
@@ -61,6 +61,7 @@ async def analyze_prepared(
     *,
     repository: PostgresRunRepository | None = None,
     bank_tools: BankTools | None = None,
+    progress: AnalysisProgress | None = None,
 ) -> tuple[Path, SavedRun]:
     # Validate output access before spending tokens; never overwrite previous runs.
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -78,9 +79,14 @@ async def analyze_prepared(
         limits.call_timeout_seconds,
         limits.run_timeout_seconds,
     )
-    async with LangChainGatewayModel(
-        settings, bank_search_available=bank_tools is not None
-    ) as model:
+    gateway = (
+        LangChainGatewayModel(settings, bank_search_available=bank_tools is not None)
+        if progress is None
+        else LangChainGatewayModel(
+            settings, bank_search_available=bank_tools is not None, analysis_progress=progress
+        )
+    )
+    async with gateway as model:
         path = output_dir / f"{model.usage_journal.run_id}.json"
         with path.open("x", encoding="utf-8") as output:
             result = await run_agent(

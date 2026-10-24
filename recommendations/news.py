@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -127,8 +128,11 @@ def parse_article(
 
 
 class NewsCollector:
-    def __init__(self, client: httpx2.AsyncClient) -> None:
+    def __init__(self, client: httpx2.AsyncClient, *, listing_pages: int = 0) -> None:
+        if not 0 <= listing_pages <= 5:
+            raise ValueError("Listing pages must be 0..5")
         self.client = client
+        self.listing_pages = listing_pages
 
     async def fetch(self, url: str) -> bytes:
         url = canonical_url(url)
@@ -150,21 +154,32 @@ class NewsCollector:
         raise ValueError("Too many news redirects")
 
     async def business_listing(self) -> tuple[tuple[str, datetime | None], ...]:
-        html = await self.fetch("https://www.interfax.ru/business/")
-        soup = BeautifulSoup(html, "html.parser")
         links: list[tuple[str, datetime | None]] = []
-        for anchor in soup.select("a[href]"):
-            href = anchor.get("href")
-            if not isinstance(href, str):
-                continue
-            url = urljoin("https://www.interfax.ru/", href)
-            parts = urlsplit(url)
-            if (
-                parts.hostname in {"interfax.ru", "www.interfax.ru"}
-                and parts.path.startswith("/business/")
-                and parts.path.rstrip("/").rsplit("/", 1)[-1].isdigit()
-            ):
-                links.append((canonical_url(url), None))
+        page_url = "https://www.interfax.ru/business/"
+        seen_pages: set[str] = set()
+        for _ in range(max(1, self.listing_pages)):
+            if page_url in seen_pages:
+                break
+            seen_pages.add(page_url)
+            soup = BeautifulSoup(await self.fetch(page_url), "html.parser")
+            for anchor in soup.select("a[href]"):
+                href = anchor.get("href")
+                if not isinstance(href, str):
+                    continue
+                url = urljoin("https://www.interfax.ru/", href)
+                parts = urlsplit(url)
+                if (
+                    parts.hostname in {"interfax.ru", "www.interfax.ru"}
+                    and parts.path.startswith("/business/")
+                    and parts.path.rstrip("/").rsplit("/", 1)[-1].isdigit()
+                ):
+                    links.append((canonical_url(url), None))
+            times = soup.select(".timeline time[datetime], time[datetime]")
+            stamp = times[-1].get("datetime") if times else None
+            # Public "load more" endpoint, using only a timestamp present on the page.
+            if not isinstance(stamp, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", stamp):
+                break
+            page_url = "https://www.interfax.ru/business/timeline/" + stamp
         return tuple(dict.fromkeys(links))
 
     async def collect(
@@ -189,12 +204,14 @@ class NewsCollector:
             except (httpx2.HTTPError, ValueError, ElementTree.ParseError):
                 errors.append(f"{name}: feed_unavailable")
                 continue
-            if name == "interfax" and not entries:
+            if name == "interfax" and (not entries or self.listing_pages):
                 try:
-                    entries = await self.business_listing()
+                    by_url: dict[str, datetime | None] = {}
+                    for entry_url, entry_date in (*entries, *await self.business_listing()):
+                        by_url.setdefault(entry_url, entry_date)
+                    entries = tuple(by_url.items())
                 except (httpx2.HTTPError, ValueError):
                     errors.append("interfax: business_listing_unavailable")
-                    continue
             per_source = max(1, (limit + len(sources) - 1) // len(sources))
             for url, published in entries[:per_source]:
                 if len(articles) >= limit:

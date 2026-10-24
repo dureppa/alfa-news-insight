@@ -159,8 +159,10 @@ class SemanticSearch:
         company: CompanyRecord,
         role: AudienceRole | None,
         documents: Sequence[tuple[str, tuple[str, ...]]],
+        *,
+        queries: tuple[str, ...] | None = None,
     ) -> tuple[SemanticHit, ...]:
-        queries = company_queries(company, role)
+        queries = company_queries(company, role) if queries is None else queries
         # Even identical query text in different snapshots/roles has an isolated cache key.
         namespace = json.dumps((company.company_id, company.source.source_id, role))
         chunks = [
@@ -228,3 +230,16 @@ class SemanticSearch:
                 for article in articles
             ),
         )
+
+    def index_articles(self, articles: tuple[Article, ...]) -> int:
+        """Compute shared passage vectors before serving requests; no audience/model API."""
+        inputs = tuple(
+            dict.fromkeys(
+                ("passage", chunk)
+                for article in articles
+                for text in (article.source.title, article.source.text)
+                for chunk in passages(text)
+            )
+        )
+        self._vectors(inputs)
+        return len(inputs)

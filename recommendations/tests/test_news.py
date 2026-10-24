@@ -118,3 +118,57 @@ def test_interfax_collection_selects_business_articles() -> None:
             assert all("/sport/" not in url for url in requested)
 
     asyncio.run(scenario())
+
+
+def test_bounded_business_pagination_supplements_rss_without_duplicate_fetches() -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        requested.append(path)
+        if path == "/rss.asp":
+            return httpx2.Response(
+                200,
+                text="<rss><channel><item><link>https://www.interfax.ru/business/1</link></item></channel></rss>",
+            )
+        if path == "/business/":
+            return httpx2.Response(
+                200, text='<a href="/business/1">One</a><time datetime="2026-10-22T12:00"></time>'
+            )
+        if path == "/business/timeline/2026-10-22T12:00":
+            return httpx2.Response(
+                200, text='<a href="/business/2">Two</a><time datetime="2026-10-21T12:00"></time>'
+            )
+        return httpx2.Response(
+            200, text='<h1>Article</h1><div class="textMTitle">Unique body ' + path + "</div>"
+        )
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            items, errors = await NewsCollector(client, listing_pages=2).collect(("interfax",), 10)
+        assert len(items) == 2 and not errors
+        assert requested.count("/business/1") == 1
+        assert "/business/timeline/2026-10-21T12:00" not in requested
+
+    asyncio.run(scenario())
+
+
+def test_listing_failure_keeps_available_rss_articles() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/rss.asp":
+            return httpx2.Response(
+                200,
+                text="<rss><channel><item><link>https://www.interfax.ru/business/1</link></item></channel></rss>",
+            )
+        if request.url.path == "/business/":
+            return httpx2.Response(503)
+        return httpx2.Response(
+            200, text='<h1>Article</h1><div class="textMTitle">Available RSS article</div>'
+        )
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            items, errors = await NewsCollector(client, listing_pages=2).collect(("interfax",), 10)
+        assert len(items) == 1 and errors == ("interfax: business_listing_unavailable",)
+
+    asyncio.run(scenario())
