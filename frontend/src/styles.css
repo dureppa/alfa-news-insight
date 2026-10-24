@@ -1203,13 +1203,3 @@ a.entry:hover {
   line-height: 1.65;
   max-width: 78ch;
 }
-
-.source-warnings {
-  border-left: 3px solid var(--line);
-  padding: 8px 16px;
-  margin: 16px 0;
-}
-
-.source-warnings p {
-  font-weight: 600;
-}

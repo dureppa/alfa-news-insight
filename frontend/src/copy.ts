@@ -33,7 +33,6 @@ export const copy = {
   sourceMissing: "Такой источник не найден.",
   sourceOpening: "Открываем источник…",
   sourceEyebrow: "Первоисточник",
-  sourceQualityLabel: "О качестве текста",
   sourcePage: (page: number) => `стр. ${page}`,
   bankMark: "Альфа-Бизнес",
   bankTitle: "Главная",

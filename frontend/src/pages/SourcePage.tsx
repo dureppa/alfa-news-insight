@@ -53,16 +53,6 @@ export function SourcePage() {
           <p className="eyebrow">{copy.sourceEyebrow}</p>
           <h1>{source.title}</h1>
           {meta ? <p className="lede">{meta}</p> : null}
-          {source.qualityWarnings && source.qualityWarnings.length > 0 ? (
-            <aside className="source-warnings" aria-label={copy.sourceQualityLabel}>
-              <p>{copy.sourceQualityLabel}</p>
-              <ul>
-                {source.qualityWarnings.map((warning, index) => (
-                  <li key={index}>{warning}</li>
-                ))}
-              </ul>
-            </aside>
-          ) : null}
           {source.excerpt ? <p className="source-excerpt">{source.excerpt}</p> : null}
         </article>
       ) : null}
