@@ -1,0 +1,7 @@
+{
+  "query": "ключевая ставка 14% условия лизингового финансирования стоимость фондирования",
+  "search_version": "russian-coverage-v3",
+  "corpus_id": "alfa-pdfs-v1",
+  "results": [],
+  "note": "Regression of the actual live PLAN query: an explicit leasing term may not be replaced by a generic rate/floater document. No LLM rerun; does not establish semantic relevance of arbitrary new queries."
+}

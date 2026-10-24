@@ -9,10 +9,14 @@ import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 import psycopg
 from pydantic import ValidationError
 
+from agent.bank_rag import bank_database_url
+from agent.bank_rag.models import BankDocument, SearchUnavailableError
+from agent.bank_rag.storage import BankRepository
 from agent.contracts import AudienceRole
 from agent.run_records import RunSnapshot
 from backend.agent_adapter import SourceMetadata, completed_run_to_insight
@@ -23,7 +27,7 @@ from recommendations.models import SourceRecord
 from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
 
-SourceReader = Callable[[str], SourceRecord]
+SourceReader = Callable[[str], SourceRecord | BankDocument]
 logger = logging.getLogger(__name__)
 
 
@@ -83,7 +87,11 @@ def project_snapshot(
     try:
         for source_id in cited:
             record = read_source(source_id)
-            published = record.published_at.date() if record.published_at is not None else None
+            published = (
+                record.published_at.date()
+                if isinstance(record.published_at, datetime)
+                else record.published_at
+            )
             url = record.url if record.url and record.url.startswith("https://") else None
             catalogue[source_id] = SourceMetadata(
                 source_id=record.source_id,
@@ -99,7 +107,7 @@ def project_snapshot(
             news_source_id=news_source_id,
             sources=catalogue,
         )
-    except (KeyError, ValidationError, ValueError) as error:
+    except (KeyError, ValidationError, ValueError, SearchUnavailableError) as error:
         logger.warning(
             "agent_insight_projection_failed run=%s error=%s",
             snapshot.run_id,
@@ -148,7 +156,9 @@ def _reader() -> SourceReader | None:
     repository = PostgresRepository(url)
     service = RecommendationService(repository)
 
-    def read_source(source_id: str) -> SourceRecord:
+    def read_source(source_id: str) -> SourceRecord | BankDocument:
+        if source_id.startswith("bankpdf:"):
+            return BankRepository(bank_database_url(os.environ)).get_source(source_id)
         return service.get_source(source_id)
 
     return read_source

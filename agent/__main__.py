@@ -13,6 +13,8 @@ from dotenv import dotenv_values
 from openai import AuthenticationError
 from pydantic import SecretStr, TypeAdapter, ValidationError
 
+from agent.bank_rag import configured_bank_tools
+from agent.bank_rag.models import SearchUnavailableError
 from agent.contracts import AgentContext, AudienceRole
 from agent.debug import DebugLoggingError, configure_console_logging
 from agent.gateway import LangChainGatewayModel
@@ -154,12 +156,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_console_logging()
     try:
         if context is not None:
+            bank_tools = configured_bank_tools(values)
+            if bank_tools is not None:
+                asyncio.run(bank_tools.check_ready())
             path, saved = asyncio.run(
                 analyze_prepared(
                     settings,
                     context,
                     arguments.output_dir,
                     repository=repository,
+                    bank_tools=bank_tools,
                 )
             )
             print("Результат: " + str(path))
@@ -177,6 +183,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
         else:
             asyncio.run(_check(settings))
+    except SearchUnavailableError:
+        print(
+            "Банковский поиск недоступен: проверьте корпус и индекс. Повторного LLM-запроса нет.",
+            file=sys.stderr,
+        )
+        return 1
     except RunStorageError as error:
         print(
             "Ошибка хранения запуска: проверьте PostgreSQL и init-db. Повторного LLM-запроса нет.",

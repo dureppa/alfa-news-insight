@@ -39,7 +39,7 @@ docker compose --env-file .env --profile news run --rm news-import
 docker compose --env-file .env --profile agent run --rm agent-review
 ```
 
-`pdf-import` распознаёт девять PDF из `pdf_ingestion/sources/` и пишет текст страниц в схему `pdf_ingestion`. Ключ модели не нужен. Агент эти страницы пока не ищет.
+`pdf-import` распознаёт девять PDF из `pdf_ingestion/sources/` и пишет текст страниц в схему `pdf_ingestion`. Ключ модели не нужен. Поиск подключается после подготовки фиксированного корпуса и включения BANK_RAG_CORPUS; см. [банковский RAG](../agent/bank-rag.md).
 
 `news-import` создаёт схему `recommendations`, скачивает статьи ЦБ и Интерфакса и, если в `.env` задан `ALFA_LLM_API_KEY`, извлекает из них события. Без ключа статьи сохраняются, события не извлекаются. `NEWS_LIMIT` и `NEWS_MAX_LLM_CALLS` ограничивают объём.
 

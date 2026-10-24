@@ -35,6 +35,8 @@ services:
       ALFA_LLM_USAGE_DIR: /var/lib/alfa-agent/usage
       ALFA_LLM_DEBUG: ${ALFA_LLM_DEBUG:-false}
       AGENT_RUN_DIR: /var/lib/alfa-agent/runs
+      BANK_RAG_CORPUS: ${BANK_RAG_CORPUS:-}
+      BANK_RAG_DATABASE_URL: ${BANK_RAG_DATABASE_URL:-}
     volumes:
       - agent_state:/var/lib/alfa-agent
     depends_on:
@@ -122,6 +124,8 @@ services:
       ALFA_LLM_DEBUG: ${ALFA_LLM_DEBUG:-false}
       AGENT_COMPANY_ID: ${AGENT_COMPANY_ID:-}
       AGENT_ROLE: ${AGENT_ROLE:-finance}
+      BANK_RAG_CORPUS: ${BANK_RAG_CORPUS:-}
+      BANK_RAG_DATABASE_URL: ${BANK_RAG_DATABASE_URL:-}
     volumes:
       - agent_state:/var/lib/alfa-agent
     depends_on:
