@@ -20,8 +20,8 @@ COPY recommendations /app/recommendations
 COPY backend /app/backend
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /var/lib/alfa-agent \
-    && chown appuser:appuser /var/lib/alfa-agent
+    && mkdir -p /var/lib/alfa-agent /var/lib/alfa-news/models \
+    && chown -R appuser:appuser /var/lib/alfa-agent /var/lib/alfa-news
 
 EXPOSE 8000
 

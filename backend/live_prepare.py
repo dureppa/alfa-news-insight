@@ -1,8 +1,7 @@
-"""Подбор новостей при создании пользователя и разбор одной карточки позже.
+"""Legacy event preparation and lazy analysis of an event or prepared article.
 
-Лента по-прежнему только читает базу. `POST /api/profile` собирает и
-ранжирует новости. Модель вызывается из `review_event`, когда открыта
-карточка. Повтор для той же компании, направления и события модель не вызывает.
+In article feed mode registration only saves the profile. The independent
+news worker prepares previews and embeddings without LLM calls.
 """
 
 import asyncio
@@ -18,7 +17,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from pydantic import SecretStr
 
 from agent.bank_rag import configured_bank_tools
-from agent.contracts import AudienceRole
+from agent.contracts import AgentContext, AudienceRole
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
 from agent.ports import AnalysisProgress, ModelBudgetExceededError
@@ -26,7 +25,7 @@ from agent.recommendations import recommendation_service
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository
 from backend.database import database_url, ensure_password
-from backend.feed import as_role
+from backend.feed import _local_service, _min_score, as_role
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.news import NewsCollector
 from recommendations.service import RecommendationService
@@ -39,6 +38,9 @@ _MAX_NEW_CALLS = 8
 
 
 def prepare_company(company_id: str, direction_id: str) -> None:
+    if os.environ.get("NEWS_FEED_MODE", "articles") == "articles":
+        # The independent worker prepares the corpus; registration only saves the profile.
+        return
     if not company_id or company_id.startswith("company-"):
         return
     role = as_role(direction_id)
@@ -119,9 +121,14 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
 
 def _event_context(
     service: RecommendationService, company_id: str, event_id: str, role: AudienceRole
-):
+) -> AgentContext:
     now = datetime.now(UTC)
-    context = service.build_agent_context(company_id, event_id, role, as_of=now)
+    if event_id.startswith(("news:", "pdf:")):
+        context = _local_service().build_agent_context(
+            company_id, event_id, role, as_of=now, min_score=_min_score()
+        )
+    else:
+        context = service.build_agent_context(company_id, event_id, role, as_of=now)
     if (
         context.company.company_id != company_id
         or context.event.event_id != event_id

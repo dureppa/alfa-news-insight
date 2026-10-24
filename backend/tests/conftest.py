@@ -6,7 +6,10 @@ from backend.app import app, clear_actions, clear_feedback, clear_marks, clear_p
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    # Existing event/demo API regressions retain their original selection mode.
+    # Article pipeline API tests explicitly enable the new default mode.
+    monkeypatch.setenv("NEWS_FEED_MODE", "events")
     clear_users()
     clear_feedback()
     clear_actions()

@@ -6,6 +6,7 @@
 
 import json
 import secrets
+from collections.abc import AsyncIterator
 
 import psycopg
 from fastapi import FastAPI, Query, Request
@@ -580,7 +581,7 @@ async def insight_live(
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
 
-    async def events():
+    async def events() -> AsyncIterator[bytes]:
         async for payload in iter_card_review(company_id, role_id, insight_id, direction):
             if payload is None:
                 yield b": ping\n\n"
