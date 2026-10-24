@@ -1,14 +1,16 @@
 """LangChain adapter for the allowed Chat Completions gateway.
 
 One adapter method performs one HTTP request: no repair chains, retries, fallback
-hosts, provider-side tools, Responses API, streaming or external tracing.
+hosts, provider-side tools, Responses API or external tracing. Plan and verify stay
+non-streaming. Analysis can stream text to an optional observer and still returns
+one validated object.
 """
 
 import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from time import perf_counter
 from types import TracebackType
 from typing import Literal, Self
@@ -31,7 +33,7 @@ from agent.explanation import (
     ExplanationRequest,
 )
 from agent.generation import CompactAnalysisPlan, InterpretationOutput, ReviewOutput, assemble_draft
-from agent.ports import ModelBudgetExceededError, ModelOutputError
+from agent.ports import AnalysisProgress, ModelBudgetExceededError, ModelOutputError
 from agent.product_codes import agent_context_payload
 from agent.settings import GatewaySettings
 from agent.usage import CallUsage as CallUsage
@@ -48,6 +50,7 @@ class LangChainGatewayModel:
         transport: httpx2.AsyncBaseTransport | None = None,
         on_usage: Callable[[CallUsage], None] | None = None,
         bank_search_available: bool = True,
+        analysis_progress: AnalysisProgress | None = None,
     ) -> None:
         self.usage_journal = UsageJournal(settings.usage_dir)
         self.debug_journal = (
@@ -60,6 +63,7 @@ class LangChainGatewayModel:
         self._bank_search_available = bank_search_available
         self._settings = settings
         self._on_usage = on_usage
+        self._progress = analysis_progress
         self._http = DefaultHttpxClient(follow_redirects=False)
         self._async_http = DefaultAsyncHttpxClient(follow_redirects=False, transport=transport)
         self._chat = ChatOpenAI(
@@ -69,7 +73,6 @@ class LangChainGatewayModel:
             request_timeout=settings.timeout_seconds,
             max_retries=0,
             use_responses_api=False,
-            streaming=False,
             stream_usage=False,
             cache=False,
             n=1,
@@ -108,6 +111,10 @@ class LangChainGatewayModel:
         previous_draft: AnalysisDraft | None,
         feedback: RevisionFeedback | None,
     ) -> AnalysisDraft:
+        on_text = None
+        if self._progress is not None:
+            await self._progress.begin_analysis()
+            on_text = self._progress.accept_text
         generated = await self._structured(
             "ANALYZE",
             prompts.ANALYZE,
@@ -120,11 +127,15 @@ class LangChainGatewayModel:
                 else None,
                 "feedback": feedback.model_dump(mode="json") if feedback else None,
             },
+            on_text=on_text,
         )
         try:
-            return assemble_draft(context, plan, generated)
+            draft = assemble_draft(context, plan, generated)
         except ValueError:
             raise ModelOutputError("The model selected invalid draft evidence") from None
+        if self._progress is not None:
+            await self._progress.accept_draft(context, draft)
+        return draft
 
     async def verify(
         self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
@@ -168,6 +179,8 @@ class LangChainGatewayModel:
         instruction: str,
         schema: type[T],
         data: dict[str, object],
+        *,
+        on_text: Callable[[str], Awaitable[None]] | None = None,
     ) -> T:
         capabilities = ""
         if not self._bank_search_available:
@@ -183,6 +196,7 @@ class LangChainGatewayModel:
             schema,
             data,
             prompt_version=prompts.PROMPT_VERSION,
+            on_text=on_text,
         )
 
     async def generate_structured[T: AgentModel](
@@ -193,6 +207,7 @@ class LangChainGatewayModel:
         data: dict[str, object],
         *,
         prompt_version: str,
+        on_text: Callable[[str], Awaitable[None]] | None = None,
     ) -> T:
         """One validated request over the same allowed gateway and usage journal."""
         schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
@@ -202,6 +217,7 @@ class LangChainGatewayModel:
             json.dumps(data, ensure_ascii=False),
             max_output_tokens=self._settings.max_output_tokens,
             prompt_version=prompt_version,
+            on_text=on_text,
         )
         text = str(response.text).strip()
         fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```", text, flags=re.DOTALL)
@@ -231,6 +247,7 @@ class LangChainGatewayModel:
         *,
         max_output_tokens: int,
         prompt_version: str = prompts.PROMPT_VERSION,
+        on_text: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[AIMessage, CallUsage, UUID]:
         call_id = uuid4()
         started = perf_counter()
@@ -253,13 +270,18 @@ class LangChainGatewayModel:
         try:
             # Explicitly suppress tracing even if the host has LangSmith enabled.
             with tracing_context(enabled=False):
-                response = await self._chat.ainvoke(
-                    [SystemMessage(content=system), HumanMessage(content=data)],
-                    config={"callbacks": []},
-                    # Preserve the widely supported Chat Completions max_tokens
-                    # spelling; ChatOpenAI otherwise renames its constructor arg.
-                    extra_body={"max_tokens": max_output_tokens},
-                )
+                messages = [SystemMessage(content=system), HumanMessage(content=data)]
+                # Preserve the widely supported Chat Completions max_tokens
+                # spelling; ChatOpenAI otherwise renames its constructor arg.
+                extra_body = {"max_tokens": max_output_tokens}
+                if on_text is None:
+                    response = await self._chat.ainvoke(
+                        messages,
+                        config={"callbacks": []},
+                        extra_body=extra_body,
+                    )
+                else:
+                    response = await self._read_stream(messages, on_text, extra_body=extra_body)
         except APITimeoutError:
             await self._debug(
                 stage, call_id, "error", error_type="timeout", prompt_version=prompt_version
@@ -335,6 +357,30 @@ class LangChainGatewayModel:
             logger.info("[%s] invalid_response empty_or_nonstop call=%s", stage, call_id)
             raise ModelOutputError("The model response was empty, truncated or refused")
         return response, usage, call_id
+
+    async def _read_stream(
+        self,
+        messages: list[SystemMessage | HumanMessage],
+        on_text: Callable[[str], Awaitable[None]],
+        *,
+        extra_body: dict[str, int],
+    ) -> AIMessage:
+        """Read analysis tokens. The caller still validates the finished text."""
+        collected: list[str] = []
+        combined: AIMessage | None = None
+        async for chunk in self._chat.astream(
+            messages,
+            config={"callbacks": []},
+            extra_body=extra_body,
+        ):
+            combined = chunk if combined is None else combined + chunk
+            piece = chunk.content if isinstance(chunk.content, str) else ""
+            if piece:
+                collected.append(piece)
+                await on_text("".join(collected))
+        if combined is None:
+            return AIMessage(content="")
+        return combined
 
     async def _debug(
         self,
