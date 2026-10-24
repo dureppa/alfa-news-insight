@@ -13,8 +13,8 @@ from uuid import UUID
 from pydantic import field_validator
 
 from agent.contracts import AgentModel, AudienceRole, NonBlank
+from agent.publication_checks import publication_checks
 from agent.run_records import RunSnapshot
-from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_text, client_limitations
 from backend.models import CardField, Evidence, Insight, Section, SourceDocument, SourceRegion
@@ -71,7 +71,11 @@ def completed_run_to_insight(
         raise ValueError("Run does not belong to the requested company and audience role")
     result = snapshot.result
     draft = result.draft
-    if result.status != "finalized" or draft is None or not verify_grounding(context, draft).passed:
+    if (
+        result.status != "finalized"
+        or draft is None
+        or not publication_checks(context, draft).passed
+    ):
         raise ValueError("Only finalized, grounded runs can become insights")
     fragments = {
         f.id: f for f in (*context.company.facts, *context.event.facts, *context.bank_materials)
@@ -124,6 +128,22 @@ def completed_run_to_insight(
                 )
             )
 
+    def evidence_label(fragment_id: str) -> str:
+        fragment = fragments[fragment_id]
+        if fragment.kind == "company_fact":
+            return "Сведения о компании"
+        if fragment.kind == "event_fact":
+            return "Источник события"
+        published_at = sources[fragment.source_id].published_at or fragment.published_at
+        if (
+            published_at is not None
+            and context.event.occurred_at is not None
+            and published_at < context.event.occurred_at
+        ):
+            return "Банковская аналитика до события"
+        title = documents[fragment_id].title
+        return "Банковский обзор" if title.casefold().endswith(".pdf") else title
+
     def evidence(kind: str, *, prefer_bank: bool = False) -> Evidence | None:
         claim = next((claim for claim in draft.claims if claim.kind == kind), None)
         if claim is None:
@@ -140,7 +160,7 @@ def completed_run_to_insight(
             )
         document = documents[citation.evidence_id]
         return Evidence(
-            label=document.title,
+            label=evidence_label(citation.evidence_id),
             published_at=document.published_at,
             page=document.page,
             url=f"/sources/{document.id}",
@@ -169,7 +189,7 @@ def completed_run_to_insight(
     if headline_citation is not None:
         document = documents[headline_citation.evidence_id]
         event_evidence = Evidence(
-            label=document.title,
+            label=evidence_label(headline_citation.evidence_id),
             published_at=document.published_at,
             page=document.page,
             url=f"/sources/{document.id}",
@@ -182,7 +202,7 @@ def completed_run_to_insight(
     conditions = tuple(
         dict.fromkeys(condition for h in draft.hypotheses for condition in h.conditions)
     )
-    warnings = tuple(dict.fromkeys(w.message for w in verify_grounding(context, draft).warnings))
+    warnings = tuple(dict.fromkeys(w.message for w in publication_checks(context, draft).warnings))
     interpretation = text("interpretation")
     fields = [
         CardField(id="impactKind", value="watch"),

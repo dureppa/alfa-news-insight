@@ -67,24 +67,17 @@ describe("sectionsForView", () => {
     { id: "extraNote", title: "Заметка", body: "Ещё один блок", evidence: null },
   ];
 
-  it("shows the empty bank position and hides an empty check", () => {
+  it("hides empty bank position and empty checks", () => {
     const view = sectionsForView(sections);
 
     expect(view.map((section) => section.id)).toEqual([
       "whatHappened",
       "whyCompany",
       "impact",
-      "bankPosition",
       "limitations",
       "extraNote",
     ]);
-    expect(view.find((section) => section.id === "bankPosition")).toMatchObject({
-      title: "Позиция банка",
-      claim: "bank",
-      claimLabel: "Официальная позиция банка",
-      body: null,
-      emptyText: "Подходящей позиции банка для этой карточки нет.",
-    });
+    expect(view.find((section) => section.id === "bankPosition")).toBeUndefined();
     expect(view.find((section) => section.id === "whatHappened")?.claimLabel).toBe("Факт");
     expect(view.find((section) => section.id === "whyCompany")?.claimLabel).toBe("Вывод модели");
     expect(view.find((section) => section.id === "impact")?.claimLabel).toBe("Гипотеза");

@@ -327,7 +327,7 @@ describe("pages", () => {
     expect(paths[0]?.includes("cursor=")).toBe(false);
   });
 
-  it("opens a prepared answer and shows a missing bank position", async () => {
+  it("opens a prepared answer without an empty bank position", async () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/me") return json(user);
       if (route(path) === "/api/insights/rate") return json(detail);
@@ -336,14 +336,17 @@ describe("pages", () => {
     const actor = userEvent.setup();
     renderAt("/insights/rate");
 
-    expect(await screen.findByRole("heading", { name: "Позиция банка" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Позиция банка" })).not.toBeInTheDocument();
     expect(screen.getByText("Факт")).toBeInTheDocument();
     expect(screen.getAllByText("Вывод модели").length).toBeGreaterThan(0);
     expect(screen.getByText("Гипотеза")).toBeInTheDocument();
-    expect(screen.getByText("Официальная позиция банка")).toBeInTheDocument();
+    expect(screen.queryByText("Официальная позиция банка")).not.toBeInTheDocument();
     expect(screen.getByText("Ограничение")).toBeInTheDocument();
     expect(screen.getByText(/не официальная позиция банка/)).toBeInTheDocument();
-    expect(screen.getByText("Подходящей позиции банка для этой карточки нет.")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Подходящей позиции банка для этой карточки нет."),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Что проверить" })).not.toBeInTheDocument();
     expect(screen.queryByText("Коротко о ставке")).not.toBeInTheDocument();
 
@@ -996,4 +999,35 @@ describe("pages", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Такой источник не найден.");
     expect(screen.queryByText(/Жёсткая денежно-кредитная политика/)).not.toBeInTheDocument();
   });
+});
+
+it("shows actions as a list and keeps additional conditions collapsed", async () => {
+  installFetch(async (path: string) => {
+    if (route(path) === "/api/me") return json(user);
+    if (route(path) === "/api/insights/quality")
+      return json({
+        ...detail,
+        id: "quality",
+        sections: [
+          { id: "whatHappened", body: "Проверенное событие", evidence: null },
+          { id: "impact", body: "Эффект зависит от условий договора.", evidence: null },
+          {
+            id: "checkNext",
+            body: "1. Проверьте действующий договор.\n2. Уточните дату пересмотра.",
+            evidence: null,
+          },
+          { id: "bankPosition", body: null, evidence: null },
+          { id: "limitations", body: "Срок договора неизвестен.", evidence: null },
+        ],
+      });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/insights/quality");
+  const list = await screen.findByRole("list", { name: "Что проверить" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  expect(screen.queryByRole("heading", { name: "Позиция банка" })).not.toBeInTheDocument();
+  expect(screen.getByText("Срок договора неизвестен.")).not.toBeVisible();
+  await actor.click(screen.getByText("От чего зависит вывод", { selector: "summary" }));
+  expect(screen.getByText("Срок договора неизвестен.")).toBeVisible();
 });

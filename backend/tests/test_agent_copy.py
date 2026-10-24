@@ -49,3 +49,21 @@ def test_unknowns_and_warnings_are_readable_but_not_silently_discarded() -> None
     assert all(line.startswith("• ") for line in result.splitlines())
     assert "profile_" not in result and "unknown_field" not in result
     assert client_limitations((), (), ()) is None
+
+
+def test_internal_ocr_status_is_hidden_but_specific_numeric_risk_and_dates_remain() -> None:
+    result = client_limitations(
+        (),
+        (),
+        (
+            "Текст PDF не прошёл ручную проверку.; Дата публикации документа неизвестна.",
+            "Фрагмент выделен из текста документа. Ошибки распознавания могут сохраняться.",
+            "OCR: число 14% нужно сверить по оригиналу.",
+        ),
+    )
+    assert result is not None
+    assert (
+        "ручную проверку" not in result and "Ошибки распознавания могут сохраняться" not in result
+    )
+    assert "Дата публикации документа неизвестна" in result
+    assert "14%" in result

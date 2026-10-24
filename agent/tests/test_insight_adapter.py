@@ -322,3 +322,92 @@ def test_uncited_headline_is_not_used_as_a_verified_event(snapshot: RunSnapshot)
     assert draft is not None
     expected = "\n\n".join(c.text for c in draft.claims if c.kind == "event_fact")
     assert next(s for s in bundle.insight.sections if s.id == "whatHappened").body == expected
+
+
+def test_evidence_labels_are_readable_while_source_documents_stay_unchanged(
+    snapshot: RunSnapshot,
+) -> None:
+    bundle = export(snapshot)
+    sections = {s.id: s for s in bundle.insight.sections}
+    assert sections["whatHappened"].evidence is not None
+    assert sections["whatHappened"].evidence.label == "Источник события"
+    assert sections["whyCompany"].evidence is not None
+    assert sections["whyCompany"].evidence.label == "Сведения о компании"
+    assert {s.title for s in bundle.sources} == {s.title for s in catalogue(snapshot).values()}
+
+
+@pytest.mark.parametrize("date_in_metadata", [True, False])
+def test_bank_evidence_predating_event_is_labelled_without_changing_source(
+    snapshot: RunSnapshot, date_in_metadata: bool
+) -> None:
+    from agent.contracts import Citation, Claim
+
+    context = snapshot.result.context
+    draft = snapshot.result.draft
+    assert draft is not None
+    published = date(2026, 9, 11)
+    raw = "Исторический обзор банка."
+    fragment = SourceFragment(
+        id="bank:historical",
+        source_id="historical-pdf",
+        kind="bank_position",
+        text=raw,
+        page=1,
+        published_at=None if date_in_metadata else published,
+    )
+    context = context.model_copy(
+        update={
+            "bank_materials": (fragment,),
+            "event": context.event.model_copy(update={"occurred_at": date(2026, 10, 23)}),
+        }
+    )
+    claim = Claim(
+        id="historical-claim",
+        kind="bank_position",
+        text=raw,
+        citations=(Citation(evidence_id=fragment.id, quote=raw),),
+    )
+    updated = snapshot.model_copy(
+        update={
+            "result": snapshot.result.model_copy(
+                update={
+                    "context": context,
+                    "draft": draft.model_copy(update={"claims": (*draft.claims, claim)}),
+                }
+            )
+        }
+    )
+    sources = catalogue(updated) | {
+        fragment.source_id: SourceMetadata(
+            source_id=fragment.source_id,
+            title="Bank_11092026.pdf",
+            kind="bank_document",
+            published_at=published if date_in_metadata else None,
+        )
+    }
+    bundle = completed_run_to_insight(
+        updated,
+        company_id=context.company.company_id,
+        audience_role=context.audience_role,
+        news_source_id=context.event.facts[0].source_id,
+        sources=sources,
+    )
+    section = next(s for s in bundle.insight.sections if s.id == "bankPosition")
+    assert section.body == raw and section.evidence is not None
+    assert section.evidence.label == "Банковская аналитика до события"
+    assert section.evidence.published_at == "2026-09-11"
+    assert any(s.title == "Bank_11092026.pdf" and s.excerpt == raw for s in bundle.sources)
+
+
+def test_previously_finalized_unsupported_guarantee_is_not_published(snapshot: RunSnapshot) -> None:
+    from agent.tests.test_publication_checks import counterexample
+
+    context, draft = counterexample()
+    archived = snapshot.model_copy(
+        update={
+            "input_context": context,
+            "result": snapshot.result.model_copy(update={"context": context, "draft": draft}),
+        }
+    )
+    with pytest.raises(ValueError, match="grounded"):
+        export(archived)

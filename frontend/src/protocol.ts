@@ -73,14 +73,14 @@ export const insightSlots = [
   { id: "whatHappened", title: "Что произошло", claim: "fact" },
   { id: "whyCompany", title: "Почему важно компании", claim: "model" },
   { id: "impact", title: "Возможное влияние", claim: "hypothesis" },
+  { id: "checkNext", title: "Что проверить", claim: "model", hideWhenEmpty: true },
   {
     id: "bankPosition",
     title: "Позиция банка",
     claim: "bank",
-    emptyText: "Подходящей позиции банка для этой карточки нет.",
+    hideWhenEmpty: true,
   },
-  { id: "checkNext", title: "Что проверить", claim: "model", hideWhenEmpty: true },
-  { id: "limitations", title: "Ограничения", claim: "limit" },
+  { id: "limitations", title: "От чего зависит вывод", claim: "limit", hideWhenEmpty: true },
 ] as const;
 
 export type KnownSlotId = (typeof insightSlots)[number]["id"];
@@ -101,7 +101,10 @@ export function sectionsForView(sections: InsightSection[]): SectionView[] {
 
   const ordered = insightSlots.flatMap((slot) => {
     const section = byId.get(slot.id);
-    if (!section || (!section.body && "hideWhenEmpty" in slot && slot.hideWhenEmpty)) {
+    if (
+      !section ||
+      (!section.body && !section.evidence && "hideWhenEmpty" in slot && slot.hideWhenEmpty)
+    ) {
       return [];
     }
     return [
@@ -111,7 +114,7 @@ export function sectionsForView(sections: InsightSection[]): SectionView[] {
         claim: slot.claim,
         claimLabel: claimLabels[slot.claim],
         body: section.body,
-        emptyText: "emptyText" in slot ? slot.emptyText : null,
+        emptyText: null,
         evidence: section.evidence,
       },
     ];
