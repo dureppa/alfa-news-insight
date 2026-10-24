@@ -17,7 +17,13 @@ from typing import Literal, Self
 from uuid import UUID, uuid4
 
 import httpx2
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+)
 from langchain_openai import ChatOpenAI
 from langsmith.run_helpers import tracing_context
 from openai import APIStatusError, APITimeoutError, DefaultAsyncHttpxClient, DefaultHttpxClient
@@ -360,19 +366,21 @@ class LangChainGatewayModel:
 
     async def _read_stream(
         self,
-        messages: list[SystemMessage | HumanMessage],
+        messages: list[BaseMessage],
         on_text: Callable[[str], Awaitable[None]],
         *,
         extra_body: dict[str, int],
     ) -> AIMessage:
         """Read analysis tokens. The caller still validates the finished text."""
         collected: list[str] = []
-        combined: AIMessage | None = None
+        combined: AIMessageChunk | None = None
         async for chunk in self._chat.astream(
             messages,
             config={"callbacks": []},
             extra_body=extra_body,
         ):
+            if not isinstance(chunk, AIMessageChunk):
+                raise ModelOutputError("Expected an AI message chunk")
             combined = chunk if combined is None else combined + chunk
             piece = chunk.content if isinstance(chunk.content, str) else ""
             if piece:

@@ -21,7 +21,13 @@ from agent.contracts import AudienceRole
 from agent.run_records import RunSnapshot
 from backend.agent_adapter import SourceMetadata, completed_run_to_insight
 from backend.database import database_url, ensure_password
-from backend.feed import as_role, recommendation_item, recommendation_items, recommendation_page
+from backend.feed import (
+    article_source_for,
+    as_role,
+    recommendation_item,
+    recommendation_items,
+    recommendation_page,
+)
 from backend.models import Insight, InsightPage, SourceDocument
 from backend.stubs import FEED_PAGE_SIZE
 from recommendations.models import SourceRecord
@@ -45,6 +51,7 @@ class PublishedInsight:
     event_id: str
     insight: Insight
     sources: tuple[SourceDocument, ...]
+    news_source_id: str | None = None
 
 
 class SavedFeedSnapshot(PageSnapshot):
@@ -62,13 +69,16 @@ def merge_feed(recommended: list[Insight], published: list[PublishedInsight]) ->
     """Рекомендация остаётся, пока для её события нет завершённого разбора."""
 
     by_event: dict[str, PublishedInsight] = {}
+    by_source: dict[str, PublishedInsight] = {}
     for item in published:
         by_event.setdefault(item.event_id, item)
+        if item.news_source_id:
+            by_source.setdefault(item.news_source_id, item)
     if not recommended:
         return [item.insight for item in by_event.values()]
     merged: list[Insight] = []
     for card in recommended:
-        replacement = by_event.get(card.id)
+        replacement = by_event.get(card.id) or by_source.get(card.id)
         merged.append(replacement.insight if replacement is not None else card)
     return merged
 
@@ -131,6 +141,7 @@ def project_snapshot(
         event_id=context.event.event_id,
         insight=bundle.insight,
         sources=bundle.sources,
+        news_source_id=news_source_id,
     )
 
 
@@ -242,7 +253,7 @@ def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> I
     # same URL to the ready analysis once available, within the current scope.
     # Direct run links must also survive changes in the recommendation ranking.
     for published in published_insights(company_id, direction_id):
-        if insight_id in (published.insight.id, published.event_id):
+        if insight_id in (published.insight.id, published.event_id, published.news_source_id):
             return published.insight
     return recommendation_item(company_id, direction_id, insight_id)
 
@@ -252,4 +263,4 @@ def source_for(company_id: str | None, direction_id: str, source_id: str) -> Sou
         for document in item.sources:
             if document.id == source_id:
                 return document
-    return None
+    return article_source_for(company_id, direction_id, source_id)

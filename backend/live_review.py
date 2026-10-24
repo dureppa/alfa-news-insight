@@ -1,6 +1,6 @@
 """Разбор одной карточки в момент, когда её открывают.
 
-Подбор новостей остаётся на создании пользователя. Здесь та же функция
+Статьи готовит независимый worker. Здесь та же функция
 `review_event` сообщает готовые куски текста, не меняя шаги агента.
 """
 
@@ -134,7 +134,7 @@ def analysis_pending(company_id: str | None, role_id: str, insight_id: str, dire
     if insight_for(company_id, role_id, insight_id) is None:
         return False
     return not any(
-        insight_id in (item.insight.id, item.event_id)
+        insight_id in (item.insight.id, item.event_id, item.news_source_id)
         for item in published_insights(company_id, role_id)
     )
 
@@ -151,7 +151,7 @@ async def iter_card_review(
         return
     published = await asyncio.to_thread(published_insights, company_id, role_id)
     for item in published:
-        if insight_id in (item.insight.id, item.event_id):
+        if insight_id in (item.insight.id, item.event_id, item.news_source_id):
             yield _ready(item.insight)
             return
     recommendation = await asyncio.to_thread(recommendation_item, company_id, role_id, insight_id)

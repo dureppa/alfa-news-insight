@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from agent.contracts import EventContext
+from recommendations.article_models import CardPresentation, PreparedArticle
 from recommendations.models import (
     Article,
     CompanyRecord,
@@ -121,11 +122,93 @@ class PostgresRepository:
         return SourceRecord.model_validate(row[0])
 
     def save_article(self, article: Article) -> None:
+        self.insert_article(article)
+
+    def insert_article(self, article: Article) -> bool:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "INSERT INTO recommendations.articles (source_id, payload) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (source_id) DO NOTHING RETURNING source_id",
+                (article.source.source_id, article.model_dump_json()),
+            ).fetchone()
+        return row is not None
+
+    def pending_cards(self, version: str, model: str, limit: int) -> tuple[Article, ...]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT a.payload::text FROM recommendations.articles a "
+                "LEFT JOIN recommendations.article_cards c USING (source_id) "
+                "LEFT JOIN recommendations.card_failures f USING (source_id) "
+                "WHERE (c.source_id IS NULL OR c.payload->>'preparation_version' <> %s "
+                "OR c.payload->>'embedding_model' <> %s "
+                "OR c.payload->>'content_sha256' <> a.payload->>'content_sha256') "
+                "AND (f.source_id IS NULL OR f.preparation_version <> %s OR f.embedding_model <> %s "
+                "OR (f.attempts < 3 AND f.retry_after <= now())) "
+                "ORDER BY (a.payload #>> '{source,published_at}')::timestamptz DESC NULLS LAST, a.source_id "
+                "LIMIT %s",
+                (version, model, version, model, limit),
+            ).fetchall()
+        return tuple(Article.model_validate_json(row[0]) for row in rows)
+
+    def save_card(self, card: CardPresentation) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(
-                "INSERT INTO recommendations.articles (source_id, payload) VALUES (%s, %s::jsonb) "
-                "ON CONFLICT (source_id) DO NOTHING",
-                (article.source.source_id, article.model_dump_json()),
+                "INSERT INTO recommendations.article_cards (source_id, payload) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (source_id) DO UPDATE SET payload=EXCLUDED.payload",
+                (card.source_id, card.model_dump_json()),
+            )
+            connection.execute(
+                "DELETE FROM recommendations.card_failures WHERE source_id=%s", (card.source_id,)
+            )
+
+    def save_card_failure(self, source_id: str, version: str, model: str, code: str) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.card_failures VALUES (%s,%s,%s,1,now()+interval '1 hour',%s) "
+                "ON CONFLICT (source_id) DO UPDATE SET preparation_version=EXCLUDED.preparation_version, "
+                "embedding_model=EXCLUDED.embedding_model, retry_after=EXCLUDED.retry_after, "
+                "error_code=EXCLUDED.error_code, attempts=CASE WHEN "
+                "card_failures.preparation_version=EXCLUDED.preparation_version AND "
+                "card_failures.embedding_model=EXCLUDED.embedding_model THEN card_failures.attempts+1 ELSE 1 END",
+                (source_id, version, model, code),
+            )
+
+    def list_cards(self) -> tuple[PreparedArticle, ...]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT a.payload::text,c.payload::text FROM recommendations.article_cards c "
+                "JOIN recommendations.articles a USING (source_id) ORDER BY a.source_id"
+            ).fetchall()
+        return tuple(
+            PreparedArticle(
+                article=Article.model_validate_json(row[0]),
+                card=CardPresentation.model_validate_json(row[1]),
+            )
+            for row in rows
+        )
+
+    def get_card(self, source_id: str) -> PreparedArticle:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT a.payload::text,c.payload::text FROM recommendations.article_cards c "
+                "JOIN recommendations.articles a USING (source_id) WHERE source_id=%s",
+                (source_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("Unknown prepared article")
+        return PreparedArticle(
+            article=Article.model_validate_json(row[0]),
+            card=CardPresentation.model_validate_json(row[1]),
+        )
+
+    def save_pipeline_run(self, run_id: str, payload: str) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "DELETE FROM recommendations.pipeline_runs WHERE created_at < now()-interval '30 days'"
+            )
+            connection.execute(
+                "INSERT INTO recommendations.pipeline_runs (run_id,payload) VALUES (%s,%s::jsonb)",
+                (run_id, payload),
             )
 
     def get_extraction(self, key: str) -> ExtractionRecord | None:
