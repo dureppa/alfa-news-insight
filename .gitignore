@@ -20,3 +20,4 @@ recommendations/data/
 .mypy_cache/
 .ruff_cache/
 agent/data/
+backups/

@@ -10,6 +10,7 @@ import psycopg
 
 from agent.contracts import EventContext
 from recommendations.article_models import CardPresentation, PreparedArticle
+from recommendations.collection_models import ArticleReference, FetchState
 from recommendations.models import (
     Article,
     CompanyRecord,
@@ -42,6 +43,60 @@ class PostgresRepository:
     def initialize(self) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(Path(__file__).with_name("schema.sql").read_text())
+
+    def get_fetch_state(self, url: str) -> FetchState | None:
+        with psycopg.connect(self._dsn) as c:
+            row = c.execute(
+                "SELECT payload::text FROM recommendations.fetch_states WHERE url=%s", (url,)
+            ).fetchone()
+        return FetchState.model_validate_json(row[0]) if row else None
+
+    def bootstrap_fetch_states(self, refresh_seconds: int) -> None:
+        # Existing installations also revalidate older articles no longer in RSS.
+        # Metadata only; raw article HTML is never duplicated in this cache.
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "WITH latest AS (SELECT DISTINCT ON (payload #>> '{source,url}') source_id, "
+                "payload #>> '{source,url}' AS url, (payload #>> '{source,published_at}')::timestamptz AS published, "
+                "coalesce((payload #>> '{source,fetched_at}')::timestamptz,now()-make_interval(secs=>%s)) AS fetched "
+                "FROM recommendations.articles WHERE payload #>> '{source,url}' ~ '^https://(www\\.)?(cbr\\.ru|interfax\\.ru)/' "
+                "AND payload #> '{source,pdf}' IS NULL "
+                "ORDER BY payload #>> '{source,url}', (payload #>> '{source,fetched_at}')::timestamptz DESC NULLS LAST) "
+                "INSERT INTO recommendations.fetch_states SELECT url,'article',fetched+make_interval(secs=>%s), "
+                "jsonb_build_object('url',url,'kind','article','checked_at',fetched,'next_check_at',fetched+make_interval(secs=>%s), "
+                "'source_id',source_id,'published_at',published) FROM latest ON CONFLICT (url) DO NOTHING",
+                (refresh_seconds, refresh_seconds, refresh_seconds),
+            )
+
+    def save_fetch_state(self, state: FetchState) -> None:
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "INSERT INTO recommendations.fetch_states VALUES (%s,%s,%s,%s::jsonb) "
+                "ON CONFLICT (url) DO UPDATE SET kind=EXCLUDED.kind, next_check_at=EXCLUDED.next_check_at, payload=EXCLUDED.payload",
+                (state.url, state.kind, state.next_check_at, state.model_dump_json()),
+            )
+
+    def latest_article_reference(self, url: str) -> ArticleReference | None:
+        with psycopg.connect(self._dsn) as c:
+            row = c.execute(
+                "SELECT jsonb_build_object('source_id',source_id,'published_at',payload #> '{source,published_at}',"
+                "'fetched_at',payload #> '{source,fetched_at}')::text FROM recommendations.articles "
+                "WHERE payload #>> '{source,url}' = %s "
+                "ORDER BY (payload #>> '{source,fetched_at}')::timestamptz DESC NULLS LAST, source_id DESC LIMIT 1",
+                (url,),
+            ).fetchone()
+        return ArticleReference.model_validate_json(row[0]) if row else None
+
+    def due_article_states(self, now: datetime, limit: int) -> tuple[FetchState, ...]:
+        with psycopg.connect(self._dsn) as c:
+            rows = c.execute(
+                "SELECT payload::text FROM recommendations.fetch_states WHERE kind='article' "
+                "AND next_check_at <= %s AND (payload->>'source_id' IS NOT NULL OR payload->>'error_code' IS NOT NULL) "
+                "AND coalesce((payload->>'published_at')::timestamptz,(payload->>'checked_at')::timestamptz) BETWEEN %s - interval '30 days' AND %s "
+                "ORDER BY next_check_at,url LIMIT %s",
+                (now, now, now, limit),
+            ).fetchall()
+        return tuple(FetchState.model_validate_json(row[0]) for row in rows)
 
     def save_page_snapshot(self, key: str, expires_at: datetime, payload: str) -> None:
         with psycopg.connect(self._dsn) as connection:

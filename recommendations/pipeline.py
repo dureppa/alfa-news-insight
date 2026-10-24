@@ -13,11 +13,12 @@ from uuid import uuid4
 
 import httpx2
 import psycopg
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 from agent.contracts import AgentModel
 from recommendations.article_models import CardPresentation
 from recommendations.encoder import DEFAULT_ENCODER_DIR, LocalE5Encoder, download_encoder
+from recommendations.incremental import IncrementalCollector
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
 from recommendations.preview import PREPARATION_VERSION, preview_span
@@ -35,24 +36,34 @@ class CardWriter(Protocol):
 
 
 class PipelineSettings(AgentModel):
-    interval_seconds: int = Field(default=1800, ge=60, le=86400)
+    interval_seconds: int = Field(default=300, ge=60, le=86400)
+    article_refresh_seconds: int = Field(default=21600, ge=300, le=604800)
+    listing_refresh_seconds: int = Field(default=3600, ge=300, le=86400)
     article_limit: int = Field(default=200, ge=1, le=500)
     preparation_limit: int = Field(default=500, ge=1, le=2000)
     listing_pages: int = Field(default=3, ge=0, le=5)
     sources: tuple[str, ...] = ("cbr", "interfax")
     encoder_dir: Path = DEFAULT_ENCODER_DIR
+    http_proxy: SecretStr | None = None
 
     @classmethod
     def from_env(cls, values: Mapping[str, str] | None = None) -> "PipelineSettings":
         values = os.environ if values is None else values
         settings = cls.model_validate(
             {
-                "interval_seconds": values.get("NEWS_PIPELINE_INTERVAL_SECONDS", "1800"),
+                "interval_seconds": values.get("NEWS_PIPELINE_INTERVAL_SECONDS", "300"),
+                "article_refresh_seconds": values.get(
+                    "NEWS_PIPELINE_ARTICLE_REFRESH_SECONDS", "21600"
+                ),
+                "listing_refresh_seconds": values.get(
+                    "NEWS_PIPELINE_LISTING_REFRESH_SECONDS", "3600"
+                ),
                 "article_limit": values.get("NEWS_PIPELINE_ARTICLE_LIMIT", "200"),
                 "preparation_limit": values.get("NEWS_PIPELINE_PREPARATION_LIMIT", "500"),
                 "listing_pages": values.get("NEWS_PIPELINE_LISTING_PAGES", "3"),
                 "sources": tuple(values.get("NEWS_PIPELINE_SOURCES", "cbr interfax").split()),
                 "encoder_dir": values.get("RECOMMENDATIONS_ENCODER_DIR", str(DEFAULT_ENCODER_DIR)),
+                "http_proxy": values.get("NEWS_HTTP_PROXY") or None,
             }
         )
         if (
@@ -76,6 +87,13 @@ class PipelineReport(AgentModel):
     errors: tuple[str, ...] = ()
     elapsed_ms: int = 0
     llm_calls: int = 0
+    http_requests: int = 0
+    article_requests: int = 0
+    downloaded_bytes: int = 0
+    skipped_recent: int = 0
+    not_modified: int = 0
+    cached_discoveries: int = 0
+    mode: str = "collection"
 
 
 async def prepare_cycle(
@@ -99,6 +117,8 @@ async def prepare_cycle(
                 inserted += 1
             else:
                 reused += 1
+            if isinstance(collector, IncrementalCollector):
+                await collector.acknowledge(article)
     # Read the saved backlog, including articles no longer present in the current RSS.
     pending = await asyncio.to_thread(
         repository.pending_cards,
@@ -142,6 +162,8 @@ async def prepare_cycle(
             "preparation_failed": failed,
             "errors": tuple(errors),
             "elapsed_ms": round((perf_counter() - started) * 1000),
+            "mode": "collection" if collector is not None else "prepare",
+            **(collector.stats.model_dump() if isinstance(collector, IncrementalCollector) else {}),
         }
     )
 
@@ -178,10 +200,16 @@ async def run_pipeline(
     download_model: bool = False,
 ) -> int:
     if download_model:
-        with httpx2.Client(timeout=60, follow_redirects=True, trust_env=False) as client:
+        with httpx2.Client(
+            timeout=60,
+            follow_redirects=True,
+            trust_env=False,
+            proxy=settings.http_proxy.get_secret_value() if settings.http_proxy else None,
+        ) as client:
             await asyncio.to_thread(download_encoder, settings.encoder_dir, client)
     repository = PostgresRepository(dsn)
     await asyncio.to_thread(repository.initialize)
+    await asyncio.to_thread(repository.bootstrap_fetch_states, settings.article_refresh_seconds)
     search = SemanticSearch(LocalE5Encoder(settings.encoder_dir), repository)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -189,7 +217,9 @@ async def run_pipeline(
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
     async with httpx2.AsyncClient(
-        headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
+        headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"},
+        trust_env=False,
+        proxy=settings.http_proxy.get_secret_value() if settings.http_proxy else None,
     ) as client:
         while not stop.is_set():
             started = perf_counter()
@@ -201,11 +231,22 @@ async def run_pipeline(
                     settings,
                     None
                     if prepare_only
-                    else NewsCollector(client, listing_pages=settings.listing_pages),
+                    else IncrementalCollector(
+                        client,
+                        repository,
+                        listing_pages=settings.listing_pages,
+                        interval_seconds=settings.interval_seconds,
+                        article_refresh_seconds=settings.article_refresh_seconds,
+                        listing_refresh_seconds=settings.listing_refresh_seconds,
+                    ),
                 )
             except (psycopg.Error, httpx2.HTTPError, OSError, ValueError, RuntimeError) as error:
                 # Do not print SDK/connection exceptions: they may contain credentials.
                 report = PipelineReport(state="error", errors=(type(error).__name__,))
+                with suppress(psycopg.Error):
+                    await asyncio.to_thread(
+                        repository.save_pipeline_run, report.run_id, report.model_dump_json()
+                    )
             print(report.model_dump_json(), flush=True)
             if once:
                 return int(report.state not in {"completed", "locked"})

@@ -2,6 +2,7 @@ name: alfa-news-insight-app
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     environment:
       POSTGRES_DB: alfa_pdf
@@ -18,6 +19,7 @@ services:
       retries: 30
 
   backend:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -57,11 +59,14 @@ services:
       RECOMMENDATIONS_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
       PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
       RECOMMENDATIONS_ENCODER_DIR: /var/lib/alfa-news/models/e5
-      NEWS_PIPELINE_INTERVAL_SECONDS: ${NEWS_PIPELINE_INTERVAL_SECONDS:-1800}
+      NEWS_PIPELINE_INTERVAL_SECONDS: ${NEWS_PIPELINE_INTERVAL_SECONDS:-300}
+      NEWS_PIPELINE_ARTICLE_REFRESH_SECONDS: ${NEWS_PIPELINE_ARTICLE_REFRESH_SECONDS:-21600}
+      NEWS_PIPELINE_LISTING_REFRESH_SECONDS: ${NEWS_PIPELINE_LISTING_REFRESH_SECONDS:-3600}
       NEWS_PIPELINE_ARTICLE_LIMIT: ${NEWS_PIPELINE_ARTICLE_LIMIT:-200}
       NEWS_PIPELINE_PREPARATION_LIMIT: ${NEWS_PIPELINE_PREPARATION_LIMIT:-500}
       NEWS_PIPELINE_LISTING_PAGES: ${NEWS_PIPELINE_LISTING_PAGES:-3}
       NEWS_PIPELINE_SOURCES: ${NEWS_PIPELINE_SOURCES:-cbr interfax}
+      NEWS_HTTP_PROXY: ${NEWS_HTTP_PROXY:-}
     volumes:
       - news_models:/var/lib/alfa-news/models
     depends_on:
@@ -73,6 +78,7 @@ services:
       disable: true
 
   frontend:
+    restart: unless-stopped
     build:
       context: ./frontend
     depends_on:

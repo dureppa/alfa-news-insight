@@ -1,10 +1,19 @@
 import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 
 from recommendations.article_recommendations import ArticleRecommendationService
-from recommendations.pipeline import PIPELINE_LOCK, PipelineSettings, locked_cycle, prepare_cycle
+from recommendations.collection_models import FetchState
+from recommendations.diagnostics import pipeline_status
+from recommendations.pipeline import (
+    PIPELINE_LOCK,
+    PipelineReport,
+    PipelineSettings,
+    locked_cycle,
+    prepare_cycle,
+)
 from recommendations.preview import PREPARATION_VERSION
 from recommendations.semantic import SemanticSearch
 from recommendations.storage import PostgresRepository
@@ -59,3 +68,45 @@ def test_failed_article_backoff_does_not_hide_other_backlog(postgres: PostgresRe
     postgres.save_card_failure(bad.source.source_id, PREPARATION_VERSION, "model", "ValueError")
     assert postgres.pending_cards(PREPARATION_VERSION, "model", 10) == (good,)
     assert len(postgres.pending_cards(PREPARATION_VERSION, "new-model", 10)) == 2
+
+
+def test_fetch_metadata_and_diagnostics_survive_repository_restart(
+    postgres: PostgresRepository,
+) -> None:
+    now = datetime.now(UTC)
+    item = article("Кредитные ставки для бизнеса.")
+    postgres.save_article(item)
+    url = item.source.url
+    assert url is not None
+    postgres.bootstrap_fetch_states(21600)
+    initial = postgres.get_fetch_state(url)
+    assert initial is not None and initial.source_id == item.source.source_id
+    assert initial.next_check_at == NOW + timedelta(hours=6)
+    state = FetchState(
+        url=url,
+        kind="article",
+        source_id=item.source.source_id,
+        checked_at=now - timedelta(hours=6),
+        next_check_at=now - timedelta(seconds=1),
+        published_at=NOW,
+        etag='"one"',
+    )
+    postgres.save_fetch_state(state)
+    restored = PostgresRepository(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert restored.get_fetch_state(url) == state
+    assert restored.latest_article_reference(url).source_id == item.source.source_id  # type: ignore[union-attr]
+    assert restored.due_article_states(now, 10) == (state,)
+    first = pipeline_status(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert first.articles == first.pending_cards == 1 and first.prepared_cards == 0
+    assert first.collection_stale and first.latest_run is None and not first.worker_active
+    restored.bootstrap_fetch_states(21600)
+    assert restored.get_fetch_state(url) == state
+    completed = PipelineReport(started_at=now, http_requests=2, article_requests=0)
+    restored.save_pipeline_run(completed.run_id, completed.model_dump_json())
+    status = pipeline_status(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert not status.collection_stale and status.last_success_at == now
+    assert status.database_bytes > status.article_bytes > 0
+    with psycopg.connect(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"], autocommit=True) as c:
+        c.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK,))
+        assert pipeline_status(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]).worker_active
+        c.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK,))
