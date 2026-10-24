@@ -19,7 +19,9 @@ from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
 from recommendations.article_recommendations import article_service
 from recommendations.benchmark import Benchmark, collect_benchmark, evaluate_benchmark
+from recommendations.card_evaluation import evaluate_card_review
 from recommendations.companies import read_companies
+from recommendations.diagnostics import pipeline_status
 from recommendations.encoder import DEFAULT_ENCODER_DIR, LocalE5Encoder, download_encoder
 from recommendations.evaluation import EvaluationCase, evaluate
 from recommendations.extraction import GatewayEventExtractor, update_articles
@@ -43,6 +45,12 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init-db", help="Создать изолированную схему recommendations")
+    commands.add_parser("pipeline-status", help="Состояние сбора, ошибки и размер БД; без LLM")
+    review = commands.add_parser(
+        "evaluate-card-review", help="Метрики размеченных первых пяти карточек; без БД и LLM"
+    )
+    review.add_argument("input", type=Path)
+    review.add_argument("--reviewer", choices=("author", "human"), required=True)
     pipeline = commands.add_parser(
         "run-news-pipeline", help="Сбор, превью и локальные эмбеддинги по расписанию; без LLM"
     )
@@ -323,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.env_file:
             load_dotenv(args.env_file, override=False)
+        if args.command == "evaluate-card-review":
+            print(evaluate_card_review(args.input, args.reviewer).model_dump_json(indent=2))
+            return 0
         if args.command == "download-encoder":
             with httpx2.Client(timeout=60, follow_redirects=True, trust_env=False) as client:
                 downloaded = download_encoder(args.encoder_dir, client)
@@ -333,6 +344,13 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Set RECOMMENDATIONS_DATABASE_URL")
         repository = PostgresRepository(dsn)
         service = RecommendationService(repository)
+        if args.command == "pipeline-status":
+            print(
+                pipeline_status(dsn, PipelineSettings.from_env().interval_seconds).model_dump_json(
+                    indent=2
+                )
+            )
+            return 0
         if args.command == "run-news-pipeline":
             return asyncio.run(
                 run_pipeline(

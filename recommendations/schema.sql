@@ -55,3 +55,11 @@ CREATE TABLE IF NOT EXISTS recommendations.card_failures (
     retry_after timestamptz NOT NULL,
     error_code text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recommendations.fetch_states (
+    url text PRIMARY KEY,
+    kind text NOT NULL CHECK (kind IN ('feed','listing','article')),
+    next_check_at timestamptz NOT NULL,
+    payload jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recommendation_fetch_due ON recommendations.fetch_states(kind, next_check_at);
+CREATE INDEX IF NOT EXISTS recommendation_article_url ON recommendations.articles ((payload #>> '{source,url}'));
