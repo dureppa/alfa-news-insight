@@ -31,7 +31,9 @@ def agent_context_payload(context: AgentContext) -> dict[str, object]:
         )
     }
     return {
-        "context": context.model_dump(mode="json"),
+        "context": context.model_dump(
+            mode="json", exclude={"bank_materials": {"__all__": {"origin"}}}
+        ),
         "product_code_definitions": present,
         "product_code_definitions_source": PRODUCT_CODE_SOURCE,
     }

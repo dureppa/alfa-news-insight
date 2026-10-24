@@ -9,12 +9,14 @@ dependencies = [
     "psycopg[binary]==3.3.6",
     "pikepdf==10.17.0",
     "pypdf==6.21.1",
+    "pdfplumber==0.11.10",
 ]
 
 [project.scripts]
 alfa-pdf = "alfa_pdf_ingestion.cli:main"
 alfa-pdf-db = "alfa_pdf_ingestion.db_cli:main"
 alfa-pdf-batch = "alfa_pdf_ingestion.batch_cli:main"
+alfa-pdf-layout = "alfa_pdf_ingestion.layout_cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

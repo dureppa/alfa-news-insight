@@ -32,12 +32,20 @@ export type DemoProfile = {
   servicePromptAt: number;
 };
 
+export type SourceRegion = {
+  bbox: [number, number, number, number];
+  pageWidth: number;
+  pageHeight: number;
+};
+
 export type SourceDocument = {
   id: string;
   title: string;
   publishedAt: string | null;
   page: number | null;
   excerpt: string | null;
+  qualityWarnings?: string[];
+  region?: SourceRegion;
 };
 
 export type ImpactKind = "risk" | "opportunity" | "watch";

@@ -31,6 +31,12 @@ class Evidence(ApiModel):
     url: str | None = None
 
 
+class SourceRegion(ApiModel):
+    bbox: tuple[float, float, float, float]
+    page_width: float = Field(alias="pageWidth")
+    page_height: float = Field(alias="pageHeight")
+
+
 class SourceDocument(ApiModel):
     """Фрагмент первоисточника. Текст приходит из API, не из страницы."""
 
@@ -39,6 +45,10 @@ class SourceDocument(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     excerpt: str | None = None
+    quality_warnings: tuple[str, ...] = Field(
+        default=(), alias="qualityWarnings", exclude_if=lambda value: not value
+    )
+    region: SourceRegion | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CardField(ApiModel):

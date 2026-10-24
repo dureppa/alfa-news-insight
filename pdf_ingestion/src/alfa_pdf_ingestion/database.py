@@ -62,6 +62,9 @@ def initialize_database(dsn: str) -> None:
             "SELECT pg_advisory_xact_lock(hashtextextended('alfa.pdf.schema.v1', 0))"
         )
         connection.execute(sql)
+        connection.execute(
+            files("alfa_pdf_ingestion").joinpath("sql/002_layout.sql").read_text(encoding="utf-8")
+        )
 
 
 def _insert_pages(cursor, result_id: int, pages: list[dict]) -> None:
