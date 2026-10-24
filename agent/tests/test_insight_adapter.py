@@ -245,3 +245,80 @@ def test_client_labels_never_rewrite_raw_sources_or_bank_position(snapshot: RunS
     assert sections["bankPosition"].body == raw
     assert any(source.excerpt == raw for source in bundle.sources)
     assert updated.model_dump_json() == original
+
+
+@pytest.mark.parametrize("headline_first", [True, False])
+def test_cited_headline_replaces_concatenated_event_spans_without_mutating_run(
+    snapshot: RunSnapshot, headline_first: bool
+) -> None:
+    from agent.contracts import Citation
+
+    context = snapshot.result.context
+    draft = snapshot.result.draft
+    assert draft is not None
+    original_fact = context.event.facts[0]
+    headline = "Банк России сохранил ключевую ставку на\u00a0уровне 14,00% годовых"
+    title_fact = original_fact.model_copy(update={"text": headline})
+    partial = original_fact.model_copy(
+        update={"id": "partial-event", "text": "Совет директоров принял решение сохранить"}
+    )
+    facts = (title_fact, partial) if headline_first else (partial, title_fact)
+    claims = tuple(
+        claim.model_copy(
+            update={
+                "text": "\n".join(f.text for f in facts),
+                "citations": tuple(Citation(evidence_id=f.id, quote=f.text) for f in facts),
+            }
+        )
+        if claim.kind == "event_fact"
+        else claim.model_copy(
+            update={
+                "citations": tuple(
+                    c.model_copy(update={"quote": headline})
+                    if c.evidence_id == original_fact.id
+                    else c
+                    for c in claim.citations
+                )
+            }
+        )
+        for claim in draft.claims
+    )
+    updated = snapshot.model_copy(
+        update={
+            "result": snapshot.result.model_copy(
+                update={
+                    "context": context.model_copy(
+                        update={"event": context.event.model_copy(update={"facts": facts})}
+                    ),
+                    "draft": draft.model_copy(update={"claims": claims}),
+                }
+            )
+        }
+    )
+    sources = catalogue(updated)
+    sources[original_fact.source_id] = sources[original_fact.source_id].model_copy(
+        update={"title": headline.replace("\u00a0", " ")}
+    )
+    before = updated.model_dump_json()
+    bundle = completed_run_to_insight(
+        updated,
+        company_id=context.company.company_id,
+        audience_role=context.audience_role,
+        news_source_id=original_fact.source_id,
+        sources=sources,
+    )
+    section = next(s for s in bundle.insight.sections if s.id == "whatHappened")
+    assert section.body == headline
+    assert section.evidence is not None
+    linked = next(s for s in bundle.sources if section.evidence.url == f"/sources/{s.id}")
+    assert linked.excerpt == headline
+    assert partial.text in {s.excerpt for s in bundle.sources}
+    assert updated.model_dump_json() == before
+
+
+def test_uncited_headline_is_not_used_as_a_verified_event(snapshot: RunSnapshot) -> None:
+    bundle = export(snapshot)
+    draft = snapshot.result.draft
+    assert draft is not None
+    expected = "\n\n".join(c.text for c in draft.claims if c.kind == "event_fact")
+    assert next(s for s in bundle.insight.sections if s.id == "whatHappened").body == expected

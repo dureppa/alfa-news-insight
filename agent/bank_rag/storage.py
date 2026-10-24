@@ -14,6 +14,7 @@ from agent.bank_rag.models import (
     IndexedFragment,
     SearchUnavailableError,
 )
+from agent.bank_rag.periods import period_patterns
 from agent.contracts import SourceFragment
 from agent.execution import FetchRequest
 
@@ -256,13 +257,15 @@ class BankRepository:
                     "candidates AS (SELECT f.fragment,f.fragment_id,f.search_vector,q.query,cardinality(q.words) AS total, "
                     "(SELECT count(*) FROM unnest(q.words) w WHERE f.search_vector @@ (CASE WHEN w IN ('рынок','рынк') THEN '(рынок | рынк)' ELSE quote_literal(w) END)::tsquery) AS hits "
                     "FROM bank_rag.fragments f JOIN bank_rag.memberships m USING(fragment_id),q "
-                    "WHERE m.corpus_id=%s AND f.search_vector @@ q.query AND (q.anchor IS NULL OR f.search_vector @@ q.anchor)) "
+                    "WHERE m.corpus_id=%s AND f.search_vector @@ q.query AND (q.anchor IS NULL OR f.search_vector @@ q.anchor) "
+                    "AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS p(pattern) WHERE NOT ((f.fragment->>'text') ~* p.pattern))) "
                     "SELECT fragment FROM candidates WHERE hits >= GREATEST(LEAST(2,total),ceil(total*0.5)) "
                     "ORDER BY hits::float/NULLIF(total,0) DESC,ts_rank_cd(search_vector,query,32) DESC,fragment_id LIMIT %s",
                     (
                         search_text(request.query),
                         product_anchor(request.query),
                         corpus_id,
+                        list(period_patterns(request.query)),
                         request.limit * 5,
                     ),
                 ).fetchall()
@@ -281,6 +284,24 @@ class BankRepository:
             return tuple(selected)
         except (psycopg.Error, ValidationError):
             raise SearchUnavailableError("Bank search failed") from None
+
+    def corpus_fragments(
+        self, corpus_id: str, *, max_fragments: int = 5000
+    ) -> tuple[SourceFragment, ...]:
+        """Bounded experiment input; fail rather than benchmark an incomplete corpus."""
+        if not 1 <= max_fragments <= 5000:
+            raise ValueError("Use a corpus limit between 1 and 5000")
+        self.check_ready(corpus_id)
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT f.fragment FROM bank_rag.fragments f "
+                "JOIN bank_rag.memberships m USING(fragment_id) "
+                "WHERE m.corpus_id=%s ORDER BY f.fragment_id LIMIT %s",
+                (corpus_id, max_fragments + 1),
+            ).fetchall()
+        if len(rows) > max_fragments:
+            raise ValueError("Corpus exceeds the experiment limit")
+        return tuple(SourceFragment.model_validate(row[0]) for row in rows)
 
     def get_fragment(self, corpus_id: str, fragment_id: str) -> SourceFragment:
         self.check_ready(corpus_id)

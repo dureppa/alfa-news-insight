@@ -150,6 +150,31 @@ def completed_run_to_insight(
         claims = [claim.text for claim in draft.claims if claim.kind == kind]
         return "\n\n".join(claims) if claims else None
 
+    # Evidence fragments may be title/date/action spans, not finished sentences.
+    # Use an already-cited headline as the short event description when possible;
+    # never complete a partial quote or rewrite the archived factual claim.
+    headline_citation = next(
+        (
+            citation
+            for claim in draft.claims
+            if claim.kind == "event_fact"
+            for citation in claim.citations
+            if fragments[citation.evidence_id].source_id == news_source_id
+            and " ".join(citation.quote.split()) == " ".join(news.title.split())
+        ),
+        None,
+    )
+    event_text = headline_citation.quote if headline_citation else text("event_fact")
+    event_evidence = evidence("event_fact")
+    if headline_citation is not None:
+        document = documents[headline_citation.evidence_id]
+        event_evidence = Evidence(
+            label=document.title,
+            published_at=document.published_at,
+            page=document.page,
+            url=f"/sources/{document.id}",
+        )
+
     mechanisms = client_analysis_text("\n\n".join(h.mechanism for h in draft.hypotheses))
     missing = tuple(
         dict.fromkeys(field for h in draft.hypotheses for field in h.missing_company_fields)
@@ -173,7 +198,7 @@ def completed_run_to_insight(
         id=str(snapshot.run_id),
         fields=tuple(fields),
         sections=(
-            Section(id="whatHappened", body=text("event_fact"), evidence=evidence("event_fact")),
+            Section(id="whatHappened", body=event_text, evidence=event_evidence),
             Section(
                 id="whyCompany",
                 body=client_analysis_text(interpretation) if interpretation else None,

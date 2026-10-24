@@ -1,0 +1,56 @@
+{
+  "case_id": "rate-U234-finance",
+  "run_id": "044bb88a-93f2-4480-9ff6-201e2ce002ea",
+  "company_id": "U_234",
+  "role": "finance",
+  "status": "finalized",
+  "metadata": {
+    "model": "deepseek/deepseek-v4.1-flash",
+    "prompt_version": "12",
+    "max_output_tokens": 4096,
+    "started_at": "2026-10-24T14:37:31.715083Z",
+    "completed_at": "2026-10-24T14:38:05.148762Z"
+  },
+  "baseline_usage": [
+    {
+      "stage": "PLAN",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "prompt_version": "12",
+      "input_tokens": 4851,
+      "output_tokens": 1624,
+      "total_tokens": 6475,
+      "schema_version": 1,
+      "finish_reason": "stop"
+    },
+    {
+      "stage": "ANALYZE",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "prompt_version": "12",
+      "input_tokens": 6242,
+      "output_tokens": 1411,
+      "total_tokens": 7653,
+      "schema_version": 1,
+      "finish_reason": "stop"
+    },
+    {
+      "stage": "VERIFY",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "prompt_version": "12",
+      "input_tokens": 8078,
+      "output_tokens": 1484,
+      "total_tokens": 9562,
+      "schema_version": 1,
+      "finish_reason": "stop"
+    }
+  ],
+  "baseline_model_calls": 3,
+  "baseline_elapsed_ms": 33290,
+  "baseline_what_happened": "Банк России принял решение сохранить ключевую ставку на уровне 14,00% годовых\nСовет директоров Банка России 23 октября 2026 года принял решение сохранить",
+  "projected_what_happened": "Банк России принял решение сохранить ключевую ставку на уровне 14,00% годовых",
+  "source_link": "/sources/agent-ab57d4d6fc8017e45fbf8d3d3459c417e82a448708875973244ae9d2089bebfd",
+  "source_excerpt": "Банк России принял решение сохранить ключевую ставку на уровне 14,00% годовых",
+  "saved_run_sha256": "4b4a1f9409b3489f4fbab16a481918efa43444ea444d5ef8e48bc6ba150e40ce",
+  "saved_run_unchanged": true,
+  "new_llm_calls": 0,
+  "limitation": "Only the cited-headline presentation is corrected; extraction spans and analysis remain unchanged."
+}

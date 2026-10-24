@@ -1,6 +1,7 @@
 """Integration only against an explicit dedicated *_test database."""
 
 import os
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
@@ -386,3 +387,42 @@ def test_new_layout_corpus_does_not_mutate_legacy_and_rejects_table(
     )
     with pytest.raises(ValueError, match="immutable"):
         repository.prepare(corpus, changed)
+
+
+def test_explicit_period_filters_before_candidate_limit_and_ignores_publication_date(
+    bank_repository: tuple[BankRepository, CorpusManifest],
+) -> None:
+    repository, manifest = bank_repository
+    corpus = "periods-" + uuid4().hex
+    repository.prepare(corpus, manifest)
+    source = repository.corpus_fragments(corpus)[0].source_id
+    texts = ["Прогноз ключевой ставки на конец 2027 года: 12%. " * 4 for _ in range(8)]
+    texts += ["Прогноз ставки в 2030 году неизвестен.", "Прогноз ставки 4К26 неизвестен."]
+    with repository.connect() as connection:
+        for number, text in enumerate(texts):
+            from agent.contracts import SourceFragment
+
+            fragment = SourceFragment(
+                id=f"period:{corpus}:{number}",
+                source_id=source,
+                kind="bank_context",
+                text=text,
+                published_at=date(2030, 1, 1),
+            )
+            connection.execute(
+                "INSERT INTO bank_rag.fragments(fragment_id,source_id,page_number,start_offset,end_offset,fragment,review_status,search_text) VALUES (%s,%s,1,0,%s,%s,'unreviewed',%s)",
+                (fragment.id, source, len(text), Jsonb(fragment.model_dump(mode="json")), text),
+            )
+            connection.execute(
+                "INSERT INTO bank_rag.memberships VALUES (%s,%s)", (corpus, fragment.id)
+            )
+    found = repository.search(
+        corpus, FetchRequest(query="Прогноз ставки на конец 2030 года", limit=1)
+    )
+    assert len(found) == 1 and found[0].text == texts[-2]
+    assert repository.search(corpus, FetchRequest(query="Прогноз ставки 2031")) == ()
+    quarters = repository.search(corpus, FetchRequest(query="Прогноз ставки 4К2026"))
+    assert len(quarters) == 1 and quarters[0].text == texts[-1]
+    assert repository.search(corpus, FetchRequest(query="Прогноз ставки 3К26")) == ()
+    with pytest.raises(ValueError, match="experiment limit"):
+        repository.corpus_fragments(corpus, max_fragments=1)
