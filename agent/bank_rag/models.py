@@ -8,7 +8,7 @@ from pydantic import Field, field_validator, model_validator
 
 from agent.contracts import AgentModel, NonBlank, SourceFragment
 
-SEARCH_VERSION: Final = "russian-coverage-v4"
+SEARCH_VERSION: Final = "russian-coverage-v5-periods"
 
 
 class TextRegion(AgentModel):
