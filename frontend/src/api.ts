@@ -233,7 +233,14 @@ export type FeedLoad = {
 };
 
 export type InsightLoad =
-  { partial: true; card: InsightCard } | { partial: false; insight: Insight };
+  | { partial: true; card: InsightCard; pending: false }
+  | { partial: false; insight: Insight; pending: boolean };
+
+export type LiveEvent =
+  | { type: "section"; id: string; body: string | null }
+  | { type: "reset"; ids: string[] }
+  | { type: "ready"; insight: Insight }
+  | { type: "error"; message: string };
 
 function readField(value: unknown): CardField | null {
   if (!value || typeof value !== "object") return null;
@@ -330,33 +337,126 @@ export async function fetchInsights(directionId: string, cursor = ""): Promise<F
 }
 
 export async function fetchInsight(id: string, directionId: string): Promise<InsightLoad> {
-  const data = await request<unknown>(
+  const response = await fetch(
     `/api/insights/${encodeURIComponent(id)}?directionId=${encodeURIComponent(directionId)}`,
+    { credentials: "include" },
   );
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) {
+    throw new ApiError(data.error ?? copy.insightMissing);
+  }
   const card = readCard(data);
   if (!card) {
     throw new ApiError(copy.insightMissing);
   }
   const record = data as { sections?: unknown; followups?: unknown };
   if (!Array.isArray(record.sections)) {
-    return { partial: true, card };
+    return { partial: true, card, pending: false };
   }
   return {
     partial: false,
-    insight: {
-      ...card,
-      sections: record.sections.flatMap((item) => {
-        const section = readSection(item);
-        return section ? [section] : [];
-      }),
-      followups: Array.isArray(record.followups)
-        ? record.followups.flatMap((item) => {
-            const followUp = readFollowUp(item);
-            return followUp ? [followUp] : [];
-          })
-        : [],
-    },
+    insight: readFullInsight(card, record.sections, record.followups),
+    pending: response.headers.get("X-Analysis") === "pending",
   };
+}
+
+function readFullInsight(card: InsightCard, sections: unknown[], followups: unknown): Insight {
+  return {
+    ...card,
+    sections: sections.flatMap((item) => {
+      const section = readSection(item);
+      return section ? [section] : [];
+    }),
+    followups: Array.isArray(followups)
+      ? followups.flatMap((item) => {
+          const followUp = readFollowUp(item);
+          return followUp ? [followUp] : [];
+        })
+      : [],
+  };
+}
+
+export async function streamInsight(
+  id: string,
+  directionId: string,
+  onEvent: (event: LiveEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `/api/insights/${encodeURIComponent(id)}/live?directionId=${encodeURIComponent(directionId)}`,
+    { credentials: "include", signal, headers: { Accept: "text/event-stream" } },
+  );
+  if (!response.ok || !response.body) {
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(data.error ?? copy.analysisMissing);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop() ?? "";
+    for (const part of parts) {
+      const event = readLiveEvent(part);
+      if (event) onEvent(event);
+    }
+  }
+}
+
+function readLiveEvent(part: string): LiveEvent | null {
+  const data = part
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .join("\n");
+  if (!data) return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object") return null;
+  const event = payload as {
+    type?: unknown;
+    id?: unknown;
+    body?: unknown;
+    ids?: unknown;
+    insight?: unknown;
+    message?: unknown;
+  };
+  if (event.type === "section" && typeof event.id === "string") {
+    if (event.body !== null && event.body !== undefined && typeof event.body !== "string")
+      return null;
+    return {
+      type: "section",
+      id: event.id,
+      body: typeof event.body === "string" ? event.body : null,
+    };
+  }
+  if (event.type === "reset" && Array.isArray(event.ids)) {
+    return {
+      type: "reset",
+      ids: event.ids.filter((item): item is string => typeof item === "string"),
+    };
+  }
+  if (event.type === "error") {
+    return {
+      type: "error",
+      message: typeof event.message === "string" ? event.message : copy.analysisMissing,
+    };
+  }
+  if (event.type === "ready") {
+    const card = readCard(event.insight);
+    if (!card || !event.insight || typeof event.insight !== "object") return null;
+    const record = event.insight as { sections?: unknown; followups?: unknown };
+    if (!Array.isArray(record.sections)) return null;
+    return { type: "ready", insight: readFullInsight(card, record.sections, record.followups) };
+  }
+  return null;
 }
 
 export type InsightMarks = {

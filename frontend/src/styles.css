@@ -1834,7 +1834,8 @@ textarea:focus-visible {
   .rise,
   .card,
   .followup-body,
-  .cat-spinner-mark {
+  .cat-spinner-mark,
+  .agent-dots span {
     animation: none;
     transition: none;
   }
@@ -1844,6 +1845,49 @@ textarea:focus-visible {
 }
 .agent-text {
   white-space: pre-line;
+}
+
+.agent-thinking {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 1.6rem;
+  color: var(--muted);
+}
+
+.agent-dots {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.agent-dots span {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+  animation: agent-dot 1.05s ease-in-out infinite;
+}
+
+.agent-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.agent-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes agent-dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.2;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 
 .source-excerpt {

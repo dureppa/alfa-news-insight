@@ -34,6 +34,16 @@ class BankTools(Protocol):
     async def get_source_fragment(self, fragment_id: str) -> SourceFragment: ...
 
 
+class AnalysisProgress(Protocol):
+    """Optional observer for one analysis call. It must not choose the next step."""
+
+    async def begin_analysis(self) -> None: ...
+
+    async def accept_text(self, accumulated: str) -> None: ...
+
+    async def accept_draft(self, context: AgentContext, draft: AnalysisDraft) -> None: ...
+
+
 class ModelBudgetExceededError(RuntimeError):
     """The shared provider budget is exhausted; no automatic retries are allowed."""
 

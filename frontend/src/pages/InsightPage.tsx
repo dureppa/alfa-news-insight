@@ -10,11 +10,13 @@ import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
 import { FragmentAsk } from "../components/FragmentAsk";
 import { RetryNotice } from "../components/RetryNotice";
-import { sectionsForView, type SectionView } from "../protocol";
+import { WatchInsight } from "../components/WatchInsight";
+import { claimLabels, insightSlots, sectionsForView, type SectionView } from "../protocol";
 import type { Insight, InsightCard } from "../types";
 
 type DetailSnapshot =
   | { key: string; status: "ready"; insight: Insight }
+  | { key: string; status: "watching"; insight: Insight }
   | { key: string; status: "partial"; card: InsightCard }
   | { key: string; status: "error"; message: string };
 
@@ -35,7 +37,9 @@ export function InsightPage() {
         setSnapshot(
           result.partial
             ? { key: requestKey, status: "partial", card: result.card }
-            : { key: requestKey, status: "ready", insight: result.insight },
+            : result.pending
+              ? { key: requestKey, status: "watching", insight: result.insight }
+              : { key: requestKey, status: "ready", insight: result.insight },
         );
         void recordHistory(insightId)
           .then((next) => {
@@ -64,11 +68,23 @@ export function InsightPage() {
 
   const current = snapshot?.key === requestKey ? snapshot : null;
   const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
+  const liveSections: SectionView[] = insightSlots.map((slot) => ({
+    id: slot.id,
+    title: slot.title,
+    claim: slot.claim,
+    claimLabel: claimLabels[slot.claim],
+    body: null,
+    emptyText: "emptyText" in slot ? slot.emptyText : null,
+    evidence: null,
+  }));
 
   return (
     <>
       {current?.status === "ready" ? (
         <InsightContents insightId={current.insight.id} sections={sections} />
+      ) : null}
+      {current?.status === "watching" ? (
+        <InsightContents insightId={current.insight.id} sections={liveSections} />
       ) : null}
       <main className="page article">
         <Link className="back insight-back" to="/home">
@@ -88,6 +104,27 @@ export function InsightPage() {
               <RetryNotice message={copy.analysisMissing} onRetry={retry} />
             </section>
           </>
+        ) : null}
+        {current?.status === "watching" ? (
+          <div className="rise" key={current.insight.id}>
+            <header className="page-head insight-header">
+              <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+                <CardContent
+                  fields={current.insight.fields}
+                  surface="detail"
+                  titleAs="h1"
+                  hideMeta
+                />
+              </CardMarks>
+            </header>
+            <p className="disclaimer">{copy.notAdvice}</p>
+            <p className="disclaimer">{copy.modelOrigin}</p>
+            <WatchInsight
+              insight={current.insight}
+              directionId={directionId}
+              onReady={(insight) => setSnapshot({ key: requestKey, status: "ready", insight })}
+            />
+          </div>
         ) : null}
         {current?.status === "ready" ? (
           <div className="rise" key={current.insight.id}>
