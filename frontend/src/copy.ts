@@ -11,6 +11,12 @@ export const copy = {
   backToCards: "К карточкам",
   openingInsight: "Открываем разбор…",
   agentThinking: "Агент думает",
+  analysisPreparing: "Сопоставляем новость с вашей компанией",
+  analysisDrafting: "Составляем предварительный разбор",
+  analysisVerifying: "Проверяем выводы и источники",
+  analysisDraftNotice:
+    "Предварительный текст. Проверка ещё не завершена — формулировки могут измениться.",
+  analysisStopped: "Разбор не завершён",
   loadingCards: "Собираем карточки…",
   loadingMore: "Подгружаем ещё новости…",
   feedMoreFailed: "Дальше новости не загрузились.",

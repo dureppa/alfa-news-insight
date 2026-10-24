@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx2
 
@@ -9,11 +10,12 @@ from agent.contracts import AgentContext, AnalysisDraft
 from agent.execution import AnalysisPlan
 from agent.gateway import LangChainGatewayModel
 from agent.settings import DEFAULT_MODEL
-from agent.tests.test_gateway import settings
+from agent.tests.test_gateway import response, settings
+from agent.verification import verify_grounding
 
 
 def test_analysis_reports_a_closed_field_before_the_rest_of_the_form(
-    context: AgentContext, draft: AnalysisDraft
+    context: AgentContext, draft: AnalysisDraft, tmp_path: Path
 ) -> None:
     payload = json.dumps(
         {
@@ -32,6 +34,9 @@ def test_analysis_reports_a_closed_field_before_the_rest_of_the_form(
         async def begin_analysis(self) -> None:
             return None
 
+        async def begin_verification(self) -> None:
+            seen.append("VERIFY_STARTED")
+
         async def accept_text(self, accumulated: str) -> None:
             seen.append(accumulated)
 
@@ -40,7 +45,13 @@ def test_analysis_reports_a_closed_field_before_the_rest_of_the_form(
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
+        if not body.get("stream"):
+            assert seen[-1] == "VERIFY_STARTED"
+            assert body["max_tokens"] == settings().verify_max_output_tokens
+            assert body["response_format"] == {"type": "json_object"}
+            return response('{"action":"finalize","reason":"Scripted verification"}')
         assert body["stream"] is True
+        assert body["stream_options"] == {"include_usage": True}
         assert body["model"] == DEFAULT_MODEL
         assert body["max_tokens"] == settings().max_output_tokens
         assert body["response_format"] == {"type": "json_object"}
@@ -54,11 +65,19 @@ def test_analysis_reports_a_closed_field_before_the_rest_of_the_form(
 
     async def scenario() -> None:
         async with LangChainGatewayModel(
-            settings(),
+            settings().model_copy(update={"usage_dir": tmp_path / "usage"}),
             transport=httpx2.MockTransport(handle),
             analysis_progress=_Progress(),
         ) as model:
-            await model.analyze(context, plan, previous_draft=None, feedback=None)
+            generated = await model.analyze(context, plan, previous_draft=None, feedback=None)
+            reviewed = await model.verify(context, generated, verify_grounding(context, generated))
+            assert reviewed.decision.action == "finalize"
+            records = [
+                json.loads(line) for line in model.usage_journal.path.read_text().splitlines()
+            ]
+            assert len(records) == 2
+            assert records[0]["total_tokens"] == 16
+            assert records[1]["total_tokens"] == 15
 
     asyncio.run(scenario())
 
@@ -96,6 +115,20 @@ def _frames(text: str) -> bytes:
                 "created": 1,
                 "model": DEFAULT_MODEL,
                 "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            }
+        )
+        + "\n\n"
+    )
+    lines.append(
+        "data: "
+        + json.dumps(
+            {
+                "id": "chunk",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": DEFAULT_MODEL,
+                "choices": [],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
             }
         )
         + "\n\n"

@@ -1001,6 +1001,10 @@ describe("pages", () => {
   });
 
   it("shows each finished cell while the agent is still writing the others", async () => {
+    let releaseVerify: () => void = () => {};
+    const verifyGate = new Promise<void>((resolve) => {
+      releaseVerify = resolve;
+    });
     let releaseReady: () => void = () => {};
     const readyGate = new Promise<void>((resolve) => {
       releaseReady = resolve;
@@ -1015,9 +1019,16 @@ describe("pages", () => {
               controller.enqueue(
                 encoder.encode(
                   [
+                    `data: ${JSON.stringify({ type: "phase", phase: "analyzing" })}\n\n`,
                     `data: ${JSON.stringify({ type: "section", id: "whatHappened", body: "Регулятор повысил ставку." })}\n\n`,
                     `data: ${JSON.stringify({ type: "section", id: "impact", body: "Канал — стоимость финансирования." })}\n\n`,
                   ].join(""),
+                ),
+              );
+              await verifyGate;
+              controller.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({ type: "phase", phase: "verifying" })}\n\n`,
                 ),
               );
               await readyGate;
@@ -1056,12 +1067,19 @@ describe("pages", () => {
     expect(await screen.findByText("Канал — стоимость финансирования.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Почему важно компании" })).toBeInTheDocument();
     expect(screen.getAllByText("Агент думает").length).toBeGreaterThan(0);
+    expect(screen.getByRole("status")).toHaveTextContent("Составляем предварительный разбор");
+    expect(screen.getByRole("status")).toHaveTextContent("Проверка ещё не завершена");
+    releaseVerify();
+    expect(await screen.findByText("Проверяем выводы и источники")).toBeInTheDocument();
+    expect(screen.getByText("Канал — стоимость финансирования.")).toBeInTheDocument();
     releaseReady();
 
     expect(
       await screen.findByRole("heading", { name: "Уточнения по этому разбору" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
+    expect(screen.queryByText("Проверяем выводы и источники")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Предварительный текст/)).not.toBeInTheDocument();
   });
 });
 
@@ -1094,4 +1112,43 @@ it("shows actions as a list and keeps additional conditions collapsed", async ()
   expect(screen.getByText("Срок договора неизвестен.")).not.toBeVisible();
   await actor.click(screen.getByText("От чего зависит вывод", { selector: "summary" }));
   expect(screen.getByText("Срок договора неизвестен.")).toBeVisible();
+});
+
+it("discards streamed draft and stops spinners if verification fails", async () => {
+  installFetch(async (path: string) => {
+    if (route(path) === "/api/me") return json(user);
+    if (route(path) === "/api/insights/rate/live") {
+      const frames = [
+        { type: "phase", phase: "analyzing" },
+        { type: "section", id: "impact", body: "Непроверенное влияние." },
+        { type: "phase", phase: "verifying" },
+        { type: "error", message: "Проверка не завершилась." },
+      ];
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                frames.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+              ),
+            );
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    }
+    if (route(path) === "/api/insights/rate") {
+      return new Response(JSON.stringify(detail), {
+        headers: { "Content-Type": "application/json", "X-Analysis": "pending" },
+      });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  renderAt("/insights/rate");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Проверка не завершилась.");
+  expect(screen.getByRole("status")).toHaveTextContent("Разбор не завершён");
+  expect(screen.queryByText("Непроверенное влияние.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
+  expect(screen.getByText("Регулятор повысил ставку.")).toBeInTheDocument();
 });

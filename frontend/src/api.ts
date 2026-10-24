@@ -236,7 +236,10 @@ export type InsightLoad =
   | { partial: true; card: InsightCard; pending: false }
   | { partial: false; insight: Insight; pending: boolean };
 
+export type LivePhase = "preparing" | "analyzing" | "verifying";
+
 export type LiveEvent =
+  | { type: "phase"; phase: LivePhase }
   | { type: "section"; id: string; body: string | null }
   | { type: "reset"; ids: string[] }
   | { type: "ready"; insight: Insight }
@@ -427,7 +430,14 @@ function readLiveEvent(part: string): LiveEvent | null {
     ids?: unknown;
     insight?: unknown;
     message?: unknown;
+    phase?: unknown;
   };
+  if (
+    event.type === "phase" &&
+    (event.phase === "preparing" || event.phase === "analyzing" || event.phase === "verifying")
+  ) {
+    return { type: "phase", phase: event.phase };
+  }
   if (event.type === "section" && typeof event.id === "string") {
     if (event.body !== null && event.body !== undefined && typeof event.body !== "string")
       return null;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, streamInsight, type LiveEvent } from "../api";
+import { ApiError, streamInsight, type LiveEvent, type LivePhase } from "../api";
 import { copy } from "../copy";
 import { claimLabels, insightSlots } from "../protocol";
 import type { Insight } from "../types";
@@ -49,6 +49,7 @@ function LivePass({
 }) {
   const [cells, setCells] = useState<Cell[]>(() => initialCells(happened));
   const [failed, setFailed] = useState<string | null>(null);
+  const [phase, setPhase] = useState<LivePhase>("preparing");
   const onReadyRef = useRef(onReady);
 
   useEffect(() => {
@@ -61,15 +62,24 @@ function LivePass({
     let settled = false;
     streamInsight(insightId, directionId, apply, controller.signal)
       .then(() => {
-        if (active && !settled) setFailed(copy.analysisMissing);
+        if (active && !settled) fail(copy.analysisMissing);
       })
       .catch((reason: unknown) => {
         if (!active || controller.signal.aborted) return;
-        setFailed(reason instanceof ApiError ? reason.message : copy.analysisMissing);
+        fail(reason instanceof ApiError ? reason.message : copy.analysisMissing);
       });
+
+    function fail(message: string) {
+      setCells((current) => current.filter((cell) => cell.id === "whatHappened"));
+      setFailed(message);
+    }
 
     function apply(event: LiveEvent) {
       if (!active) return;
+      if (event.type === "phase") {
+        setPhase(event.phase);
+        return;
+      }
       if (event.type === "section") {
         setCells((current) =>
           current.map((cell) =>
@@ -88,7 +98,7 @@ function LivePass({
       }
       if (event.type === "error") {
         settled = true;
-        setFailed(event.message);
+        fail(event.message);
         return;
       }
       settled = true;
@@ -103,6 +113,18 @@ function LivePass({
 
   return (
     <section className="blocks">
+      <div className="analysis-progress" role="status" aria-live="polite">
+        <strong>
+          {failed
+            ? copy.analysisStopped
+            : phase === "verifying"
+              ? copy.analysisVerifying
+              : phase === "analyzing"
+                ? copy.analysisDrafting
+                : copy.analysisPreparing}
+        </strong>
+        {!failed && phase !== "preparing" ? <p>{copy.analysisDraftNotice}</p> : null}
+      </div>
       {cells.map((cell) => {
         const slot = insightSlots.find((item) => item.id === cell.id);
         if (!slot) return null;
