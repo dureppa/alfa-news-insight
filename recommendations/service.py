@@ -15,11 +15,24 @@ from recommendations.models import (
     SourceRecord,
     StoredEvent,
 )
+from recommendations.pagination import (
+    SNAPSHOT_TTL,
+    InvalidCursorError,
+    PageSnapshot,
+    load_snapshot,
+    save_snapshot,
+    utcnow,
+)
 from recommendations.rules import RULES_VERSION, match_rules
 from recommendations.semantic import SemanticSearch
 from recommendations.storage import Repository
 
 ROLE_ADAPTER = TypeAdapter[AudienceRole | None](AudienceRole | None)
+
+
+class RecommendationSnapshot(PageSnapshot):
+    result: RecommendationResult
+    window_days: int
 
 
 def check_time(value: datetime) -> datetime:
@@ -62,18 +75,70 @@ class RecommendationService:
         window_days: int = 30,
         ranking: Literal["rules", "hybrid"] = "rules",
     ) -> RecommendationResult:
+        """Bounded read for existing agent/evaluation callers; no snapshot writes."""
         role = ROLE_ADAPTER.validate_python(role)
+        _validate_selection(limit, window_days, ranking)
+        return self._rank_result(
+            company_id, role, as_of=as_of, limit=limit, window_days=window_days, ranking=ranking
+        )
+
+    def recommend_event_page(
+        self,
+        company_id: str,
+        role: AudienceRole | None = None,
+        *,
+        as_of: datetime | None = None,
+        limit: int = 10,
+        window_days: int = 30,
+        ranking: Literal["rules", "hybrid"] = "rules",
+        cursor: str | None = None,
+    ) -> RecommendationResult:
+        """Start or continue a persistent feed without truncating the candidate pool."""
+        role = ROLE_ADAPTER.validate_python(role)
+        _validate_selection(limit, window_days, ranking)
+        if cursor:
+            snapshot, offset = load_snapshot(
+                self.repository, cursor, company_id, role, RecommendationSnapshot, "rec1"
+            )
+            result = snapshot.result
+            if (
+                offset >= len(result.events)
+                or snapshot.window_days != window_days
+                or result.ranking_version != _ranking_version(ranking)
+                or (as_of is not None and check_time(as_of) != result.as_of)
+            ):
+                raise InvalidCursorError("Page parameters changed or offset is invalid")
+            return _page(result, cursor.rsplit(".", 1)[0], offset, limit)
+        result = self._rank_result(
+            company_id, role, as_of=as_of, limit=None, window_days=window_days, ranking=ranking
+        )
+        key = ""
+        if len(result.events) > limit:
+            key = save_snapshot(
+                self.repository,
+                RecommendationSnapshot(
+                    company_id=company_id,
+                    audience_role=role,
+                    expires_at=utcnow() + SNAPSHOT_TTL,
+                    result=result,
+                    window_days=window_days,
+                ),
+                "rec1",
+            )
+        return _page(result, key, 0, limit)
+
+    def _rank_result(
+        self,
+        company_id: str,
+        role: AudienceRole | None,
+        *,
+        as_of: datetime | None,
+        limit: int | None,
+        window_days: int,
+        ranking: Literal["rules", "hybrid"],
+    ) -> RecommendationResult:
         now = check_time(as_of or datetime.now(UTC))
-        if (
-            type(limit) is not int
-            or type(window_days) is not int
-            or not 1 <= limit <= 100
-            or not 1 <= window_days <= 365
-        ):
-            raise ValueError("limit must be 1..100 and window_days must be 1..365")
         company = self._company(company_id)
-        if ranking not in {"rules", "hybrid"}:
-            raise ValueError("Unknown ranking mode")
         events = self.repository.list_events(now - timedelta(days=window_days), now)
         scores: dict[str, SemanticEvidence] | None = None
         if ranking == "hybrid":
@@ -82,7 +147,6 @@ class RecommendationService:
             # Eligibility is decided before semantic scoring; no top-K truncation can hide a match.
             applicable = tuple(event for event in events if match_rules(company, event, role)[2])
             scores = self.semantic.score_events(company, role, applicable)
-        # No recommendation cache: every call reads the active company/corpus and applies its role.
         return RecommendationResult(
             company_id=company_id,
             audience_role=role,
@@ -97,11 +161,30 @@ class RecommendationService:
                 window_days=window_days,
                 semantic_scores=scores,
             ),
-            ranking_version="hybrid-e5-v1" if ranking == "hybrid" else "rules-v1",
+            ranking_version=_ranking_version(ranking),
             embedding_model=self.semantic.encoder.model_id
             if ranking == "hybrid" and self.semantic
             else None,
         )
+
+    def recommend_event(
+        self,
+        company_id: str,
+        event_id: str,
+        role: AudienceRole | None = None,
+        *,
+        as_of: datetime | None = None,
+        window_days: int = 30,
+    ) -> RankedEvent | None:
+        """Check a direct event link without restricting it to the first page."""
+        role = ROLE_ADAPTER.validate_python(role)
+        now = check_time(as_of or datetime.now(UTC))
+        if type(window_days) is not int or not 1 <= window_days <= 365:
+            raise ValueError("window_days must be 1..365")
+        company = self._company(company_id)
+        event = self.repository.get_event(event_id, now)
+        ranked = rank_events(company, (event,), role, as_of=now, window_days=window_days)
+        return ranked[0] if ranked else None
 
     def build_agent_context(
         self,
@@ -125,13 +208,39 @@ class RecommendationService:
         )
 
 
+def _ranking_version(ranking: str) -> str:
+    return "hybrid-e5-v1" if ranking == "hybrid" else "rules-v1"
+
+
+def _validate_selection(limit: int, window_days: int, ranking: str) -> None:
+    if (
+        type(limit) is not int
+        or type(window_days) is not int
+        or not 1 <= limit <= 100
+        or not 1 <= window_days <= 365
+    ):
+        raise ValueError("limit must be 1..100 and window_days must be 1..365")
+    if ranking not in {"rules", "hybrid"}:
+        raise ValueError("Unknown ranking mode")
+
+
+def _page(result: RecommendationResult, key: str, offset: int, limit: int) -> RecommendationResult:
+    end = offset + limit
+    return result.model_copy(
+        update={
+            "events": result.events[offset:end],
+            "next_cursor": f"{key}.{end}" if end < len(result.events) else None,
+        }
+    )
+
+
 def rank_events(
     company: CompanyRecord,
     events: tuple[StoredEvent, ...],
     role: AudienceRole | None,
     *,
     as_of: datetime,
-    limit: int = 10,
+    limit: int | None = 10,
     window_days: int = 30,
     semantic_scores: Mapping[str, SemanticEvidence] | None = None,
 ) -> tuple[RankedEvent, ...]:

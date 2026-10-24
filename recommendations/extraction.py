@@ -28,6 +28,7 @@ from recommendations.models import (
     UpdateReport,
 )
 from recommendations.news import digest
+from recommendations.pdf_news import evidence_location
 from recommendations.rules import TOPIC_CHANNELS
 from recommendations.storage import Repository
 
@@ -255,7 +256,11 @@ def materialize(article: Article, batch: ExtractedBatch) -> tuple[StoredEvent, .
     )
     for event in batch.events:
         # Unknown date or quantitative identity: only deduplicate identical content.
-        identity: object = (article.content_sha256, event.model_dump(mode="json"))
+        identity_scope: object = article.content_sha256
+        if article.source.pdf:
+            # Identical events in overlapping windows of one PDF have one identity.
+            identity_scope = (article.source.pdf.document_sha256, article.source.pdf.result_sha256)
+        identity: object = (identity_scope, event.model_dump(mode="json"))
         if event.occurred_at is not None and event.key_values:
             identity = (
                 event.topic,
@@ -287,16 +292,20 @@ def materialize(article: Article, batch: ExtractedBatch) -> tuple[StoredEvent, .
                 )
             )
         )
-        facts = tuple(
-            SourceFragment(
-                id=f"{article.source.source_id}:fact:{digest(quote)}",
-                source_id=article.source.source_id,
-                kind="event_fact",
-                text=quote,
-                published_at=publication_day,
+        facts: list[SourceFragment] = []
+        for quote in quotes:
+            page, warnings = evidence_location(article.source, quote)
+            facts.append(
+                SourceFragment(
+                    id=f"{article.source.source_id}:fact:{digest(quote)}",
+                    source_id=article.source.source_id,
+                    kind="event_fact",
+                    text=quote,
+                    published_at=publication_day,
+                    page=page,
+                    quality_warnings=warnings,
+                )
             )
-            for quote in quotes
-        )
         normalized = event.model_copy(
             update={
                 "countries": tuple(
@@ -312,7 +321,7 @@ def materialize(article: Article, batch: ExtractedBatch) -> tuple[StoredEvent, .
                 published_at=article.source.published_at,
                 context=EventContext(
                     event_id=event_id,
-                    facts=facts,
+                    facts=tuple(facts),
                     published_at=publication_day,
                     occurred_at=event.occurred_at,
                 ),

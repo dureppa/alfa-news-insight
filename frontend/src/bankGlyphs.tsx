@@ -88,7 +88,15 @@ export const CounterpartiesIcon: Glyph = (props) => (
 export const CertificatesIcon: Glyph = (props) => (
   <LineIcon {...props}>
     <path d="M6.5 3.5h11v17h-11z" />
-    <text x="12" y="16" textAnchor="middle" fill="currentColor" stroke="none" fontSize="10" fontWeight="700">
+    <text
+      x="12"
+      y="16"
+      textAnchor="middle"
+      fill="currentColor"
+      stroke="none"
+      fontSize="10"
+      fontWeight="700"
+    >
       A
     </text>
   </LineIcon>
@@ -150,7 +158,12 @@ export function ServicesMark() {
       <circle cx="4.3" cy="4.3" r="2.15" fill="#1a1a1a" />
       <circle cx="4.3" cy="13.5" r="2.15" fill="#1a1a1a" />
       <circle cx="13.5" cy="4.3" r="2.15" fill="#ef3124" />
-      <path d="M13.5 10.4v6.2M10.4 13.5h6.2" stroke="#ef3124" strokeWidth="1.7" strokeLinecap="round" />
+      <path
+        d="M13.5 10.4v6.2M10.4 13.5h6.2"
+        stroke="#ef3124"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -161,10 +174,22 @@ export function FlatCardArt() {
       <rect x="36" y="128" width="190" height="34" rx="8" fill="#ef3124" />
       <rect x="18" y="58" width="200" height="112" rx="14" fill="#c8ccd4" />
       <rect x="18" y="58" width="200" height="22" rx="8" fill="#b7bcc6" />
-      <polygon points="78,16 118,40 118,86 78,110 38,86 38,40" fill="#d7dae2" stroke="#f4f5f7" strokeWidth="4" />
+      <polygon
+        points="78,16 118,40 118,86 78,110 38,86 38,40"
+        fill="#d7dae2"
+        stroke="#f4f5f7"
+        strokeWidth="4"
+      />
       <circle cx="78" cy="52" r="12" fill="#f7f8fa" />
       <path d="M56 84c3-16 12-22 22-22s19 6 22 22" fill="#f7f8fa" />
-      <text x="118" y="148" textAnchor="middle" fill="#3dce7a" fontSize="16" fontFamily="ui-monospace, monospace">
+      <text
+        x="118"
+        y="148"
+        textAnchor="middle"
+        fill="#3dce7a"
+        fontSize="16"
+        fontFamily="ui-monospace, monospace"
+      >
         1010 0 1010 0
       </text>
     </svg>

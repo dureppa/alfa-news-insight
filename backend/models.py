@@ -90,6 +90,13 @@ class Insight(InsightCard):
     followups: tuple[FollowUp, ...]
 
 
+class InsightPage(ApiModel):
+    """Internal page before conversion to short cards."""
+
+    items: tuple[Insight, ...] = ()
+    next_cursor: str | None = Field(default=None, alias="nextCursor")
+
+
 class CompanyHit(ApiModel):
     id: str
     name: str

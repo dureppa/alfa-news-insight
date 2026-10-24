@@ -252,8 +252,9 @@ describe("pages", () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/insights") {
         paths.push(path);
-        if (path.includes("cursor=rate")) return json(feedPage([duty]));
-        return json(feedPage(feed, "rate"));
+        if (path.includes("cursor=rec1.0123456789abcdef0123456789abcdef.10"))
+          return json(feedPage([duty]));
+        return json(feedPage(feed, "rec1.0123456789abcdef0123456789abcdef.10"));
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
@@ -265,7 +266,9 @@ describe("pages", () => {
 
     expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
-    expect(paths.some((path) => path.includes("cursor=rate"))).toBe(true);
+    expect(
+      paths.some((path) => path.includes("cursor=rec1.0123456789abcdef0123456789abcdef.10")),
+    ).toBe(true);
 
     await actor.clear(screen.getByLabelText("Поиск новостей"));
 
@@ -301,8 +304,9 @@ describe("pages", () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/insights") {
         paths.push(path);
-        if (path.includes("cursor=rate")) return json(feedPage([nextCard]));
-        return json(feedPage(feed, "rate"));
+        if (path.includes("cursor=rec1.0123456789abcdef0123456789abcdef.10"))
+          return json(feedPage([nextCard]));
+        return json(feedPage(feed, "rec1.0123456789abcdef0123456789abcdef.10"));
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
@@ -311,7 +315,9 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
     expect(paths[0]?.includes("cursor=")).toBe(false);
-    expect(paths.some((path) => path.includes("cursor=rate"))).toBe(true);
+    expect(
+      paths.some((path) => path.includes("cursor=rec1.0123456789abcdef0123456789abcdef.10")),
+    ).toBe(true);
 
     firstVisit.unmount();
     paths.length = 0;

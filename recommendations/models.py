@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, model_validator
 
 from agent.contracts import AgentModel, AudienceRole, CompanyProfile, EventContext, NonBlank
 
@@ -31,6 +31,26 @@ Sector = Literal[
 ]
 
 
+class PdfPageSpan(AgentModel):
+    page_number: Annotated[int, Field(strict=True, ge=1)]
+    start: Annotated[int, Field(strict=True, ge=0)]
+    end: Annotated[int, Field(strict=True, ge=0)]
+    quality_warnings: tuple[NonBlank, ...] = ()
+
+
+class PdfProvenance(AgentModel):
+    document_id: Annotated[int, Field(strict=True, ge=1)]
+    publication_id: Annotated[int, Field(strict=True, ge=1)]
+    processing_result_id: Annotated[int, Field(strict=True, ge=1)]
+    document_sha256: NonBlank
+    result_sha256: NonBlank
+    original_filename: NonBlank
+    part: Annotated[int, Field(strict=True, ge=1)]
+    parts: Annotated[int, Field(strict=True, ge=1)]
+    pages: Annotated[tuple[PdfPageSpan, ...], Field(min_length=1)]
+    quality_warnings: tuple[NonBlank, ...] = ()
+
+
 class SourceRecord(AgentModel):
     source_id: NonBlank
     kind: Literal["company_csv", "news"]
@@ -41,6 +61,19 @@ class SourceRecord(AgentModel):
     fetched_at: AwareDatetime | None = None
     file_sha256: str | None = None
     row_numbers: tuple[int, ...] = ()
+    pdf: PdfProvenance | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def valid_pdf_spans(self) -> "SourceRecord":
+        if self.pdf is not None:
+            if self.kind != "news" or self.pdf.part > self.pdf.parts:
+                raise ValueError("Invalid PDF news provenance")
+            previous = -1
+            for page in self.pdf.pages:
+                if not previous <= page.start < page.end <= len(self.text):
+                    raise ValueError("Invalid PDF page span")
+                previous = page.end
+        return self
 
 
 class CompanyRecord(AgentModel):
@@ -149,6 +182,7 @@ class RecommendationResult(AgentModel):
     events: tuple[RankedEvent, ...]
     ranking_version: NonBlank = "rules-v1"
     embedding_model: str | None = None
+    next_cursor: str | None = None
 
 
 class UpdateReport(AgentModel):

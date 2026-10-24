@@ -9,6 +9,7 @@ from backend.app import (
     service_milestone,
     usefulness_items,
 )
+from backend.models import InsightPage
 
 CARD_FIELD_IDS = ["impactKind", "happenedAt", "title", "summary", "sourceName"]
 SECTION_IDS = ["whatHappened", "whyCompany", "impact", "bankPosition", "checkNext", "limitations"]
@@ -55,8 +56,8 @@ def test_feed_returns_cards_page_by_page(client, register):
     page = first.json()
     assert set(page) == {"cards", "nextCursor", "notice"}
     assert page["notice"] is None
-    assert [item["id"] for item in page["cards"]] == ["rate", "duty"]
-    assert page["nextCursor"] == "duty"
+    assert len(page["cards"]) == 10
+    assert page["nextCursor"] is None
 
     items = list(page["cards"])
     cursor = page["nextCursor"]
@@ -436,7 +437,7 @@ def test_a_new_profile_starts_without_the_previous_marks(client):
 
 def test_no_personal_recommendations_show_an_empty_feed(client, monkeypatch):
     monkeypatch.setattr("backend.app.database_url", lambda: "host=db")
-    monkeypatch.setattr("backend.app.feed_items", lambda *_args: [])
+    monkeypatch.setattr("backend.app.feed_page", lambda *_args: InsightPage())
     monkeypatch.setattr("backend.app.insight_for", lambda *_args: None)
 
     page = client.get("/api/insights", params={"directionId": "finance"})

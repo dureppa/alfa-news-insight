@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -14,7 +14,7 @@ from recommendations.models import (
     StoredEvent,
 )
 from recommendations.news import digest
-from recommendations.storage import merge_events
+from recommendations.storage import Repository, merge_events
 
 NOW = datetime(2026, 10, 22, tzinfo=UTC)
 
@@ -111,6 +111,14 @@ class MemoryRepository:
         self.extractions: dict[str, ExtractionRecord] = {}
         self.events: dict[tuple[str, str], StoredEvent] = {}
         self.active_extractions: dict[str, str] = {}
+        self.page_snapshots: dict[str, tuple[datetime, str]] = {}
+
+    def save_page_snapshot(self, key: str, expires_at: datetime, payload: str) -> None:
+        self.page_snapshots[key] = (expires_at, payload)
+
+    def get_page_snapshot(self, key: str, now: datetime) -> str | None:
+        entry = self.page_snapshots.get(key)
+        return entry[1] if entry and entry[0] > now else None
 
     def get_company(self, company_id: str) -> CompanyRecord:
         return self.companies[company_id]
@@ -153,11 +161,45 @@ class MemoryRepository:
         )
 
     def get_event(self, event_id: str, as_of: datetime) -> StoredEvent:
-        return next(
-            event
-            for event in merge_events(tuple(self.events.values()))
-            if event.event_id == event_id
+        found = next(
+            (
+                event
+                for event in merge_events(tuple(self.events.values()))
+                if event.event_id == event_id
+            ),
+            None,
         )
+        if found is None:
+            raise KeyError(event_id)
+        return found
+
+
+def populate_events(repository: Repository, count: int) -> tuple[str, ...]:
+    """Distinct controlled events for testing page boundaries, not a quality dataset."""
+    item, batch = extracted()
+    repository.save_extraction(
+        "pagination-unit",
+        ExtractionRecord(state="completed", model="unit", prompt_version="unit", batch=batch),
+    )
+    ids: list[str] = []
+    for index in range(count):
+        when = NOW - timedelta(minutes=index)
+        source = item.source.model_copy(
+            update={"source_id": f"page-source:{index}", "published_at": when}
+        )
+        current = item.model_copy(update={"source": source})
+        raw = materialize(current, batch)[0]
+        event_id = f"page-event:{index:04d}"
+        event = raw.model_copy(
+            update={
+                "event_id": event_id,
+                "context": raw.context.model_copy(update={"event_id": event_id}),
+            }
+        )
+        repository.save_article(current)
+        repository.publish_events(current, "pagination-unit", (event,))
+        ids.append(event_id)
+    return tuple(ids)
 
 
 @pytest.fixture

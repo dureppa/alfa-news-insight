@@ -6,7 +6,7 @@ from typing import Literal
 from agent.contracts import AudienceRole
 from agent.run_records import RunSnapshot
 from backend.agent_insights import PublishedInsight, merge_feed, project_snapshot
-from backend.models import Insight
+from backend.models import Insight, InsightPage
 from backend.stubs import _stub
 from recommendations.models import SourceRecord
 
@@ -102,8 +102,9 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
     def read_source(source_id):
         return _source(source_id, "news" if source_id == "unit-test-event" else "company_csv")
 
-    def recommendations(company_id, direction_id):
-        return [raw] if company_id == company and direction_id == "finance" else []
+    def recommendations(company_id, direction_id, cursor=""):
+        items = (raw,) if company_id == company and direction_id == "finance" else ()
+        return InsightPage(items=items)
 
     def snapshots(company_id):
         return [saved] if company_id == company else []
@@ -113,7 +114,14 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
 
     monkeypatch.setattr("backend.app.profile_company", lambda request: (company, "finance"))
     monkeypatch.setattr("backend.app.database_url", lambda: "configured")
-    monkeypatch.setattr("backend.agent_insights.recommendation_items", recommendations)
+    monkeypatch.setattr("backend.agent_insights.recommendation_page", recommendations)
+    monkeypatch.setattr("backend.agent_insights.database_url", lambda: "configured")
+    monkeypatch.setattr(
+        "backend.agent_insights.recommendation_item",
+        lambda company_id, role, key: raw
+        if company_id == company and role == "finance" and key == event_id
+        else None,
+    )
     monkeypatch.setattr("backend.agent_insights._snapshots", snapshots)
     monkeypatch.setattr("backend.agent_insights._reader", lambda: read_source)
     monkeypatch.setattr("agent.gateway.LangChainGatewayModel.__init__", no_model)
@@ -143,9 +151,7 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
         assert response.json()["excerpt"] == source.excerpt
 
     # An analysis remains accessible by its own ID after it leaves the top recommendations.
-    monkeypatch.setattr(
-        "backend.agent_insights.recommendation_items", lambda *args: [_card("new-event")]
-    )
+    monkeypatch.setattr("backend.agent_insights.recommendation_item", lambda *args: None)
     response = client.get(f"/api/insights/{run_id}", params={"directionId": "finance"})
     assert response.status_code == 200 and response.json()["id"] == run_id
 
@@ -161,6 +167,6 @@ def test_event_link_keeps_recommendation_when_no_ready_analysis(client, monkeypa
     raw = _card("unreviewed-event")
     monkeypatch.setattr("backend.app.profile_company", lambda request: ("test-company", "finance"))
     monkeypatch.setattr("backend.agent_insights.published_insights", lambda *args: [])
-    monkeypatch.setattr("backend.agent_insights.recommendation_items", lambda *args: [raw])
+    monkeypatch.setattr("backend.agent_insights.recommendation_item", lambda *args: raw)
     response = client.get("/api/insights/unreviewed-event", params={"directionId": "finance"})
     assert response.status_code == 200 and response.json()["id"] == raw.id
