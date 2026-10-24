@@ -1,0 +1,96 @@
+{
+  "corpus_id": "alfa-layout-prose-v2",
+  "corpus": {
+    "fingerprint": "fcea8f3bd36d8e4fdcd19f38444f2037505371530c854fd1134944604019cbd9"
+  },
+  "search_version": "russian-coverage-v4",
+  "positive_queries": 4,
+  "negative_queries": 2,
+  "hit_at_5": 0.5,
+  "false_positive_negatives": 1,
+  "cases": [
+    {
+      "query": "Стоимость заёмных денег для эмитента с низким кредитным качеством",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 17.08,
+      "characters": 196,
+      "results": [
+        {
+          "fragment_id": "bankfrag:8cc2dcb78e44a53327849ea346ac192e5367d0637e71ff9224fb1d3912ba1bd3",
+          "source_id": "bankpdf:7b28b05e077e2db9dea5b16dad1e40398abb273b4dfaa06f9a3f23c44b72d4dd",
+          "page": 23,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Проверка перефразировки, без подстройки поискового алгоритма."
+    },
+    {
+      "query": "Почему рост государственного долга может повышать спрос на защитные активы",
+      "positive": true,
+      "hit": false,
+      "elapsed_ms": 15.63,
+      "characters": 248,
+      "results": [
+        {
+          "fragment_id": "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c",
+          "source_id": "bankpdf:ad92c82925f26e15a6fb3146d51c474f5153a7ded24bcde7e4fb86cb57f7f9c5",
+          "page": 2,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Смысловая перефразировка абзаца о золоте; нет обязательного совпадения терминов."
+    },
+    {
+      "query": "Осенний прогноз регуляторной ставки на следующий год",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 19.94,
+      "characters": 363,
+      "results": [
+        {
+          "fragment_id": "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192",
+          "source_id": "bankpdf:674b5bb659789132309ddeb20fc8e4d8b91d521e6cabae9ac04b2f2f7c684d38",
+          "page": 1,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Перефразировка: следующий год относится к сентябрю 2026; проверка только retrieval, не разрешение даты."
+    },
+    {
+      "query": "Ожидания замедления покупок населения к концу 2026 года",
+      "positive": true,
+      "hit": false,
+      "elapsed_ms": 16.03,
+      "characters": 0,
+      "results": [],
+      "note": "Проверка поиска без дословного термина потребление."
+    },
+    {
+      "query": "Прогноз ставки на конец 2030 года",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 22.15,
+      "characters": 363,
+      "results": [
+        {
+          "fragment_id": "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192",
+          "source_id": "bankpdf:674b5bb659789132309ddeb20fc8e4d8b91d521e6cabae9ac04b2f2f7c684d38",
+          "page": 1,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Контраст периода: в корпусе нет прогноза на 2030 год; текст про 2027 не подходит."
+    },
+    {
+      "query": "Условия лизинга оборудования",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 23.83,
+      "characters": 0,
+      "results": [],
+      "note": "Лизинговых условий в корпусе нет."
+    }
+  ],
+  "selection_file": "layout-corpus-v2-selection.local.json"
+}
