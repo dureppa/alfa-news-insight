@@ -17,7 +17,7 @@ from agent.run_records import RunSnapshot
 from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_text, client_limitations
-from backend.models import CardField, Evidence, Insight, Section, SourceDocument
+from backend.models import CardField, Evidence, Insight, Section, SourceDocument, SourceRegion
 
 
 class SourceMetadata(AgentModel):
@@ -106,6 +106,14 @@ def completed_run_to_insight(
                 published_at=published_at.isoformat() if published_at else None,
                 page=fragment.page,
                 excerpt=fragment.text,
+                quality_warnings=fragment.quality_warnings,
+                region=SourceRegion(
+                    bbox=fragment.origin.bbox,
+                    page_width=fragment.origin.page_width,
+                    page_height=fragment.origin.page_height,
+                )
+                if fragment.origin
+                else None,
             )
             bindings.append(
                 SourceBinding(
@@ -116,11 +124,21 @@ def completed_run_to_insight(
                 )
             )
 
-    def evidence(kind: str) -> Evidence | None:
+    def evidence(kind: str, *, prefer_bank: bool = False) -> Evidence | None:
         claim = next((claim for claim in draft.claims if claim.kind == kind), None)
         if claim is None:
             return None
-        document = documents[claim.citations[0].evidence_id]
+        citation = claim.citations[0]
+        if prefer_bank:
+            citation = next(
+                (
+                    c
+                    for c in claim.citations
+                    if fragments[c.evidence_id].kind in {"bank_context", "bank_position"}
+                ),
+                citation,
+            )
+        document = documents[citation.evidence_id]
         return Evidence(
             label=document.title,
             published_at=document.published_at,
@@ -161,7 +179,9 @@ def completed_run_to_insight(
                 body=client_analysis_text(interpretation) if interpretation else None,
                 evidence=evidence("company_fact"),
             ),
-            Section(id="impact", body=mechanisms, evidence=evidence("interpretation")),
+            Section(
+                id="impact", body=mechanisms, evidence=evidence("interpretation", prefer_bank=True)
+            ),
             Section(
                 id="bankPosition", body=text("bank_position"), evidence=evidence("bank_position")
             ),

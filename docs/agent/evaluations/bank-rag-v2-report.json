@@ -1,0 +1,278 @@
+{
+  "corpus_id": "alfa-pdfs-v1",
+  "corpus": {
+    "fingerprint": "5b34a6652b5f60c9cf0cc0d515d97a75532360e8d30e97f7c776908b3a868392",
+    "manifest": {
+      "chunking": {
+        "version": "page-sentences-v1",
+        "max_chars": 1800,
+        "min_letters": 100
+      },
+      "selection": [
+        {
+          "result_sha256": "7d8fddfe8e7e50c093034bc8fd71796fa609d98262f2d0bae84468a194541ffc",
+          "review_status": "unreviewed",
+          "source_sha256": "3c64c1e43f3b46a795f9581967f2dbc8efb0994cb77ab82e95da180830e9ff8c",
+          "publication_id": 3,
+          "metadata_sha256": "0b74222bebffa2309cd02c413914334664e24f57e7bf26cf802f9f0b88846cdd",
+          "processing_result_id": 3
+        },
+        {
+          "result_sha256": "8ed7cc8f2d4f4958c3842d56a21cce5078d6e1084b300985a0f0dc2bc177462d",
+          "review_status": "unreviewed",
+          "source_sha256": "92a96805f2b720f76bd0c52d2491044812b38401ab62d0f4a9157b4ca81c49bb",
+          "publication_id": 4,
+          "metadata_sha256": "37ee1ee69ea8c6c60267feac9accc07337b684e50c05bb78710c004e5d01a91a",
+          "processing_result_id": 4
+        },
+        {
+          "result_sha256": "c49353556d1f43c8402ee2be311e6f2bfca38708c4ab72735f903d3ea49331e1",
+          "review_status": "unreviewed",
+          "source_sha256": "807ee9925cf7d15ecffc72ad7142f9a83d342cd19690e12dd3b90aa2ba8ea1c6",
+          "publication_id": 5,
+          "metadata_sha256": "1e18ee9c8237dc4995f5547d1080dff015089a1891b107702390e0d8304c8f63",
+          "processing_result_id": 5
+        },
+        {
+          "result_sha256": "364a19f106a4b676fd89b73a65a0d5e8ed936f8c1de5e501423079873f6a2755",
+          "review_status": "unreviewed",
+          "source_sha256": "84899553fadf3e49abac7074c7b7d2afc2fa5c70b7fde0bf4c3eabe3d7402266",
+          "publication_id": 6,
+          "metadata_sha256": "fb3d6cc6d8e51ca593fabdc09fbff1727a16efb52313467c884149cc794d5060",
+          "processing_result_id": 6
+        },
+        {
+          "result_sha256": "ccb0eacf3495d5cab5617085cc5f7dcc73d94fc3b9db40e295e97966d174ada6",
+          "review_status": "unreviewed",
+          "source_sha256": "36eaaa58ae68d858db3600dbf3cc93d0bdefb8ca03f1f5cc154c532cc32e0c86",
+          "publication_id": 7,
+          "metadata_sha256": "1d6550a625614038c56565259f94840e67d247dfede032444009a22c2c7589b0",
+          "processing_result_id": 7
+        },
+        {
+          "result_sha256": "0405033ebf2deafef505686688b795da3d59fb56e8c53725f4aa5a2f4e156941",
+          "review_status": "unreviewed",
+          "source_sha256": "6c3a4882ee784b608880693d8ba2b62d0ba2236e34b404179adaab909c6dd046",
+          "publication_id": 8,
+          "metadata_sha256": "ed58f96ed1d4e70b7808166418278013d14675c2bdb8daabc36da49cacb806f1",
+          "processing_result_id": 8
+        },
+        {
+          "result_sha256": "27b75b59c7e4ce33fc5487d0c7bd320b6b25fad2a0b9b365b1b9d37ed8db2c85",
+          "review_status": "unreviewed",
+          "source_sha256": "4159576a6223985dd318b6f5a04ad4aeb888f47a6c266d0e9ee9eb35bf01e245",
+          "publication_id": 9,
+          "metadata_sha256": "c705e278362ebf79042bf4acbdb7fc4230172dea28d2e4e617b1c37700e3dbae",
+          "processing_result_id": 9
+        },
+        {
+          "result_sha256": "51152df04ce3aa7fb88383c23ef67f4cad3b87cb17cb304e69d720d0551370f3",
+          "review_status": "unreviewed",
+          "source_sha256": "09d5537f6a52f5f8f2d9518ed9171e794382972ce38cbdc4bd3099b2db129d0c",
+          "publication_id": 10,
+          "metadata_sha256": "382afd228d4a1d6f2bfc5c693d4fc84b40fdba5f916a8bc691083166df644f8f",
+          "processing_result_id": 10
+        },
+        {
+          "result_sha256": "933d26e335cbe1d4deb95266f4b29f1df9972537e41f1cb840eab850f6f983e7",
+          "review_status": "unreviewed",
+          "source_sha256": "87dc17520e2a744f95580ee2ec42461d0ee6ebf19e752622a49c49600cb1b055",
+          "publication_id": 1,
+          "metadata_sha256": "5ab4eb9bf6b558f09420344e0979f4e9ca9a2abc929b46ed962d508d5dac00f7",
+          "processing_result_id": 11
+        }
+      ]
+    }
+  },
+  "search_version": "russian-coverage-v2",
+  "positive_queries": 7,
+  "negative_queries": 2,
+  "hit_at_5": 0.8571428571428571,
+  "false_positive_negatives": 0,
+  "cases": [
+    {
+      "query": "Почему инвесторы разочаровались после заседания ЦБ?",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 22.63,
+      "characters": 2785,
+      "results": [
+        {
+          "fragment_id": "bankfrag:c242580944fef6bbb0ccbca02cc7c63a2c704d8793db9d670916035ed9c8231c",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 5,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:cd7fda722c61373ead9e84f70a580988010ae3dc8cbdc489786669b7d0ef0891",
+          "source_id": "bankpdf:e84af20eea48e643d8c2a7e892d562e329b405fb2007e598eb98a42fac7347aa",
+          "page": 1,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Реакция долгового рынка на паузу ЦБ; не гарантия условий кредитов компании."
+    },
+    {
+      "query": "Спрос на плоский прокат и перезапуск европейских мощностей",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 18.77,
+      "characters": 1630,
+      "results": [
+        {
+          "fragment_id": "bankfrag:123938aad1282e185133de6f231bc2190db4b13bcc25a27de7208efa70af8464",
+          "source_id": "bankpdf:d2e1fdf8979e9385a9a7c3ed19c5a6144f51577f3a9f37dafd25a3bc87f08200",
+          "page": 1,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Исторический обзор за 1К21; нельзя выдавать его за текущий прогноз."
+    },
+    {
+      "query": "Какие риски для цен создаёт ослабление рубля?",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 19.8,
+      "characters": 1536,
+      "results": [
+        {
+          "fragment_id": "bankfrag:dced2577f8240411e24a1185259f5ad2d85c610b94011511332e2496631a8903",
+          "source_id": "bankpdf:586d0e7dbfcba20d6ab1017fc294885425777cfce4770d699446cc1e00e9ed0c",
+          "page": 1,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Общий инфляционный механизм; не подтверждает валютные операции клиента."
+    },
+    {
+      "query": "Почему потребление может замедлиться к концу года?",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 18.97,
+      "characters": 4874,
+      "results": [
+        {
+          "fragment_id": "bankfrag:86d032752d5acae8d7764bc9086a274a43b11a2eb8a3a90a77846d878c167610",
+          "source_id": "bankpdf:a74e7d8c338d288f225f8273a32182dabf155834574f05752df9161ed00c9ac4",
+          "page": 1,
+          "labelled_relevant": true
+        },
+        {
+          "fragment_id": "bankfrag:59a15419dc64de4575f1c11f8de651762d997f8a607c6e346a291ed3fa60cab2",
+          "source_id": "bankpdf:70c28aa9c2712215212fcae04619ba5de543fcb93ec587bb2acc617bb859d745",
+          "page": 1,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:c3f423b2c40bb7f163a34d89b918165d67edf26950e70f30bcf6a866db0e799f",
+          "source_id": "bankpdf:804239781b0c50a5a647d3bc62bd3e79f86998532ef5ce3cc62043b85da12760",
+          "page": 1,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Прогноз охлаждения потребления на 4К26, с сохранением периода."
+    },
+    {
+      "query": "Как рынок труда влияет на дальнейшее снижение ставки?",
+      "positive": true,
+      "hit": false,
+      "elapsed_ms": 18.12,
+      "characters": 2898,
+      "results": [
+        {
+          "fragment_id": "bankfrag:cd7fda722c61373ead9e84f70a580988010ae3dc8cbdc489786669b7d0ef0891",
+          "source_id": "bankpdf:e84af20eea48e643d8c2a7e892d562e329b405fb2007e598eb98a42fac7347aa",
+          "page": 1,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:15b7effd98bc38b3210737717a28754d39b7b7535020d56227e68941497f472b",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 11,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Рынок труда как фактор возможного продолжения снижения ставки."
+    },
+    {
+      "query": "Доходность ОФЗ после паузы в снижении ставки",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 18.81,
+      "characters": 7018,
+      "results": [
+        {
+          "fragment_id": "bankfrag:cd7fda722c61373ead9e84f70a580988010ae3dc8cbdc489786669b7d0ef0891",
+          "source_id": "bankpdf:e84af20eea48e643d8c2a7e892d562e329b405fb2007e598eb98a42fac7347aa",
+          "page": 1,
+          "labelled_relevant": true
+        },
+        {
+          "fragment_id": "bankfrag:c50f7a9dfd3dadafdafaf14b96de5739b3cd849a9d6b3c842db85494380f312b",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 19,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:9a0ad2df832f9b76a33363348bfd12dd216af5e2a92b1de2126e02fb6d8ee6e7",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 6,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:c242580944fef6bbb0ccbca02cc7c63a2c704d8793db9d670916035ed9c8231c",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 5,
+          "labelled_relevant": false
+        },
+        {
+          "fragment_id": "bankfrag:755592a28f52966b36852f0e01eb1c6347a3d8c3802a87ea76fc7d115fd376d3",
+          "source_id": "bankpdf:81d0697bb935fc7100c8b43488190d426829cd78eb587ab89a36496962c0adc6",
+          "page": 13,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Есть числовые OCR-предупреждения страницы; значения не считать проверенными."
+    },
+    {
+      "query": "Динамика цен бензина за 25–31 августа",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 21.04,
+      "characters": 3242,
+      "results": [
+        {
+          "fragment_id": "bankfrag:1ba66e7d92654ba5d8271cd8aa6773300ac84ebaead2ffc4e6163eb5819cc709",
+          "source_id": "bankpdf:586d0e7dbfcba20d6ab1017fc294885425777cfce4770d699446cc1e00e9ed0c",
+          "page": 1,
+          "labelled_relevant": true
+        },
+        {
+          "fragment_id": "bankfrag:dced2577f8240411e24a1185259f5ad2d85c610b94011511332e2496631a8903",
+          "source_id": "bankpdf:586d0e7dbfcba20d6ab1017fc294885425777cfce4770d699446cc1e00e9ed0c",
+          "page": 1,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Период и единицы должны оставаться в исходном фрагменте, OCR не исправлять."
+    },
+    {
+      "query": "Новые санитарные правила для стоматологических клиник",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 16.95,
+      "characters": 0,
+      "results": [],
+      "note": "В выбранных девяти аналитических PDF нет оснований по этой теме; это не утверждение об отсутствии документов в мире."
+    },
+    {
+      "query": "Регистрация товарного знака в Роспатенте",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 16.48,
+      "characters": 0,
+      "results": [],
+      "note": "В выбранных девяти аналитических PDF нет оснований по этой теме; это не утверждение об отсутствии документов в мире."
+    }
+  ]
+}

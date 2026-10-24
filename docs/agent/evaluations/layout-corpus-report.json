@@ -1,0 +1,186 @@
+{
+  "corpus_id": "alfa-layout-prose-v1",
+  "corpus": {
+    "fingerprint": "7ba6aabc5e1b1508d306550e4e14545f66cb952aa52805391626b2251df4260e",
+    "manifest": {
+      "chunking": {
+        "version": "layout-blocks-v1",
+        "max_chars": 1800,
+        "min_letters": 100
+      },
+      "selection": [
+        {
+          "text_regions": [
+            {
+              "end": 345,
+              "page": 10,
+              "start": 2,
+              "block_ids": [
+                "b000043",
+                "b000045",
+                "b000047",
+                "b000049"
+              ],
+              "review_note": "Визуальная сверка по странице 10: доля объёма кредитов и период к середине 2026 года; подписи графика и последующий повреждённый OCR не включены. Дата публикации неизвестна; это исторический рыночный контекст."
+            },
+            {
+              "end": 339,
+              "page": 10,
+              "start": 69,
+              "block_ids": [
+                "b000036",
+                "b000037",
+                "b000039",
+                "b000040"
+              ],
+              "review_note": "Визуально сверено самостоятельное предложение о льготном кредитовании и чувствительности к процентным ставкам; соседние таблицы и диаграммы исключены. Это контекст, не официальный прогноз для клиента."
+            }
+          ],
+          "layout_sha256": "192851722c4bce87b85bee581ba1d5976cd6a732616cdc60e8e35732b740f4a4",
+          "result_sha256": "0405033ebf2deafef505686688b795da3d59fb56e8c53725f4aa5a2f4e156941",
+          "review_status": "unreviewed",
+          "source_sha256": "6c3a4882ee784b608880693d8ba2b62d0ba2236e34b404179adaab909c6dd046",
+          "publication_id": 8,
+          "metadata_sha256": "ed58f96ed1d4e70b7808166418278013d14675c2bdb8daabc36da49cacb806f1",
+          "layout_result_id": 3,
+          "processing_result_id": 8
+        },
+        {
+          "text_regions": [
+            {
+              "end": 248,
+              "page": 2,
+              "start": 0,
+              "block_ids": [
+                "b000091",
+                "b000093",
+                "b000095",
+                "b000097",
+                "b000099",
+                "b000101"
+              ],
+              "review_note": "Визуально сверён один текстовый абзац правой колонки о факторах спроса на золото; прогнозные таблицы отсутствуют в выбранном участке. Не объявляется текущей рекомендацией."
+            },
+            {
+              "end": 203,
+              "page": 2,
+              "start": 0,
+              "block_ids": [
+                "b000107",
+                "b000109",
+                "b000111",
+                "b000113",
+                "b000115"
+              ],
+              "review_note": "Визуально сверён заключительный условный абзац правой колонки; зависимость сформулирована как сочетание факторов, не гарантия роста цен."
+            }
+          ],
+          "layout_sha256": "1674017dcecf7ff80b87105f209d2a4078c88722134fd10bdf061e30842acbaf",
+          "result_sha256": "27b75b59c7e4ce33fc5487d0c7bd320b6b25fad2a0b9b365b1b9d37ed8db2c85",
+          "review_status": "unreviewed",
+          "source_sha256": "4159576a6223985dd318b6f5a04ad4aeb888f47a6c266d0e9ee9eb35bf01e245",
+          "publication_id": 9,
+          "metadata_sha256": "c705e278362ebf79042bf4acbdb7fc4230172dea28d2e4e617b1c37700e3dbae",
+          "layout_result_id": 1,
+          "processing_result_id": 9
+        }
+      ]
+    }
+  },
+  "search_version": "russian-coverage-v4",
+  "positive_queries": 4,
+  "negative_queries": 2,
+  "hit_at_5": 1.0,
+  "false_positive_negatives": 0,
+  "cases": [
+    {
+      "query": "Кредиты по плавающей ставке",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 70.75,
+      "characters": 343,
+      "results": [
+        {
+          "fragment_id": "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3",
+          "source_id": "bankpdf:7b28b05e077e2db9dea5b16dad1e40398abb273b4dfaa06f9a3f23c44b72d4dd",
+          "page": 10,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Историческая доля объёма кредитования и период, без подписей графика."
+    },
+    {
+      "query": "Льготное кредитование процентные ставки",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 19.15,
+      "characters": 613,
+      "results": [
+        {
+          "fragment_id": "bankfrag:285b34e5f76ee9b0f82358145d5bb4b395c8c68a97d67d7a2b811c19db13c8f0",
+          "source_id": "bankpdf:7b28b05e077e2db9dea5b16dad1e40398abb273b4dfaa06f9a3f23c44b72d4dd",
+          "page": 10,
+          "labelled_relevant": true
+        },
+        {
+          "fragment_id": "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3",
+          "source_id": "bankpdf:7b28b05e077e2db9dea5b16dad1e40398abb273b4dfaa06f9a3f23c44b72d4dd",
+          "page": 10,
+          "labelled_relevant": false
+        }
+      ],
+      "note": "Связь льготного кредитования и чувствительности к процентным ставкам."
+    },
+    {
+      "query": "Золото центральные банки",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 21.0,
+      "characters": 248,
+      "results": [
+        {
+          "fragment_id": "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c",
+          "source_id": "bankpdf:ad92c82925f26e15a6fb3146d51c474f5153a7ded24bcde7e4fb86cb57f7f9c5",
+          "page": 2,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Самостоятельный абзац из правой колонки о факторах поддержки спроса."
+    },
+    {
+      "query": "Дезинфляция реальные доходности золота",
+      "positive": true,
+      "hit": true,
+      "elapsed_ms": 15.97,
+      "characters": 203,
+      "results": [
+        {
+          "fragment_id": "bankfrag:b216c1234e51ecc9c5fbc626e8b1410356c3784a510e16fbfafb5d521f80de0a",
+          "source_id": "bankpdf:ad92c82925f26e15a6fb3146d51c474f5153a7ded24bcde7e4fb86cb57f7f9c5",
+          "page": 2,
+          "labelled_relevant": true
+        }
+      ],
+      "note": "Условное сочетание факторов; не гарантия роста цены."
+    },
+    {
+      "query": "Лизинговое финансирование",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 17.79,
+      "characters": 0,
+      "results": [],
+      "note": "Нет отобранных текстовых оснований по лизингу."
+    },
+    {
+      "query": "Прогноз выручки Северстали 1К21",
+      "positive": false,
+      "hit": false,
+      "elapsed_ms": 18.37,
+      "characters": 0,
+      "results": [],
+      "note": "Непроверенные финансовые таблицы не допущены в новый корпус."
+    }
+  ],
+  "limitations": "Curated four-fragment pilot; known development queries, not independent quality/recall evaluation."
+}

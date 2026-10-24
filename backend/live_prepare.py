@@ -16,6 +16,7 @@ from dotenv import dotenv_values
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from pydantic import SecretStr
 
+from agent.bank_rag import configured_bank_tools
 from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
@@ -116,11 +117,15 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
         return
     repository = PostgresRunRepository(SecretStr(_dsn()))
     await repository.initialize()
+    bank_tools = configured_bank_tools()
+    if bank_tools is not None:
+        await bank_tools.check_ready()
     _result_path, saved = await analyze_prepared(
         GatewaySettings.from_env(),
         context,
         _run_dir(),
         repository=repository,
+        bank_tools=bank_tools,
     )
     print(
         f"Разбор компании {company_id} сохранён, статус {saved.result.status}.",
