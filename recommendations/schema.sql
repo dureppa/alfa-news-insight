@@ -32,3 +32,9 @@ CREATE TABLE IF NOT EXISTS recommendations.embeddings (
     key text PRIMARY KEY,
     payload jsonb NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recommendations.page_snapshots (
+    key text PRIMARY KEY,
+    expires_at timestamptz NOT NULL,
+    payload jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recommendation_page_expiry ON recommendations.page_snapshots(expires_at);

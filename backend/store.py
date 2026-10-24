@@ -12,6 +12,7 @@ from backend.models import (
     UsefulnessMark,
     UsefulnessRecord,
 )
+from recommendations.storage import PostgresRepository
 
 
 class MemoryStore:
@@ -109,6 +110,9 @@ class MemoryStore:
 class PostgresStore:
     def __init__(self) -> None:
         initialize()
+        url = database_url()
+        if url is not None:
+            PostgresRepository(url).initialize()
         ensure_bundled_catalog()
 
     def clear_feedback(self) -> None:

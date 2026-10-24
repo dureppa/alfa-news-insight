@@ -182,6 +182,7 @@ class RecommendationResult(AgentModel):
     events: tuple[RankedEvent, ...]
     ranking_version: NonBlank = "rules-v1"
     embedding_model: str | None = None
+    next_cursor: str | None = None
 
 
 class UpdateReport(AgentModel):

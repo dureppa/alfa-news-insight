@@ -85,7 +85,20 @@ mkdir -p recommendations/data
   --company-id U_264 --role finance --as-of 2026-10-22T12:00:00+03:00
 .venv/bin/python -m recommendations --env-file .env recommend \
   --company-id U_264 --role management --limit 10 --window-days 30
+.venv/bin/python -m recommendations --env-file .env recommend \
+  --company-id U_264 --role finance --limit 10 --cursor '<next_cursor из предыдущего JSON>'
 ```
+
+CLI возвращает до `--limit` событий и `next_cursor`. Строку продолжения нужно
+передавать целиком с той же компанией, ролью, окном и режимом ранжирования.
+На следующих страницах `--as-of` можно опустить: используется дата первого
+расчёта. Ранги продолжаются: 1–10, 11–20 и далее. `next_cursor: null` означает
+конец подходящих событий. При наличии продолжения снимок порядка и причин
+хранится в PostgreSQL час, поэтому переживает новый процесс CLI и не меняется
+от добавления новостей. Неизвестный, чужой или истёкший курсор — ошибка входа;
+новый запуск без курсора начинает актуальный подбор.
+После обновления кода выполните `init-db` для идемпотентного добавления таблицы
+`recommendations.page_snapshots`; исходные компании и новости сохраняются.
 
 Ответ содержит версию правил, роль, дату расчёта, ранг и два вида причин:
 `company_reasons` и `role_reasons`. Каждая причина включает правило, текст и ID
@@ -138,10 +151,16 @@ from recommendations import RecommendationService
 from recommendations.storage import PostgresRepository
 
 service = RecommendationService(PostgresRepository(dsn))
-result = service.recommend_events(company_id, role=role, as_of=as_of)
-context = service.build_agent_context(company_id, result.events[0].event_id,
-                                      role=role, as_of=as_of)
+result = service.recommend_event_page(company_id, role=role, limit=10, cursor=cursor)
+if result.events:
+    context = service.build_agent_context(company_id, result.events[0].event_id,
+                                          role=role, as_of=result.as_of)
 ```
+
+`cursor=None` начинает ленту; следующая порция принимает `result.next_cursor`.
+`recommend_events` остаётся совместимым ограниченным чтением для агента и оценки:
+он не создаёт снимки и возвращает `next_cursor=None`. `recommend_event` проверяет
+отдельное событие для компании и роли без ограничения первой страницей.
 
 Backend передаёт разрешённый `company_id` реальной компании и направление профиля
 как роль. Текущие демонстрационные компании из `/api/companies` и placeholder-списка

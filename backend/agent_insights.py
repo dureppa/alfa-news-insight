@@ -21,9 +21,18 @@ from agent.contracts import AudienceRole
 from agent.run_records import RunSnapshot
 from backend.agent_adapter import SourceMetadata, completed_run_to_insight
 from backend.database import database_url, ensure_password
-from backend.feed import as_role, recommendation_items
-from backend.models import Insight, SourceDocument
+from backend.feed import as_role, recommendation_item, recommendation_items, recommendation_page
+from backend.models import Insight, InsightPage, SourceDocument
+from backend.stubs import FEED_PAGE_SIZE
 from recommendations.models import SourceRecord
+from recommendations.pagination import (
+    SNAPSHOT_TTL,
+    InvalidCursorError,
+    PageSnapshot,
+    load_snapshot,
+    save_snapshot,
+    utcnow,
+)
 from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
 
@@ -36,6 +45,10 @@ class PublishedInsight:
     event_id: str
     insight: Insight
     sources: tuple[SourceDocument, ...]
+
+
+class SavedFeedSnapshot(PageSnapshot):
+    items: tuple[Insight, ...]
 
 
 def agent_database_url() -> str | None:
@@ -184,6 +197,46 @@ def feed_items(company_id: str | None, direction_id: str) -> list[Insight]:
     )
 
 
+def feed_page(company_id: str | None, direction_id: str, cursor: str = "") -> InsightPage:
+    """Page the ranked corpus; saved-only feeds use the same scoped snapshot store."""
+    role = as_role(direction_id)
+    url = database_url()
+    if cursor.startswith("saved1."):
+        if not url or not company_id or role is None:
+            raise InvalidCursorError("A company and role are required")
+        snapshot, offset = load_snapshot(
+            PostgresRepository(url), cursor, company_id, role, SavedFeedSnapshot, "saved1"
+        )
+        if offset >= len(snapshot.items):
+            raise InvalidCursorError("Invalid saved feed offset")
+        end = offset + FEED_PAGE_SIZE
+        return InsightPage(
+            items=snapshot.items[offset:end],
+            next_cursor=f"{cursor.rsplit('.', 1)[0]}.{end}" if end < len(snapshot.items) else None,
+        )
+    page = recommendation_page(company_id, direction_id, cursor)
+    published = published_insights(company_id, direction_id)
+    if page.items:
+        return page.model_copy(update={"items": tuple(merge_feed(list(page.items), published))})
+    if cursor or not published:
+        return page
+    items = tuple(merge_feed([], published))
+    next_cursor = None
+    if len(items) > FEED_PAGE_SIZE and url and company_id and role is not None:
+        key = save_snapshot(
+            PostgresRepository(url),
+            SavedFeedSnapshot(
+                company_id=company_id,
+                audience_role=role,
+                expires_at=utcnow() + SNAPSHOT_TTL,
+                items=items,
+            ),
+            "saved1",
+        )
+        next_cursor = f"{key}.{FEED_PAGE_SIZE}"
+    return InsightPage(items=items[:FEED_PAGE_SIZE], next_cursor=next_cursor)
+
+
 def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> Insight | None:
     # A recommendation's event URL can be opened before a run exists. Resolve that
     # same URL to the ready analysis once available, within the current scope.
@@ -191,10 +244,7 @@ def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> I
     for published in published_insights(company_id, direction_id):
         if insight_id in (published.insight.id, published.event_id):
             return published.insight
-    for card in recommendation_items(company_id, direction_id):
-        if card.id == insight_id:
-            return card
-    return None
+    return recommendation_item(company_id, direction_id, insight_id)
 
 
 def source_for(company_id: str | None, direction_id: str, source_id: str) -> SourceDocument | None:

@@ -323,9 +323,8 @@ def _fill(text: str, direction_name: str) -> str:
     return text.replace("{direction}", direction_name)
 
 
-# Две карточки за раз: в заглушке десять новостей, прокрутка запрашивает следующую порцию.
-# Новые карточки ставить в начало _INSIGHTS: обновление страницы берёт список с начала.
-FEED_PAGE_SIZE = 2
+# Короткие карточки выдаются порциями. Демонстрационный набор содержит десять.
+FEED_PAGE_SIZE = 10
 
 
 def slice_feed(items: list[Insight], cursor: str) -> tuple[list[Insight], str | None] | None:

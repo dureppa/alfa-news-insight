@@ -16,10 +16,11 @@ from recommendations.models import (
     SourceRecord,
     StoredEvent,
 )
+from recommendations.pagination import SnapshotStore
 from recommendations.semantic import VectorRecord
 
 
-class Repository(Protocol):
+class Repository(SnapshotStore, Protocol):
     def get_company(self, company_id: str) -> CompanyRecord: ...
     def get_source(self, source_id: str) -> SourceRecord: ...
     def save_article(self, article: Article) -> None: ...
@@ -40,6 +41,26 @@ class PostgresRepository:
     def initialize(self) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(Path(__file__).with_name("schema.sql").read_text())
+
+    def save_page_snapshot(self, key: str, expires_at: datetime, payload: str) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "DELETE FROM recommendations.page_snapshots WHERE expires_at <= now()"
+            )
+            connection.execute(
+                "INSERT INTO recommendations.page_snapshots (key, expires_at, payload) "
+                "VALUES (%s, %s, %s::jsonb)",
+                (key, expires_at, payload),
+            )
+
+    def get_page_snapshot(self, key: str, now: datetime) -> str | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.page_snapshots "
+                "WHERE key = %s AND expires_at > %s",
+                (key, now),
+            ).fetchone()
+        return str(row[0]) if row else None
 
     def get_vectors(self, keys: tuple[str, ...]) -> tuple[VectorRecord, ...]:
         if not keys:

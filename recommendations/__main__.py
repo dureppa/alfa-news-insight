@@ -79,6 +79,9 @@ def parser() -> argparse.ArgumentParser:
         selection.add_argument("--as-of", type=datetime.fromisoformat)
         if name == "recommend":
             selection.add_argument("--limit", type=int, default=10)
+            selection.add_argument(
+                "--cursor", help="Продолжить выдачу по next_cursor предыдущей порции"
+            )
             selection.add_argument("--window-days", type=int, default=30)
             selection.add_argument("--ranking", choices=("rules", "hybrid"), default="rules")
             selection.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
@@ -375,18 +378,19 @@ def main(argv: list[str] | None = None) -> int:
         else:
             role = TypeAdapter[AudienceRole | None](AudienceRole | None).validate_python(args.role)
             if args.command == "recommend":
-                if args.ranking == "hybrid":
+                if args.ranking == "hybrid" and not args.cursor:
                     service = RecommendationService(
                         repository, SemanticSearch(LocalE5Encoder(args.encoder_dir), repository)
                     )
                 print(
-                    service.recommend_events(
+                    service.recommend_event_page(
                         args.company_id,
                         role,
                         as_of=args.as_of,
                         limit=args.limit,
                         window_days=args.window_days,
                         ranking=args.ranking,
+                        cursor=args.cursor,
                     ).model_dump_json(indent=2)
                 )
             else:

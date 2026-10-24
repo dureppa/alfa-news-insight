@@ -6,6 +6,7 @@
 
 import secrets
 
+import psycopg
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import Field
@@ -14,7 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
 from backend.agent_bridge import ExplanationUnavailableError, explain_selection
-from backend.agent_insights import feed_items, insight_for, source_for
+from backend.agent_insights import feed_page, insight_for, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
@@ -50,8 +51,8 @@ from backend.stubs import (
     get_source,
     insight_page,
     placeholder_company,
-    slice_feed,
 )
+from recommendations.pagination import InvalidCursorError
 
 app = FastAPI(title="Alfa News Insight")
 app.add_middleware(SessionMiddleware, secret_key="dev-only-alfa-news-insight", same_site="lax")
@@ -429,13 +430,18 @@ def insights(
         return direction
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
-    recommended = feed_items(company_id, role_id)
     notice: str | None = None
-    if recommended:
-        page = slice_feed(recommended, cursor.strip())
-    elif database_url() is not None:
-        page = slice_feed([], cursor.strip())
-        notice = UNMATCHED_NOTICE
+    page: tuple[list[Insight], str | None] | None
+    if database_url() is not None:
+        try:
+            personal = feed_page(company_id, role_id, cursor.strip())
+        except InvalidCursorError:
+            return error("Страница ленты недоступна. Обновите ленту.", 400)
+        except psycopg.Error:
+            return error("Лента временно недоступна. Попробуйте ещё раз.", 503)
+        page = (list(personal.items), personal.next_cursor)
+        if not personal.items and not cursor.strip():
+            notice = UNMATCHED_NOTICE
     else:
         page = insight_page(direction, cursor.strip())
     if page is None:

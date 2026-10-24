@@ -15,7 +15,7 @@ from recommendations.news import digest
 from recommendations.semantic import SemanticSearch, VectorRecord
 from recommendations.service import RecommendationService
 from recommendations.storage import PostgresRepository
-from recommendations.tests.conftest import NOW, article, company, extracted, stored
+from recommendations.tests.conftest import NOW, article, company, extracted, populate_events, stored
 from recommendations.tests.test_extraction import Extractor
 from recommendations.tests.test_semantic import TestEncoder
 
@@ -146,6 +146,28 @@ def test_role_order_roundtrip(postgres: PostgresRepository) -> None:
     )
     context = service.build_agent_context("U_UNIT", stored("rate").event_id, "finance", as_of=NOW)
     assert context.audience_role == "finance"
+
+
+def test_page_snapshot_survives_a_new_connection_and_initialization(
+    postgres: PostgresRepository,
+) -> None:
+    postgres.save_companies("one", (company(),))
+    ids = populate_events(postgres, 25)
+    first = RecommendationService(postgres).recommend_event_page("U_UNIT", "finance", as_of=NOW)
+    assert first.next_cursor
+    # Idempotent schema updates must preserve an in-progress feed.
+    postgres.initialize()
+    restarted = PostgresRepository(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    second = RecommendationService(restarted).recommend_event_page(
+        "U_UNIT", "finance", cursor=first.next_cursor
+    )
+    assert tuple(event.event_id for event in second.events) == ids[10:20]
+    assert second.next_cursor
+    third = RecommendationService(restarted).recommend_event_page(
+        "U_UNIT", "finance", cursor=second.next_cursor
+    )
+    assert tuple(event.event_id for event in third.events) == ids[20:]
+    assert third.next_cursor is None
 
 
 def test_revalidation_of_same_cache_key_removes_rejected_materialized_events(
