@@ -1,0 +1,470 @@
+{
+  "search_algorithm_changed": false,
+  "new_llm_calls": 0,
+  "ocr_runs": 0,
+  "layout_results_added": 2,
+  "publications_added": 2,
+  "prepare_first_count": 12,
+  "prepare_repeat_count": 12,
+  "old_corpora": [
+    {
+      "corpus_id": "alfa-layout-prose-v1",
+      "fragments": 4,
+      "fragment_json_md5": "687d3f2f7a93d449a3a7894654384ef8"
+    },
+    {
+      "corpus_id": "alfa-layout-prose-v2",
+      "fragments": 12,
+      "fragment_json_md5": "5a3bb10cf1601ceb630a8a9cbaea4ace"
+    },
+    {
+      "corpus_id": "alfa-pdfs-v1",
+      "fragments": 132,
+      "fragment_json_md5": "ca9aec5859ecc1477f6a99ba395619d5"
+    }
+  ],
+  "active_corpus": "alfa-layout-prose-v1",
+  "comparisons": [
+    {
+      "corpus": "alfa-layout-prose-v1",
+      "suite": "core",
+      "positive_queries": 8,
+      "positive_hits": 3,
+      "negative_queries": 2,
+      "false_positive_negatives": 0,
+      "cases": [
+        {
+          "query": "Кредиты по плавающей ставке",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3"
+          ],
+          "characters": 343
+        },
+        {
+          "query": "Льготное кредитование процентные ставки",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:285b34e5f76ee9b0f82358145d5bb4b395c8c68a97d67d7a2b811c19db13c8f0",
+            "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3"
+          ],
+          "characters": 613
+        },
+        {
+          "query": "Золото центральные банки",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c"
+          ],
+          "characters": 248
+        },
+        {
+          "query": "Долговая нагрузка рефинансирование золото",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Устойчивая инфляция базовая инфляция июнь июль",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Выбытие производственных мощностей проинфляционные риски",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Прогноз ключевой ставки конец 2027 года",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Охлаждение спроса потребление 4К26",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Ставки депозитов юридических лиц",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Субсидии разработчикам программного обеспечения",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        }
+      ]
+    },
+    {
+      "corpus": "alfa-layout-prose-v1",
+      "suite": "challenge",
+      "positive_queries": 4,
+      "positive_hits": 0,
+      "negative_queries": 2,
+      "false_positive_negatives": 0,
+      "cases": [
+        {
+          "query": "Стоимость заёмных денег для эмитента с низким кредитным качеством",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Почему рост государственного долга может повышать спрос на защитные активы",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [
+            "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c"
+          ],
+          "characters": 248
+        },
+        {
+          "query": "Осенний прогноз регуляторной ставки на следующий год",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Ожидания замедления покупок населения к концу 2026 года",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Прогноз ставки на конец 2030 года",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Условия лизинга оборудования",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        }
+      ]
+    },
+    {
+      "corpus": "alfa-layout-prose-v2",
+      "suite": "core",
+      "positive_queries": 8,
+      "positive_hits": 8,
+      "negative_queries": 2,
+      "false_positive_negatives": 0,
+      "cases": [
+        {
+          "query": "Кредиты по плавающей ставке",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3"
+          ],
+          "characters": 343
+        },
+        {
+          "query": "Льготное кредитование процентные ставки",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:285b34e5f76ee9b0f82358145d5bb4b395c8c68a97d67d7a2b811c19db13c8f0",
+            "bankfrag:6fd35c77b454600d23015a5430cbf1348fb64113bd4a68eab7eb77df10f654b3"
+          ],
+          "characters": 613
+        },
+        {
+          "query": "Золото центральные банки",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c"
+          ],
+          "characters": 248
+        },
+        {
+          "query": "Долговая нагрузка рефинансирование золото",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:e3986e9257026d3cd896a565d5d551170d74e5c3a14d33dc643f0d0c16c58dbf"
+          ],
+          "characters": 202
+        },
+        {
+          "query": "Устойчивая инфляция базовая инфляция июнь июль",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:3e442b0022f49fd6263f9ea34e5f2f5c260e8e78d2651c943f6b591614689e52"
+          ],
+          "characters": 828
+        },
+        {
+          "query": "Выбытие производственных мощностей проинфляционные риски",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:b35ec713ddfb972a28eacf2944801a0f8a09b893c78caf1eb56f26910ec12666"
+          ],
+          "characters": 780
+        },
+        {
+          "query": "Прогноз ключевой ставки конец 2027 года",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192"
+          ],
+          "characters": 363
+        },
+        {
+          "query": "Охлаждение спроса потребление 4К26",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:3139a281b9bfdcfa02f5666b5379f1487e78f6bf0a55b701af617f2e10e3cf64"
+          ],
+          "characters": 231
+        },
+        {
+          "query": "Ставки депозитов юридических лиц",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Субсидии разработчикам программного обеспечения",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        }
+      ]
+    },
+    {
+      "corpus": "alfa-layout-prose-v2",
+      "suite": "challenge",
+      "positive_queries": 4,
+      "positive_hits": 2,
+      "negative_queries": 2,
+      "false_positive_negatives": 1,
+      "cases": [
+        {
+          "query": "Стоимость заёмных денег для эмитента с низким кредитным качеством",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:8cc2dcb78e44a53327849ea346ac192e5367d0637e71ff9224fb1d3912ba1bd3"
+          ],
+          "characters": 196
+        },
+        {
+          "query": "Почему рост государственного долга может повышать спрос на защитные активы",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [
+            "bankfrag:d571044c70994b9a8152c18445f96acacec9b1e5f9d0dd589f1ef0fe8e7add4c"
+          ],
+          "characters": 248
+        },
+        {
+          "query": "Осенний прогноз регуляторной ставки на следующий год",
+          "positive": true,
+          "hit_at_5": true,
+          "first_relevant_rank": 1,
+          "returned_ids": [
+            "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192"
+          ],
+          "characters": 363
+        },
+        {
+          "query": "Ожидания замедления покупок населения к концу 2026 года",
+          "positive": true,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        },
+        {
+          "query": "Прогноз ставки на конец 2030 года",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [
+            "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192"
+          ],
+          "characters": 363
+        },
+        {
+          "query": "Условия лизинга оборудования",
+          "positive": false,
+          "hit_at_5": false,
+          "first_relevant_rank": null,
+          "returned_ids": [],
+          "characters": 0
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "Small manually curated development set, not an independent holdout.",
+    "Old corpus lacks eight new labelled fragments; corpus comparison measures coverage as well as retrieval.",
+    "No end-to-end LLM quality claim.",
+    "Dates only restored for two documents from visible publication headers.",
+    "Inflation page 1 excluded by reading-order quality gate."
+  ],
+  "new_fragment_controls": [
+    {
+      "fragment_id": "bankfrag:fed3dfe06c6338a57edc0f3d53946734a8f4322edcbec1fbf7c5f0c25c6e2363",
+      "page": 1,
+      "filename": "ALFA-Macro_Insights-Policy_Rate_11Sep.pdf",
+      "checked_text": [
+        "14,0%",
+        "вариант снижения ставки не рассматривался"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:3e442b0022f49fd6263f9ea34e5f2f5c260e8e78d2651c943f6b591614689e52",
+      "page": 1,
+      "filename": "ALFA-Macro_Insights-Policy_Rate_11Sep.pdf",
+      "checked_text": [
+        "5-6%",
+        "4-5%",
+        "5,7%",
+        "7,6%",
+        "4,1%",
+        "5,4%",
+        "с июня по июль"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:b35ec713ddfb972a28eacf2944801a0f8a09b893c78caf1eb56f26910ec12666",
+      "page": 1,
+      "filename": "ALFA-Macro_Insights-Policy_Rate_11Sep.pdf",
+      "checked_text": [
+        "более продолжительным выбытием",
+        "в случае более высокого внутреннего спроса"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:a23178057d29e9aedae1b014b52f334d2a18f6ead995d53acde0dc20f9959192",
+      "page": 1,
+      "filename": "ALFA-Macro_Insights-Policy_Rate_11Sep.pdf",
+      "checked_text": [
+        "23 октября",
+        "13,5%",
+        "2026 г.",
+        "14,0%",
+        "2027 г.",
+        "12,0%"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:3139a281b9bfdcfa02f5666b5379f1487e78f6bf0a55b701af617f2e10e3cf64",
+      "page": 1,
+      "filename": "ALFA-consumption.pdf",
+      "checked_text": [
+        "постепенное охлаждение",
+        "4К26",
+        "в годовом выражении"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:53648661a36235ecb1901af2b2bcfadfb64e51fa64d2b31b61f096bc31fc2ee2",
+      "page": 1,
+      "filename": "ALFA-consumption.pdf",
+      "checked_text": [
+        "в июне",
+        "2,2%",
+        "Это может",
+        "1П26",
+        "2026 г.",
+        "0,1% г/г."
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:e3986e9257026d3cd896a565d5d551170d74e5c3a14d33dc643f0d0c16c58dbf",
+      "page": 6,
+      "filename": "Gold_digest_August26.pdf",
+      "checked_text": [
+        "Инвесторы могут",
+        "инфляционных и валютных рисков"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    },
+    {
+      "fragment_id": "bankfrag:8cc2dcb78e44a53327849ea346ac192e5367d0637e71ff9224fb1d3912ba1bd3",
+      "page": 23,
+      "filename": "FI_Strategy_3Q26_22072026.pdf",
+      "checked_text": [
+        "эмитентам высокого кредитного качества",
+        "сложнее привлечь кредитные ресурсы"
+      ],
+      "passed": true,
+      "method": "Visual comparison against original PDF page; exact-string regression after DB roundtrip"
+    }
+  ]
+}
