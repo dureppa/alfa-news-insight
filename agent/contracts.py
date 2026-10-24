@@ -194,6 +194,7 @@ class GroundingIssue(AgentModel):
         "missing_hypothesis_evidence",
         "missing_claim_kind",
         "ocr_warning",
+        "unsupported_contract_invariance",
     ]
     location: NonBlank
     message: NonBlank
@@ -205,7 +206,7 @@ class GroundingReport(AgentModel):
 
     @property
     def passed(self) -> bool:
-        """Only reference checks passed; this is not semantic approval."""
+        """Reference and narrow publication checks passed; this is not full semantic approval."""
         return not self.issues
 
 

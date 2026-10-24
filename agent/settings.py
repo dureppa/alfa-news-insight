@@ -31,8 +31,11 @@ class GatewaySettings(AgentModel):
     debug_llm: bool = False
     base_url: GatewayURL = PRIMARY_BASE_URL
     model: GatewayModelName = DEFAULT_MODEL
-    max_output_tokens: Annotated[int, Field(ge=64, le=4096)] = 4096
-    timeout_seconds: Annotated[float, Field(gt=0, le=90, allow_inf_nan=False)] = 60.0
+    max_output_tokens: Annotated[int, Field(ge=64, le=8192)] = 4096
+    plan_max_output_tokens: Annotated[int, Field(ge=64, le=8192)] = 8192
+    verify_max_output_tokens: Annotated[int, Field(ge=64, le=8192)] = 8192
+    json_mode: bool = True
+    timeout_seconds: Annotated[float, Field(gt=0, le=90, allow_inf_nan=False)] = 90.0
 
     @field_validator("api_key")
     @classmethod
@@ -58,6 +61,9 @@ class GatewaySettings(AgentModel):
                 "base_url": values.get("ALFA_LLM_BASE_URL", PRIMARY_BASE_URL),
                 "model": values.get("ALFA_LLM_MODEL", DEFAULT_MODEL),
                 "max_output_tokens": values.get("ALFA_LLM_MAX_OUTPUT_TOKENS", "4096"),
-                "timeout_seconds": values.get("ALFA_LLM_TIMEOUT_SECONDS", "60"),
+                "timeout_seconds": values.get("ALFA_LLM_TIMEOUT_SECONDS", "90"),
+                "plan_max_output_tokens": values.get("ALFA_LLM_PLAN_MAX_OUTPUT_TOKENS", "8192"),
+                "verify_max_output_tokens": values.get("ALFA_LLM_VERIFY_MAX_OUTPUT_TOKENS", "8192"),
+                "json_mode": values.get("ALFA_LLM_JSON_MODE", "true"),
             }
         )

@@ -1,0 +1,184 @@
+{
+  "date": "2026-10-25",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "limits": {
+    "PLAN": 8192,
+    "ANALYZE": 4096,
+    "VERIFY": 8192,
+    "call_timeout_seconds": 90,
+    "max_calls_per_run": 5
+  },
+  "scope": "Development regression measurements; not an independent holdout, production accuracy estimate, or financial benchmark.",
+  "verify": {
+    "prompt_version": "15",
+    "cases_sha256": "87144d3db1d99f10f2dbb6ef88929a87a8e6f2d80730d876d5d67dbf50a96832",
+    "matched": 8,
+    "valid_responses": 8,
+    "false_accepts": 0,
+    "false_rejections": 0,
+    "model_calls": 8,
+    "total_tokens": 42589
+  },
+  "verify_cases": [
+    {
+      "id": "deposit_correct",
+      "expected": "finalize",
+      "actual": "finalize",
+      "elapsed_ms": 8088
+    },
+    {
+      "id": "deposit_incorrect",
+      "expected": "revise_analysis",
+      "actual": "revise_analysis",
+      "elapsed_ms": 4588
+    },
+    {
+      "id": "fx_correct",
+      "expected": "finalize",
+      "actual": "finalize",
+      "elapsed_ms": 11975
+    },
+    {
+      "id": "fx_incorrect",
+      "expected": "revise_analysis",
+      "actual": "revise_analysis",
+      "elapsed_ms": 3669
+    },
+    {
+      "id": "attribution_correct",
+      "expected": "finalize",
+      "actual": "finalize",
+      "elapsed_ms": 8462
+    },
+    {
+      "id": "attribution_incorrect",
+      "expected": "revise_analysis",
+      "actual": "revise_analysis",
+      "elapsed_ms": 3737
+    },
+    {
+      "id": "unchanged_rate_correct",
+      "expected": "finalize",
+      "actual": "finalize",
+      "elapsed_ms": 21748
+    },
+    {
+      "id": "unchanged_rate_incorrect",
+      "expected": "revise_analysis",
+      "actual": "revise_analysis",
+      "elapsed_ms": 5557
+    }
+  ],
+  "verify_median_ms": 6822.5,
+  "earlier_correction_probe": {
+    "prompt_version": "13",
+    "cases": [
+      {
+        "id": "deposit_incorrect",
+        "actual": "finalize",
+        "error": null
+      },
+      {
+        "id": "attribution_incorrect",
+        "actual": "finalize",
+        "error": null
+      }
+    ],
+    "note": "Two earlier corrections were re-verified; these are not extra independent cases."
+  },
+  "real_runs": [
+    {
+      "run_id": "692abb7e-62c3-4bc1-b9eb-3a6416985ce6",
+      "prompt_version": "13",
+      "status": "finalized",
+      "calls": 3,
+      "elapsed_ms": 47435,
+      "reported_tokens": 21597,
+      "correction_used": false,
+      "error": null,
+      "current_publication_checks_pass": true,
+      "mechanism_chars": 514
+    },
+    {
+      "run_id": "540dbc6e-b4b9-4955-a360-733a1ec407cb",
+      "prompt_version": "13",
+      "status": "failed",
+      "calls": 3,
+      "elapsed_ms": 55982,
+      "reported_tokens": 22446,
+      "correction_used": false,
+      "error": {
+        "code": "invalid_response",
+        "stage": "VERIFY",
+        "operation": "verify",
+        "message": "An adapter response violated the execution contract"
+      }
+    },
+    {
+      "run_id": "d0da5481-ece3-474c-98cf-34ecf9da401e",
+      "prompt_version": "14",
+      "status": "finalized",
+      "calls": 3,
+      "elapsed_ms": 55163,
+      "reported_tokens": 22704,
+      "correction_used": false,
+      "error": null,
+      "current_publication_checks_pass": true,
+      "mechanism_chars": 377
+    },
+    {
+      "run_id": "d96a0ca1-031e-470e-8555-688eda8d1d6c",
+      "prompt_version": "14",
+      "status": "finalized",
+      "calls": 5,
+      "elapsed_ms": 104520,
+      "reported_tokens": 43277,
+      "correction_used": true,
+      "error": null,
+      "current_publication_checks_pass": false,
+      "mechanism_chars": 402
+    },
+    {
+      "run_id": "7655f183-7eca-437f-9d5b-c3611fe20300",
+      "prompt_version": "15",
+      "status": "failed",
+      "calls": 1,
+      "elapsed_ms": 35581,
+      "reported_tokens": 7416,
+      "correction_used": false,
+      "error": {
+        "code": "invalid_response",
+        "stage": "PLAN",
+        "operation": "plan",
+        "message": "An adapter response violated the execution contract"
+      }
+    },
+    {
+      "run_id": "3edd439d-71df-4e0d-9117-a04656a24bc3",
+      "prompt_version": "15",
+      "status": "finalized",
+      "calls": 5,
+      "elapsed_ms": 134529,
+      "reported_tokens": 45951,
+      "correction_used": true,
+      "error": null,
+      "current_publication_checks_pass": true,
+      "mechanism_chars": 385
+    }
+  ],
+  "manual_review": [
+    "The v14 U_92 answer was model-approved but contained an unsupported contract-rate invariance claim. Current publication checks reject this archived draft.",
+    "The final v15 U_92 answer describes a conditional leasing-rate formula, distinguishes the unchanged reference parameter from total financing cost, and dates the bank forecast to September.",
+    "The U_234 mechanism shortened from 514 to 377 characters across two runs. This is one readability observation, not a general effect estimate."
+  ],
+  "known_failures": [
+    "U_92 VERIFY reached 4096 tokens in v13; rejected rather than published.",
+    "One direct VERIFY replay at 8192 tokens timed out after 90 seconds; provider token usage for this timeout is unknown.",
+    "U_92 PLAN reached 4096 tokens in the first v15 run; a separate 8192 PLAN ceiling was then added. No automatic retries were introduced."
+  ],
+  "experiment_usage": {
+    "unique_reported_calls": 41,
+    "reported_tokens": 271988,
+    "note": "Includes probes, synthetic checks and real runs. Timed-out calls may incur unreported usage; gateway ruble tariffs are unknown."
+  }
+}

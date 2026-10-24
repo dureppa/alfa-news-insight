@@ -14,7 +14,13 @@ from agent.usage import UsageRecord
 class RunMetadata(AgentModel):
     model: NonBlank
     prompt_version: NonBlank
-    max_output_tokens: Annotated[int, Field(strict=True, ge=64, le=4096)]
+    max_output_tokens: Annotated[int, Field(strict=True, ge=64, le=8192)]
+    plan_max_output_tokens: Annotated[int, Field(strict=True, ge=64, le=8192)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    verify_max_output_tokens: Annotated[int, Field(strict=True, ge=64, le=8192)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     started_at: datetime
     completed_at: datetime
 
