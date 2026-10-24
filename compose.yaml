@@ -88,6 +88,7 @@ services:
       ALFA_LLM_DEBUG: ${ALFA_LLM_DEBUG:-false}
       NEWS_LIMIT: ${NEWS_LIMIT:-20}
       NEWS_MAX_LLM_CALLS: ${NEWS_MAX_LLM_CALLS:-5}
+      BANK_RAG_DATABASE_URL: ${BANK_RAG_DATABASE_URL:-}
     volumes:
       - agent_state:/var/lib/alfa-agent
     depends_on:
@@ -98,12 +99,12 @@ services:
       - -c
       - |
         python -m recommendations init-db
-        python -m recommendations collect-news --sources cbr interfax --limit "$$NEWS_LIMIT"
+        python -m recommendations collect-news --sources cbr interfax pdf --limit "$$NEWS_LIMIT"
         if [ -z "$$ALFA_LLM_API_KEY" ]; then
           echo "Статьи сохранены. Для извлечения событий укажите ALFA_LLM_API_KEY в .env и повторите команду."
           exit 0
         fi
-        python -m recommendations update-news --sources cbr interfax --limit "$$NEWS_LIMIT" --max-llm-calls "$$NEWS_MAX_LLM_CALLS"
+        python -m recommendations update-news --sources cbr interfax pdf --limit "$$NEWS_LIMIT" --max-llm-calls "$$NEWS_MAX_LLM_CALLS"
     restart: "no"
 
   agent-review:
@@ -166,10 +167,11 @@ services:
       postgres:
         condition: service_healthy
     entrypoint: ["sh", "-c"]
-    command: >
-      alfa-pdf-db init &&
-      alfa-pdf-db prepare-directory /sources --output-dir /prepared &&
-      alfa-pdf-db import-directory /prepared
+    command:
+      - |
+        alfa-pdf-db init &&
+        alfa-pdf-db prepare-directory /sources --output-dir /prepared &&
+        alfa-pdf-db import-directory /prepared
     restart: "no"
 
 volumes:

@@ -49,7 +49,7 @@ def insight_from_event(
     facts = tuple(fact.text.strip() for fact in event.context.facts if fact.text.strip())
     title = source.title
     happened = event.context.occurred_at or event.context.published_at
-    source_name = publication_name(source.url)
+    source_name = publication_name(source.url, pdf=source.pdf is not None)
     why = " ".join(reason.text for reason in ranked.company_reasons).strip() if ranked else ""
     if not why:
         why = "Событие совпало с известными сведениями компании."
@@ -69,7 +69,9 @@ def insight_from_event(
     )
 
 
-def publication_name(url: str | None) -> str:
+def publication_name(url: str | None, *, pdf: bool = False) -> str:
+    if pdf:
+        return "PDF-документ"
     host = (urlsplit(url or "").hostname or "").lower()
     if host == "cbr.ru" or host.endswith(".cbr.ru"):
         return "Банк России"

@@ -345,7 +345,7 @@ function RiskGauge() {
   const angles = [0, 60, 120, 180, 240, 300];
   const fromDot = 300;
   const toDot = 120;
-  const cap = ((ring / 2) / radius) * (180 / Math.PI);
+  const cap = (ring / 2 / radius) * (180 / Math.PI);
   const dotReach = (dotRadius / radius) * (180 / Math.PI);
   const whiteGap = 1.6;
   const inset = cap + dotReach + whiteGap;

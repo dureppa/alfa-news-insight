@@ -41,7 +41,14 @@ docker compose --env-file .env --profile agent run --rm agent-review
 
 `pdf-import` распознаёт девять PDF из `pdf_ingestion/sources/` и пишет текст страниц в схему `pdf_ingestion`. Ключ модели не нужен. Поиск подключается после подготовки фиксированного корпуса и включения BANK_RAG_CORPUS; см. [банковский RAG](../agent/bank-rag.md).
 
-`news-import` создаёт схему `recommendations`, скачивает статьи ЦБ и Интерфакса и, если в `.env` задан `ALFA_LLM_API_KEY`, извлекает из них события. Без ключа статьи сохраняются, события не извлекаются. `NEWS_LIMIT` и `NEWS_MAX_LLM_CALLS` ограничивают объём.
+`news-import` создаёт схему `recommendations`, скачивает статьи ЦБ и Интерфакса,
+читает уже обработанные PDF из `pdf_ingestion` и, если в `.env` задан
+`ALFA_LLM_API_KEY`, извлекает события общей моделью. Без ключа входы сохраняются,
+события не извлекаются. `NEWS_LIMIT` и `NEWS_MAX_LLM_CALLS` ограничивают объём.
+Для PDF сначала выполните `pdf-import`; другой PostgreSQL задаётся через
+`BANK_RAG_DATABASE_URL`. Цитаты из PDF сохраняют страницы и качество OCR,
+карточка помечает источник как «PDF-документ».
+[Формат и ограничения общего корпуса](../recommendations/pdf-corpus.md).
 
 `agent-review` создаёт схему `agent_analysis` и сохраняет один разбор: компания `AGENT_COMPANY_ID`, направление `AGENT_ROLE`, первое подходящее событие. Без ключа и без компании команда останавливается до модели. Весь каталог она не обходит.
 

@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
+from itertools import zip_longest
 from pathlib import Path
 
 import httpx2
@@ -13,6 +14,7 @@ import psycopg
 from dotenv import load_dotenv
 from pydantic import TypeAdapter, ValidationError
 
+from agent.bank_rag import bank_database_url
 from agent.contracts import AudienceRole
 from agent.gateway import LangChainGatewayModel
 from recommendations.benchmark import Benchmark, collect_benchmark, evaluate_benchmark
@@ -22,6 +24,7 @@ from recommendations.evaluation import EvaluationCase, evaluate
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
+from recommendations.pdf_news import PdfCollection, collect_pdf_news
 from recommendations.semantic import SemanticSearch
 from recommendations.semantic_evaluation import evaluate_semantic
 from recommendations.service import AmbiguousProfileError, RecommendationService, check_time
@@ -46,7 +49,7 @@ def parser() -> argparse.ArgumentParser:
     company.add_argument("input", type=Path)
     for name in ("collect-news", "update-news"):
         news = commands.add_parser(name)
-        news.add_argument("--sources", nargs="+", choices=tuple(FEEDS), default=list(FEEDS))
+        news.add_argument("--sources", nargs="+", choices=(*FEEDS, "pdf"), default=list(FEEDS))
         news.add_argument("--limit", type=int, default=30)
         news.add_argument(
             "--articles-file", type=Path, help="Использовать сохранённый JSON статей вместо сети"
@@ -120,6 +123,11 @@ def parser() -> argparse.ArgumentParser:
     search.add_argument("--as-of", type=datetime.fromisoformat, required=True)
     search.add_argument("--limit", type=int, default=20)
     search.add_argument("--window-days", type=int, default=30)
+    search.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="Искать также старые материалы и документы без даты; не делает их свежими рекомендациями",
+    )
     search.add_argument("--encoder-dir", type=Path, default=DEFAULT_ENCODER_DIR)
     search.add_argument(
         "--output",
@@ -143,8 +151,16 @@ def search_news(repository: PostgresRepository, args: argparse.Namespace) -> Non
     unique = {
         item.content_sha256: item
         for item in items
-        if item.source.published_at
-        and now - timedelta(days=args.window_days) <= item.source.published_at <= now
+        if (
+            (
+                args.include_archive
+                and (item.source.published_at is None or item.source.published_at <= now)
+            )
+            or (
+                item.source.published_at is not None
+                and now - timedelta(days=args.window_days) <= item.source.published_at <= now
+            )
+        )
     }
     articles = tuple(unique.values())
     search = SemanticSearch(LocalE5Encoder(args.encoder_dir), repository)
@@ -165,6 +181,7 @@ def search_news(repository: PostgresRepository, args: argparse.Namespace) -> Non
                 "company_id": company.company_id,
                 "audience_role": role,
                 "as_of": now.isoformat(),
+                "include_archive": args.include_archive,
                 "hits": [hit.model_dump(mode="json") for hit in hits],
             },
             ensure_ascii=False,
@@ -196,18 +213,42 @@ async def collect_control(repository: PostgresRepository, args: argparse.Namespa
 
 async def update(repository: PostgresRepository, args: argparse.Namespace) -> int:
     errors: tuple[str, ...] = ()
+    pdf_details: dict[str, object] | None = None
     articles: tuple[Article, ...]
+    if not 1 <= args.limit <= 500:
+        raise ValueError("News limit must be 1..500")
     if args.articles_file:
-        if not 1 <= args.limit <= 500:
-            raise ValueError("News limit must be 1..500")
         articles = TypeAdapter(tuple[Article, ...]).validate_json(args.articles_file.read_text())[
             : args.limit
         ]
     else:
-        async with httpx2.AsyncClient(
-            headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
-        ) as client:
-            articles, errors = await NewsCollector(client).collect(tuple(args.sources), args.limit)
+        web_sources = tuple(source for source in args.sources if source != "pdf")
+        articles = ()
+        if web_sources:
+            async with httpx2.AsyncClient(
+                headers={"User-Agent": "AlfaNewsInsight-Hackathon/1.0"}, trust_env=False
+            ) as client:
+                articles, errors = await NewsCollector(client).collect(web_sources, args.limit)
+        if "pdf" in args.sources:
+            try:
+                # Share the existing bank-PDF connection policy; do not create another RAG.
+                dsn = bank_database_url(os.environ).get_secret_value()
+                pdf = await asyncio.to_thread(collect_pdf_news, dsn, args.limit, datetime.now(UTC))
+            except (psycopg.Error, OSError):
+                pdf = PdfCollection(errors=("pdf:unavailable",))
+            errors += pdf.errors
+            selected = tuple(
+                item
+                for pair in zip_longest(articles, pdf.articles)
+                for item in pair
+                if item is not None
+            )[: args.limit]
+            pdf_details = {
+                **pdf.model_dump(mode="json", exclude={"articles"}),
+                "units_total": len(pdf.articles),
+                "units_selected": sum(item.source.pdf is not None for item in selected),
+            }
+            articles = selected
     if args.output:
         with args.output.open("x", encoding="utf-8") as output:
             output.write(
@@ -219,7 +260,7 @@ async def update(repository: PostgresRepository, args: argparse.Namespace) -> in
     if args.command == "collect-news":
         for article in articles:
             repository.save_article(article)
-        print(json.dumps({"articles": len(articles), "errors": errors}))
+        print(json.dumps({"articles": len(articles), "errors": errors, "pdf": pdf_details}))
         return int(bool(errors) or not articles)
     settings = gateway_settings()
     async with LangChainGatewayModel(settings) as gateway:
@@ -234,7 +275,11 @@ async def update(repository: PostgresRepository, args: argparse.Namespace) -> in
         )
     print(
         json.dumps(
-            {"report": report.model_dump(mode="json"), "collection_errors": errors},
+            {
+                "report": report.model_dump(mode="json"),
+                "collection_errors": errors,
+                "pdf": pdf_details,
+            },
             ensure_ascii=False,
         )
     )
