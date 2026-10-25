@@ -76,6 +76,10 @@ class ReviewProgress:
         if self.emitted:
             await self.buffer.add({"type": "reset", "ids": list(_RESET_IDS)})
         self.emitted.clear()
+        await self.buffer.add({"type": "phase", "phase": "analyzing"})
+
+    async def begin_verification(self) -> None:
+        await self.buffer.add({"type": "phase", "phase": "verifying"})
 
     async def accept_text(self, accumulated: str) -> None:
         fields = completed_top_level_strings(accumulated)
@@ -203,6 +207,7 @@ async def _produce(
     what_happened: str | None,
 ) -> None:
     try:
+        await buffer.add({"type": "phase", "phase": "preparing"})
         await buffer.add({"type": "section", "id": "whatHappened", "body": what_happened})
         role = as_role(role_id)
         if role is None or not company_id:
