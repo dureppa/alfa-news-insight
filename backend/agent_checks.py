@@ -1,62 +1,127 @@
-"""Conservative UI actions from explicit gaps of the selected hypotheses.
-
-No new analysis: unmatched gaps remain in limitations, never guessed from profile flags.
-"""
+"""Short UI checks grounded in the chosen mechanism and its explicit unknowns."""
 
 from agent.contracts import Hypothesis
 
 
-def hypothesis_checks(hypotheses: tuple[Hypothesis, ...]) -> str | None:
-    """Render at most three distinct checks, preserving conditional applicability.
+def _has(text: str, *parts: str) -> bool:
+    return any(part in text for part in parts)
 
-    Only recognized gaps in the hypothesis trigger a question. Technical provenance
-    fields (including unknown codes) are retained by the adapter in limitations.
+
+def _normalize(text: str) -> str:
+    return " ".join(text.casefold().replace("ё", "е").split())
+
+
+def _business_checks(mechanism: str, fields: tuple[str, ...]) -> list[str]:
+    """Prioritize operational unknowns over incidental financial product flags."""
+    checks: list[str] = []
+    gaps = "\n".join(fields)
+    if _has(mechanism, "закуп", "новых партий", "себестоим", "марж"):
+        if _has(gaps, "поставщик"):
+            checks.append(
+                "Проверьте, затрагивает ли изменение ваших поставщиков и закупаемые товары."
+            )
+        if any(_has(field, "контракт", "договор") and "закуп" in field for field in fields):
+            checks.append(
+                "Сверьте цены и сроки ближайших закупок с условиями заключённых договоров."
+            )
+        elif _has(gaps, "закупочн", "закупк"):
+            checks.append("Уточните цены и условия предстоящих закупок.")
+        if _has(gaps, "запас"):
+            checks.append("Оцените имеющиеся запасы и потребность в новых закупках.")
+    if checks:
+        return checks
+    if _has(mechanism, "требован", "прослеживаем", "учетн", "процедур"):
+        if _has(gaps, "состав поставляемых товаров", "состав товаров", "ассортимент"):
+            checks.append("Проверьте, какие товары компании подпадают под требование.")
+        if _has(gaps, "учетн", "готовность системы", "готовность информационной системы"):
+            checks.append("Уточните, какие доработки нужны в учётной системе и рабочих процедурах.")
+        if _has(gaps, "объем поставок", "объем и структура поставок"):
+            checks.append(
+                "Уточните объём поставок, подпадающих под требование, чтобы оценить масштаб подготовки."
+            )
+    return checks
+
+
+def _deposit_checks(mechanism: str, gaps: str) -> list[str]:
+    if not _has(mechanism, "депозит", "размещен", "свободных средств"):
+        return []
+    checks: list[str] = []
+    if _has(gaps, "свободных средств", "свободные средства"):
+        checks.append(
+            "Проверьте, есть ли свободные средства для нового размещения и какая сумма доступна."
+        )
+    if _has(gaps, "ставк", "условия", "параметры депозит"):
+        checks.append(
+            "Сравните доступные ставки по депозитам для компаний при одинаковых сумме, сроке и валюте."
+        )
+    if _has(gaps, "срок", "действующие депозит", "параметры депозит"):
+        checks.append(
+            "Проверьте сроки окончания действующих депозитов и условия нового размещения или продления."
+        )
+    if _has(gaps, "валют"):
+        checks.append(
+            "Уточните валюту планируемого размещения и сравнивайте предложения в той же валюте."
+        )
+    return checks
+
+
+def _financing_checks(gaps: tuple[str, ...]) -> list[str]:
+    checks: list[str] = []
+    credit = any("кредит" in gap for gap in gaps)
+    leasing = any("лизинг" in gap for gap in gaps)
+    if credit:
+        checks.append("Проверьте, есть ли у компании действующие кредитные договоры.")
+    if leasing:
+        checks.append(
+            "Проверьте, есть ли действующие договоры лизинга; если есть, уточните график платежей и условия их изменения."
+        )
+    rate_type = any(
+        _has(gap, "тип ставки", "фиксирован", "плавающ")
+        or ("ставк" in gap and _has(gap, "кредит", "договор", "спред"))
+        or gap in {"rate_type", "interest_rate_type"}
+        for gap in gaps
+    )
+    revision = any(_has(gap, "пересмотр", "пролонгац") for gap in gaps)
+    if rate_type and revision:
+        checks.append(
+            "Если есть действующий договор, уточните тип ставки, от чего она зависит, дату и условия пересмотра."
+        )
+    elif rate_type:
+        checks.append(
+            "Если есть действующий договор, уточните тип ставки: фиксированная или плавающая, и от чего она зависит."
+        )
+    elif revision:
+        checks.append(
+            "Если есть действующий договор, проверьте дату и условия пересмотра ставки или продления договора."
+        )
+    return checks
+
+
+def hypothesis_checks(hypotheses: tuple[Hypothesis, ...]) -> str | None:
+    """Render up to three checks without changing the draft or inventing facts.
+
+    Explicit operational/deposit gaps take priority within their mechanism.
+    Unrecognized unknowns stay in limitations. Profile flags, source fragments
+    and technical provenance fields never generate actions on their own.
     """
     checks: list[str] = []
     for hypothesis in hypotheses:
-        gaps = tuple(
-            " ".join(field.casefold().replace("ё", "е").split())
-            for field in hypothesis.missing_company_fields
-        )
-        # Each predicate matches an explicit gap, not a keyword in the mechanism,
-        # a full profile, a ranking explanation or an unrelated bank fragment.
-        credit = any("кредит" in gap for gap in gaps)
-        leasing = any("лизинг" in gap for gap in gaps)
-        deposit = any("депозит" in gap for gap in gaps)
-        rate_type = any(
-            "тип ставки" in gap
-            or "фиксирован" in gap
-            or "плавающ" in gap
-            or ("ставк" in gap and ("кредит" in gap or "договор" in gap or "спред" in gap))
-            or gap in {"rate_type", "interest_rate_type"}
-            for gap in gaps
-        )
-        revision = any("пересмотр" in gap or "пролонгац" in gap for gap in gaps)
-        if credit:
-            checks.append("Проверьте, есть ли у компании действующие кредитные договоры.")
-        if rate_type and revision:
-            checks.append(
-                "Если есть действующий договор, уточните тип ставки и её привязку к ключевой, дату и условия пересмотра."
+        gaps = tuple(_normalize(field) for field in hypothesis.missing_company_fields)
+        text = "\n".join(gaps)
+        mechanism = _normalize(hypothesis.mechanism)
+        matched = _business_checks(mechanism, gaps) or _deposit_checks(mechanism, text)
+        if not matched:
+            matched = (
+                _financing_checks(gaps)
+                if _has(mechanism, "кредит", "лизинг", "финансирован", "заимствован", "долг")
+                else []
             )
-        elif rate_type:
-            checks.append(
-                "Если есть действующий договор, уточните тип ставки: фиксированная или плавающая, и от чего она зависит."
-            )
-        elif revision:
-            checks.append(
-                "Если есть действующий договор, проверьте дату и условия пересмотра ставки или продления договора."
-            )
-        if leasing:
-            checks.append(
-                "Проверьте, есть ли действующие договоры лизинга; если есть, уточните график платежей и условия их изменения."
-            )
-        if deposit:
-            checks.append(
-                "Проверьте, есть ли действующие депозиты; если есть, уточните срок окончания и условия изменения ставки при продлении."
-            )
-        if any("валют" in gap for gap in gaps):
-            checks.append(
-                "Уточните, есть ли операции или обязательства в иностранной валюте и в какой: без этого валютное влияние не определено."
-            )
+            if _has(mechanism, "курс", "валют", "юан") and _has(
+                text, "валют", "направление торговли"
+            ):
+                matched.append(
+                    "Уточните валюту расчётов, направление торговли и ближайшие платежи, чтобы проверить применимость курсового изменения."
+                )
+        checks.extend(matched)
     selected = tuple(dict.fromkeys(checks))[:3]
     return "\n".join(f"{number}. {text}" for number, text in enumerate(selected, 1)) or None

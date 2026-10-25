@@ -19,7 +19,7 @@ import type { Insight, InsightCard } from "../types";
 
 type DetailSnapshot =
   | { key: string; status: "ready"; insight: Insight }
-  | { key: string; status: "watching"; insight: Insight }
+  | { key: string; status: "watching" | "unavailable"; insight: Insight }
   | { key: string; status: "partial"; card: InsightCard }
   | { key: string; status: "error"; message: string };
 
@@ -75,11 +75,20 @@ export function InsightPage() {
   const notedFields =
     current?.status === "partial"
       ? current.card.fields
-      : current?.status === "ready" || current?.status === "watching"
+      : current?.status === "ready" ||
+          current?.status === "watching" ||
+          current?.status === "unavailable"
         ? current.insight.fields
         : [];
   useNoteTarget(insightId, notedFields.find((field) => field.id === "title")?.value ?? "");
-  const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
+  const sections =
+    current?.status === "ready" || current?.status === "unavailable"
+      ? sectionsForView(
+          current.insight.sections.filter(
+            (section) => current.status === "ready" || section.id === "whatHappened",
+          ),
+        )
+      : [];
   const liveSections: SectionView[] = insightSlots.map((slot) => ({
     id: slot.id,
     title: slot.title,
@@ -92,7 +101,7 @@ export function InsightPage() {
 
   return (
     <>
-      {current?.status === "ready" ? (
+      {current?.status === "ready" || current?.status === "unavailable" ? (
         <InsightContents insightId={current.insight.id} sections={sections} />
       ) : null}
       {current?.status === "watching" ? (
@@ -117,7 +126,7 @@ export function InsightPage() {
             </section>
           </>
         ) : null}
-        {current?.status === "watching" ? (
+        {current?.status === "watching" || current?.status === "unavailable" ? (
           <div className="rise" key={current.insight.id}>
             <header className="page-head insight-header">
               <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
@@ -136,6 +145,9 @@ export function InsightPage() {
                 insight={current.insight}
                 directionId={directionId}
                 onReady={(insight) => setSnapshot({ key: requestKey, status: "ready", insight })}
+                onUnavailable={() =>
+                  setSnapshot({ key: requestKey, status: "unavailable", insight: current.insight })
+                }
               />
             </FragmentAsk>
           </div>

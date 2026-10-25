@@ -5,12 +5,20 @@
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class ApiModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+
+class AnalysisUnavailableEvent(ApiModel):
+    """Semantic completion without a publishable personal analysis."""
+
+    type: Literal["unavailable"] = "unavailable"
+    status: Literal["insufficient_data", "not_relevant"]
 
 
 class Option(ApiModel):

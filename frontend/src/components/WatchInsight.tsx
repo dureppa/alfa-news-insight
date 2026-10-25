@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, streamInsight, type LiveEvent, type LivePhase } from "../api";
+import {
+  ApiError,
+  streamInsight,
+  type AnalysisUnavailableStatus,
+  type LiveEvent,
+  type LivePhase,
+} from "../api";
 import { copy } from "../copy";
 import { claimLabels, insightSlots } from "../protocol";
-import type { Insight } from "../types";
+import type { Evidence, Insight } from "../types";
+import { EvidenceLine } from "./EvidenceLine";
 import { RetryNotice } from "./RetryNotice";
 
 type Cell = {
@@ -15,20 +22,25 @@ export function WatchInsight({
   insight,
   directionId,
   onReady,
+  onUnavailable,
 }: {
   insight: Insight;
   directionId: string;
   onReady: (insight: Insight) => void;
+  onUnavailable: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const happened = insight.sections.find((section) => section.id === "whatHappened")?.body ?? null;
+  const fact = insight.sections.find((section) => section.id === "whatHappened");
+  const happened = fact?.body ?? null;
   return (
     <LivePass
       key={attempt}
       insightId={insight.id}
       directionId={directionId}
       happened={happened}
+      evidence={fact?.evidence ?? null}
       onReady={onReady}
+      onUnavailable={onUnavailable}
       onRetry={() => setAttempt((current) => current + 1)}
     />
   );
@@ -38,23 +50,30 @@ function LivePass({
   insightId,
   directionId,
   happened,
+  evidence,
   onReady,
+  onUnavailable,
   onRetry,
 }: {
   insightId: string;
   directionId: string;
   happened: string | null;
+  evidence: Evidence | null;
   onReady: (insight: Insight) => void;
+  onUnavailable: () => void;
   onRetry: () => void;
 }) {
   const [cells, setCells] = useState<Cell[]>(() => initialCells(happened));
+  const [unavailable, setUnavailable] = useState<AnalysisUnavailableStatus | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [phase, setPhase] = useState<LivePhase>("preparing");
   const onReadyRef = useRef(onReady);
+  const onUnavailableRef = useRef(onUnavailable);
 
   useEffect(() => {
     onReadyRef.current = onReady;
-  }, [onReady]);
+    onUnavailableRef.current = onUnavailable;
+  }, [onReady, onUnavailable]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,7 +84,7 @@ function LivePass({
         if (active && !settled) fail(copy.analysisMissing);
       })
       .catch((reason: unknown) => {
-        if (!active || controller.signal.aborted) return;
+        if (!active || settled || controller.signal.aborted) return;
         fail(reason instanceof ApiError ? reason.message : copy.analysisMissing);
       });
 
@@ -75,7 +94,7 @@ function LivePass({
     }
 
     function apply(event: LiveEvent) {
-      if (!active) return;
+      if (!active || settled) return;
       if (event.type === "phase") {
         setPhase(event.phase);
         return;
@@ -94,6 +113,13 @@ function LivePass({
             event.ids.includes(cell.id) ? { ...cell, phase: "thinking", body: null } : cell,
           ),
         );
+        return;
+      }
+      if (event.type === "unavailable") {
+        settled = true;
+        setCells((current) => current.filter((cell) => cell.id === "whatHappened"));
+        setUnavailable(event.status);
+        onUnavailableRef.current();
         return;
       }
       if (event.type === "error") {
@@ -115,15 +141,27 @@ function LivePass({
     <section className="blocks">
       <div className="analysis-progress" role="status" aria-live="polite">
         <strong>
-          {failed
-            ? copy.analysisStopped
-            : phase === "verifying"
-              ? copy.analysisVerifying
-              : phase === "analyzing"
-                ? copy.analysisDrafting
-                : copy.analysisPreparing}
+          {unavailable
+            ? unavailable === "insufficient_data"
+              ? copy.analysisInsufficientTitle
+              : copy.analysisNotRelevantTitle
+            : failed
+              ? copy.analysisStopped
+              : phase === "verifying"
+                ? copy.analysisVerifying
+                : phase === "analyzing"
+                  ? copy.analysisDrafting
+                  : copy.analysisPreparing}
         </strong>
-        {!failed && phase !== "preparing" ? <p>{copy.analysisDraftNotice}</p> : null}
+        {unavailable ? (
+          <p>
+            {unavailable === "insufficient_data"
+              ? copy.analysisInsufficientBody
+              : copy.analysisNotRelevantBody}
+          </p>
+        ) : !failed && phase !== "preparing" ? (
+          <p>{copy.analysisDraftNotice}</p>
+        ) : null}
       </div>
       {cells.map((cell) => {
         const slot = insightSlots.find((item) => item.id === cell.id);
@@ -145,6 +183,9 @@ function LivePass({
               </p>
             ) : cell.body ? (
               <TypedBody key={cell.body} text={cell.body} instant={slot.id === "whatHappened"} />
+            ) : null}
+            {slot.id === "whatHappened" && evidence ? (
+              <EvidenceLine evidence={evidence} insightId={insightId} />
             ) : null}
           </article>
         );

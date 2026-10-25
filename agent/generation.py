@@ -1,8 +1,9 @@
 """Bound new LLM outputs while leaving archived run contracts backward compatible."""
 
+import logging
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, ValidationInfo, field_validator
 
 from agent.contracts import (
     AgentContext,
@@ -18,9 +19,28 @@ from agent.contracts import (
 from agent.execution import AnalysisPlan, FetchRequest, ReviewResult
 from agent.verification import verify_hypotheses
 
+logger = logging.getLogger(__name__)
+
 
 class CompactAnalysisPlan(AnalysisPlan):
     hypotheses: Annotated[tuple[Hypothesis, ...], Field(max_length=1)] = ()
+
+    @field_validator("fetch")
+    @classmethod
+    def discard_unused_terminal_fetch(
+        cls, fetch: FetchRequest, info: ValidationInfo
+    ) -> FetchRequest:
+        # Parse FETCH strictly first. Only a valid but unused request can be
+        # discarded; conflicting hypotheses and malformed fields still fail.
+        action = info.data.get("action")
+        if (
+            action in {"insufficient_data", "not_relevant"}
+            and info.data.get("hypotheses") == ()
+            and fetch.has_work
+        ):
+            logger.info("[PLAN] terminal_fetch_ignored action=%s", action)
+            return FetchRequest()
+        return fetch
 
 
 class CompactAnalysisDraft(AnalysisDraft):
