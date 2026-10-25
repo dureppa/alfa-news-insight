@@ -274,6 +274,11 @@ docker compose --env-file .env exec news-worker python -m recommendations pipeli
 `bash ops/restore-db.sh ПУТЬ.dump НОВАЯ_ИЛИ_ПУСТАЯ_БД`. Исходные CSV повторно
 не импортируются при восстановлении полного архива.
 
+[Обновление сервера через Git](docs/backend/server.md#обновление-через-git):
+после подключения серверного ключа только для чтения выполните резервное
+копирование, `git pull --ff-only origin main`, последовательную сборку образов
+и `docker compose up -d --wait`. Push в репозиторий сам по себе сайт не обновляет.
+
 [Авторская проверка первых пяти](docs/recommendations/card-review.md) выявила
 20 нерелевантных пар из 58. Это предварительная оценка, не независимый benchmark.
 `evaluate-card-review` считает метрики по заполненному CSV без БД и LLM.
