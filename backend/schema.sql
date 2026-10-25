@@ -15,8 +15,11 @@ CREATE TABLE IF NOT EXISTS app.history (
     insight_id text NOT NULL,
     title text NOT NULL,
     position integer NOT NULL,
+    opened_at timestamptz,
     PRIMARY KEY (profile_id, insight_id)
 );
+
+ALTER TABLE app.history ADD COLUMN IF NOT EXISTS opened_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS app.favorites (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -30,6 +33,41 @@ CREATE TABLE IF NOT EXISTS app.usefulness (
     insight_id text NOT NULL,
     user_id text NOT NULL,
     useful boolean NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app.notes (
+    profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
+    insight_id text NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL DEFAULT '',
+    PRIMARY KEY (profile_id, insight_id)
+);
+
+CREATE TABLE IF NOT EXISTS app.note_fragments (
+    profile_id text NOT NULL,
+    insight_id text NOT NULL,
+    position integer NOT NULL,
+    fragment text NOT NULL,
+    PRIMARY KEY (profile_id, insight_id, position),
+    FOREIGN KEY (profile_id, insight_id)
+        REFERENCES app.notes (profile_id, insight_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.news_groups (
+    id text PRIMARY KEY,
+    profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
+    name text NOT NULL,
+    purpose text NOT NULL DEFAULT ''
+);
+
+ALTER TABLE app.news_groups ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS app.group_items (
+    group_id text NOT NULL REFERENCES app.news_groups (id) ON DELETE CASCADE,
+    insight_id text NOT NULL,
+    title text NOT NULL,
+    position integer NOT NULL,
+    PRIMARY KEY (group_id, insight_id)
 );
 
 CREATE TABLE IF NOT EXISTS app.feedback (

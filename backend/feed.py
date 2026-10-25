@@ -1,4 +1,4 @@
-"""Лента из рекомендаций. Заголовки берутся из исходных статей."""
+"""Personal recommendations and a newest-first catalog of prepared articles."""
 
 import logging
 import os
@@ -20,7 +20,14 @@ from recommendations.article_recommendations import (
 )
 from recommendations.encoder import DEFAULT_ENCODER_DIR
 from recommendations.models import RankedEvent, SourceRecord, StoredEvent
-from recommendations.pagination import InvalidCursorError
+from recommendations.pagination import (
+    SNAPSHOT_TTL,
+    InvalidCursorError,
+    PageSnapshot,
+    load_snapshot,
+    save_snapshot,
+    utcnow,
+)
 from recommendations.service import AmbiguousProfileError, RecommendationService
 from recommendations.storage import PostgresRepository
 
@@ -134,7 +141,7 @@ def _min_score() -> float:
     return float(os.environ.get("NEWS_ARTICLE_MIN_SCORE", str(DEFAULT_MIN_SCORE)))
 
 
-def article_insight(item: PreparedArticle, ranked: RankedArticle) -> Insight:
+def article_insight(item: PreparedArticle, ranked: RankedArticle | None = None) -> Insight:
     source = item.article.source
     insight = _stub(
         source.source_id,
@@ -143,10 +150,16 @@ def article_insight(item: PreparedArticle, ranked: RankedArticle) -> Insight:
         source.title,
         item.card.preview,
         source.text[item.card.excerpt_start : item.card.excerpt_end],
-        ranked.company_reason,
+        ranked.company_reason
+        if ranked
+        else "Показан исходный материал. Его значимость для вашей компании не подтверждена.",
         "Влияние на бизнес ещё не оценено. Доступен исходный материал.",
         None,
-        "Смысловой кандидат: сходство с профилем не подтверждает влияние на компанию. Подробный проверенный анализ пока не подготовлен. Это не позиция банка.",
+        (
+            "Смысловой кандидат: сходство с профилем не подтверждает влияние на компанию. Подробный проверенный анализ пока не подготовлен. Это не позиция банка."
+            if ranked
+            else "Материал из общей ленты без персонального отбора. Влияние на компанию не подтверждено. Это не позиция банка."
+        ),
         publication_name(source.url, pdf=source.pdf is not None),
     )
     citation = Evidence(
@@ -226,6 +239,146 @@ def _event_recommendation_page(
             return InsightPage(items=tuple(items), next_cursor=next_cursor)
 
 
+class LatestArticleSnapshot(PageSnapshot):
+    source_ids: tuple[str, ...]
+
+
+def _article_repository() -> PostgresRepository:
+    url = database_url()
+    if url is None:
+        raise psycopg.OperationalError("News database is not configured")
+    return PostgresRepository(url)
+
+
+def _published_article(item: PreparedArticle, now: datetime) -> bool:
+    source = item.article.source
+    return source.kind == "news" and (source.published_at is None or source.published_at <= now)
+
+
+def chronological_page(cursor: str) -> InsightPage:
+    """All prepared articles, newest first, with a stable snapshot and no encoder/LLM."""
+    repository = _article_repository()
+    now = datetime.now(UTC)
+    if cursor:
+        snapshot, offset = load_snapshot(
+            repository, cursor, "latest", None, LatestArticleSnapshot, "latest1"
+        )
+        if offset >= len(snapshot.source_ids):
+            raise InvalidCursorError("Invalid latest feed offset")
+        source_ids = snapshot.source_ids
+        key = cursor.rsplit(".", 1)[0]
+    else:
+        latest: dict[str, PreparedArticle] = {}
+        for item in repository.list_cards():
+            if not _published_article(item, now):
+                continue
+            source = item.article.source
+            source_key = source.url or source.source_id
+            previous = latest.get(source_key)
+            if previous is None or (
+                source.fetched_at or source.published_at or datetime.min.replace(tzinfo=UTC),
+                source.source_id,
+            ) > (
+                previous.article.source.fetched_at
+                or previous.article.source.published_at
+                or datetime.min.replace(tzinfo=UTC),
+                previous.article.source.source_id,
+            ):
+                latest[source_key] = item
+        articles = sorted(
+            latest.values(),
+            key=lambda item: (
+                item.article.source.published_at is None,
+                -item.article.source.published_at.timestamp()
+                if item.article.source.published_at
+                else 0,
+                item.article.source.source_id,
+            ),
+        )
+        seen: set[str] = set()
+        ids: list[str] = []
+        for item in articles:
+            source = item.article.source
+            content_key = "content:" + item.article.content_sha256
+            if content_key in seen:
+                continue
+            if not _already_shown(seen, article_insight(item), source.source_id, source.url):
+                seen.add(content_key)
+                ids.append(source.source_id)
+        source_ids = tuple(ids)
+        offset = 0
+        key = ""
+        if len(source_ids) > FEED_PAGE_SIZE:
+            key = save_snapshot(
+                repository,
+                LatestArticleSnapshot(
+                    company_id="latest",
+                    audience_role=None,
+                    expires_at=utcnow() + SNAPSHOT_TTL,
+                    source_ids=source_ids,
+                ),
+                "latest1",
+            )
+    items: list[Insight] = []
+    while offset < len(source_ids) and len(items) < FEED_PAGE_SIZE:
+        source_id = source_ids[offset]
+        offset += 1
+        try:
+            article = repository.get_card(source_id)
+        except KeyError:
+            logger.warning("chronological_source_unavailable source=%s", source_id)
+            continue
+        if _published_article(article, now):
+            items.append(article_insight(article))
+    return InsightPage(
+        items=tuple(items),
+        next_cursor=f"{key}.{offset}" if offset < len(source_ids) else None,
+    )
+
+
+def catalog_item(event_id: str) -> Insight | None:
+    """Prepared public article; legacy event links remain readable."""
+    url = database_url()
+    if url is None or not event_id:
+        return None
+    repository = PostgresRepository(url)
+    now = datetime.now(UTC)
+    if event_id.startswith(("news:", "pdf:")):
+        try:
+            article = repository.get_card(event_id)
+            return article_insight(article) if _published_article(article, now) else None
+        except (KeyError, ValueError, psycopg.Error):
+            return None
+    try:
+        event = repository.get_event(event_id, now)
+        if not event.context.facts:
+            return None
+        source = repository.get_source(event.context.facts[0].source_id)
+        return insight_from_event(event, source=source)
+    except (IndexError, KeyError, ValueError, psycopg.Error):
+        return None
+
+
+def _already_shown(seen: set[str], item: Insight, source_id: str, url: str | None) -> bool:
+    title = ""
+    happened = ""
+    for field in item.fields:
+        if field.id == "title":
+            title = " ".join(field.value.casefold().split())
+        elif field.id == "happenedAt":
+            happened = field.value.strip()
+    day = happened[:10] if len(happened) >= 10 and happened[4:5] == "-" else happened
+    keys = [f"id:{item.id}", f"source:{source_id}"]
+    if url and url.strip():
+        keys.append(f"url:{url.strip()}")
+    if title:
+        keys.append(f"news:{title}|{day}")
+    if any(key in seen for key in keys):
+        return True
+    seen.update(keys)
+    return False
+
+
 def recommendation_item(company_id: str | None, direction_id: str, event_id: str) -> Insight | None:
     if os.environ.get("NEWS_FEED_MODE", "articles") != "events" and event_id.startswith(
         ("news:", "pdf:")
@@ -250,10 +403,10 @@ def article_source_for(
     if not company_id or role is None or not source_id.startswith(("news:", "pdf:")):
         return None
     try:
-        item, _ = _local_service().get_recommended_article(
-            company_id, source_id, role, min_score=_min_score()
-        )
+        item = _article_repository().get_card(source_id)
     except (KeyError, ValueError, psycopg.Error):
+        return None
+    if not _published_article(item, datetime.now(UTC)):
         return None
     source = item.article.source
     return SourceDocument(

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ApiError, fetchInsights } from "../api";
+import { useSearchParams } from "react-router-dom";
+import { ApiError, fetchInsights, type FeedMode } from "../api";
+import { useMarks } from "../marks";
 import { useProfile } from "../profile";
 import { copy } from "../copy";
-import { CardContent } from "../components/CardContent";
-import { CardMarks } from "../components/CardMarks";
 import { CatSpinner } from "../components/CatSpinner";
+import { FeedCard } from "../components/FeedCard";
+import { FeedSwitch } from "../components/FeedSwitch";
 import { RetryNotice } from "../components/RetryNotice";
 import { SkeletonStack } from "../components/SkeletonStack";
 import type { InsightCard } from "../types";
@@ -23,23 +24,35 @@ function matchesQuery(card: InsightCard, query: string): boolean {
 type ReadySnapshot = {
   attempt: number;
   profileKey: string;
+  feed: FeedMode;
   cards: InsightCard[];
   nextCursor: string | null;
   partial: boolean;
   notice: string | null;
 };
 
-type FeedSnapshot = ReadySnapshot | { attempt: number; profileKey: string; message: string };
+type FeedSnapshot =
+  ReadySnapshot | { attempt: number; profileKey: string; feed: FeedMode; message: string };
 
 type MoreState =
   | { status: "idle" }
-  | { status: "loading"; cursor: string; profileKey: string; attempt: number }
-  | { status: "error"; cursor: string; message: string; profileKey: string; attempt: number };
+  | { status: "loading"; cursor: string; profileKey: string; attempt: number; feed: FeedMode }
+  | {
+      status: "error";
+      cursor: string;
+      message: string;
+      profileKey: string;
+      attempt: number;
+      feed: FeedMode;
+    };
 
 const idleMore: MoreState = { status: "idle" };
 
 export function HomePage() {
   const { profile } = useProfile();
+  const { usefulness, dismissing, finishDismiss, marksReady } = useMarks();
+  const [params] = useSearchParams();
+  const feed: FeedMode = params.get("feed") === "latest" ? "latest" : "relevant";
   const directionId = profile?.directionId ?? "";
   const directionName = profile?.directionName ?? "";
   const profileKey = directionId;
@@ -52,7 +65,7 @@ export function HomePage() {
 
   function followSearch(nextCursor: string | null, partial: boolean) {
     if (queryRef.current.trim() && nextCursor && !partial) {
-      setMore({ status: "loading", cursor: nextCursor, profileKey, attempt });
+      setMore({ status: "loading", cursor: nextCursor, profileKey, attempt, feed });
       return;
     }
     setMore({ status: "idle" });
@@ -60,13 +73,14 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true;
-    fetchInsights(directionId)
+    fetchInsights(directionId, "", feed)
       .then((result) => {
         if (!active) return;
         const nextCursor = result.partial ? null : result.nextCursor;
         setSnapshot({
           attempt,
           profileKey,
+          feed,
           cards: result.cards,
           nextCursor,
           partial: result.partial,
@@ -79,16 +93,20 @@ export function HomePage() {
         setSnapshot({
           attempt,
           profileKey,
+          feed,
           message: reason instanceof ApiError ? reason.message : copy.cardsMissing,
         });
       });
     return () => {
       active = false;
     };
-  }, [attempt, directionId, profileKey]);
+  }, [attempt, directionId, feed, profileKey]);
 
   const shownMore =
-    more.status !== "idle" && more.profileKey === profileKey && more.attempt === attempt
+    more.status !== "idle" &&
+    more.profileKey === profileKey &&
+    more.attempt === attempt &&
+    more.feed === feed
       ? more
       : idleMore;
 
@@ -96,14 +114,20 @@ export function HomePage() {
     if (shownMore.status !== "loading") return;
     const cursor = shownMore.cursor;
     let active = true;
-    fetchInsights(directionId, cursor)
+    fetchInsights(directionId, cursor, feed)
       .then((result) => {
         if (!active) return;
         const nextCursor =
           result.partial || result.nextCursor === cursor ? null : result.nextCursor;
         setSnapshot((current) => {
           if (!current || !("cards" in current)) return current;
-          if (current.profileKey !== profileKey || current.attempt !== attempt) return current;
+          if (
+            current.profileKey !== profileKey ||
+            current.attempt !== attempt ||
+            current.feed !== feed
+          ) {
+            return current;
+          }
           const seen = new Set(current.cards.map((card) => card.id));
           return {
             ...current,
@@ -122,19 +146,27 @@ export function HomePage() {
           message: reason instanceof ApiError ? reason.message : copy.feedMoreFailed,
           profileKey,
           attempt,
+          feed,
         });
       });
     return () => {
       active = false;
     };
-  }, [attempt, directionId, profileKey, shownMore]);
+  }, [attempt, directionId, feed, profileKey, shownMore]);
 
   const current =
-    snapshot?.attempt === attempt && snapshot.profileKey === profileKey ? snapshot : null;
+    snapshot?.attempt === attempt && snapshot.profileKey === profileKey && snapshot.feed === feed
+      ? snapshot
+      : null;
   const ready = current && "cards" in current ? current : null;
   const failed = current && "message" in current ? current.message : null;
   const searching = query.trim().length > 0;
-  const visible = ready ? ready.cards.filter((card) => matchesQuery(card, query)) : [];
+  const visible = ready
+    ? ready.cards.filter((card) => {
+        if (!matchesQuery(card, query)) return false;
+        return feed === "latest" || usefulness.get(card.id) !== false || dismissing.has(card.id);
+      })
+    : [];
   const stillLooking = shownMore.status === "loading";
   const canLoadMore = Boolean(ready?.nextCursor) && !ready?.partial && shownMore.status !== "error";
 
@@ -145,12 +177,12 @@ export function HomePage() {
     const cursor = ready.nextCursor;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
-        setMore({ status: "loading", cursor, profileKey, attempt });
+        setMore({ status: "loading", cursor, profileKey, attempt, feed });
       }
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [attempt, canLoadMore, profileKey, ready, shownMore.status]);
+  }, [attempt, canLoadMore, feed, profileKey, ready, shownMore.status]);
 
   function onQuery(value: string) {
     setQuery(value);
@@ -158,7 +190,7 @@ export function HomePage() {
     if (!value.trim() || !ready?.nextCursor || ready.partial || shownMore.status === "loading") {
       return;
     }
-    setMore({ status: "loading", cursor: ready.nextCursor, profileKey, attempt });
+    setMore({ status: "loading", cursor: ready.nextCursor, profileKey, attempt, feed });
   }
 
   function retry() {
@@ -167,7 +199,7 @@ export function HomePage() {
 
   function retryMore() {
     if (shownMore.status !== "error") return;
-    setMore({ status: "loading", cursor: shownMore.cursor, profileKey, attempt });
+    setMore({ status: "loading", cursor: shownMore.cursor, profileKey, attempt, feed });
   }
 
   return (
@@ -176,9 +208,14 @@ export function HomePage() {
         <div className="home-intro">
           <p className="eyebrow">{copy.homeEyebrow}</p>
           <h1>{copy.homeTitle}</h1>
-          <p className="lede">{copy.homeLede(directionName)}</p>
+          <p className="lede">
+            {feed === "latest" ? copy.homeLatestLede : copy.homeLede(directionName)}
+          </p>
         </div>
         <p className="disclaimer">{copy.notAdvice}</p>
+        <div className="feed-switch-row">
+          <FeedSwitch />
+        </div>
       </header>
       <label className="feed-search">
         <span className="visually-hidden">{copy.feedSearchLabel}</span>
@@ -195,25 +232,33 @@ export function HomePage() {
           {ready.notice}
         </p>
       ) : null}
-      {ready ? (
+      {ready && marksReady ? (
         ready.cards.length === 0 && !ready.partial ? (
           ready.notice ? null : (
-            <p className="empty-note">{copy.feedEmpty}</p>
+            <p className="empty-note">
+              {feed === "latest" ? copy.feedLatestEmpty : copy.feedEmpty}
+            </p>
           )
         ) : (
           <>
             {visible.length > 0 ? (
               <section className="cards">
                 {visible.map((insight) => (
-                  <article className="card rise" key={insight.id}>
-                    <CardMarks insightId={insight.id} fields={insight.fields}>
-                      <Link className="card-open" to={`/insights/${insight.id}`}>
-                        <CardContent fields={insight.fields} surface="feed" titleAs="h2" hideMeta />
-                      </Link>
-                    </CardMarks>
-                  </article>
+                  <FeedCard
+                    key={insight.id}
+                    card={insight}
+                    collapsible={feed === "relevant"}
+                    showRating={feed !== "latest"}
+                    leaving={feed === "relevant" && dismissing.has(insight.id)}
+                    onLeft={() => finishDismiss(insight.id)}
+                  />
                 ))}
               </section>
+            ) : null}
+            {!searching && visible.length === 0 && !ready.partial ? (
+              <p className="empty-note">
+                {feed === "latest" ? copy.feedLatestEmpty : copy.feedEmpty}
+              </p>
             ) : null}
             {searching &&
             visible.length === 0 &&

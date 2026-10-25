@@ -7,6 +7,7 @@
 import json
 import secrets
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 
 import psycopg
 from fastapi import FastAPI, Query, Request
@@ -20,7 +21,7 @@ from backend.agent_insights import feed_page, insight_for, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
-from backend.feed import UNMATCHED_NOTICE
+from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
 from backend.live_prepare import prepare_company
 from backend.live_review import analysis_pending, iter_card_review
 from backend.models import (
@@ -32,11 +33,20 @@ from backend.models import (
     FeedbackRecord,
     FragmentIn,
     FragmentOut,
+    GroupCreateIn,
+    GroupItemIn,
+    GroupsOut,
     HistoryItem,
     Insight,
     InsightCard,
     InsightFeed,
     InsightMarks,
+    InsightNote,
+    MeetingIn,
+    MeetingOut,
+    NewsGroup,
+    NoteBodyIn,
+    NotesOut,
     OkOut,
     OptionsOut,
     SourceDocument,
@@ -151,6 +161,16 @@ def usefulness_items() -> list[UsefulnessRecord]:
     return store.usefulness_items()
 
 
+MEETING_STUB = "Сводка для совещания появится здесь."
+
+
+def profile_key(request: Request) -> str | JSONResponse:
+    stored_id = profile_id(request)
+    if stored_id is None:
+        return error("Пользователь ещё не создан.", 404)
+    return stored_id
+
+
 def mark_owner(request: Request) -> str:
     stored = profile_id(request)
     if stored is not None:
@@ -228,7 +248,7 @@ def known_insight(
     item = insight_for(company_id, role_id or _profile_role, insight_id)
     if item is not None:
         return item
-    return None
+    return catalog_item(insight_id)
 
 
 def insight_title(request: Request, insight_id: str) -> str | None:
@@ -390,7 +410,10 @@ def save_history(request: Request, body: HistoryIn) -> DemoProfile | JSONRespons
     if title is None:
         return error("Такой карточки нет.", 404)
     visits = [item for item in store.history(stored_id) if item.insight_id != body.insight_id]
-    visits.insert(0, HistoryItem(insight_id=body.insight_id, title=title))
+    visits.insert(
+        0,
+        HistoryItem(insight_id=body.insight_id, title=title, opened_at=datetime.now(UTC)),
+    )
     store.save_history(stored_id, visits)
     return profile_view(request, stored_id)
 
@@ -427,7 +450,11 @@ def insights(
     request: Request,
     direction_id: str = Query("", alias="directionId"),
     cursor: str = "",
+    feed: str = "relevant",
 ) -> InsightFeed | JSONResponse:
+    mode = feed.strip() or "relevant"
+    if mode not in {"relevant", "latest"}:
+        return error("Выберите ленту из списка.", 400)
     direction = direction_name(request, direction_id)
     if isinstance(direction, JSONResponse):
         return direction
@@ -437,16 +464,20 @@ def insights(
     page: tuple[list[Insight], str | None] | None
     if database_url() is not None:
         try:
-            personal = feed_page(company_id, role_id, cursor.strip())
+            personal = (
+                chronological_page(cursor.strip())
+                if mode == "latest"
+                else feed_page(company_id, role_id, cursor.strip())
+            )
         except InvalidCursorError:
             return error("Страница ленты недоступна. Обновите ленту.", 400)
         except psycopg.Error:
             return error("Лента временно недоступна. Попробуйте ещё раз.", 503)
         page = (list(personal.items), personal.next_cursor)
-        if not personal.items and not cursor.strip():
+        if mode == "relevant" and not personal.items and not cursor.strip():
             notice = UNMATCHED_NOTICE
     else:
-        page = insight_page(direction, cursor.strip())
+        page = insight_page(direction, cursor.strip(), newest=mode == "latest")
     if page is None:
         return error("Такой страницы ленты нет.", 400)
     cards, next_cursor = page
@@ -514,6 +545,112 @@ def insight_usefulness(
         UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
     )
     return OkOut()
+
+
+@app.get("/api/notes", response_model=NotesOut)
+def read_notes(request: Request) -> NotesOut | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    return NotesOut(notes=tuple(store.notes(stored_id)))
+
+
+@app.post("/api/insights/{insight_id}/notes", response_model=InsightNote)
+def add_note_fragment(
+    request: Request, insight_id: str, body: FragmentIn
+) -> InsightNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    fragment = " ".join(body.fragment.split())
+    if not fragment:
+        return error("Фрагмент пустой.", 400)
+    if len(fragment) > 2000:
+        return error("Фрагмент слишком длинный.", 400)
+    title = insight_title(request, insight_id)
+    if title is None:
+        return error("Такой карточки нет.", 404)
+    try:
+        return store.add_note_fragment(stored_id, insight_id, title, fragment)
+    except ValueError as exc:
+        return error(str(exc), 400)
+
+
+@app.put("/api/insights/{insight_id}/notes", response_model=InsightNote)
+def save_note_body(
+    request: Request, insight_id: str, body: NoteBodyIn
+) -> InsightNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    text = body.body.strip()
+    if len(text) > 4000:
+        return error("Заметка слишком длинная.", 400)
+    title = insight_title(request, insight_id)
+    if title is None:
+        return error("Такой карточки нет.", 404)
+    return store.save_note_body(stored_id, insight_id, title, text)
+
+
+@app.get("/api/groups", response_model=GroupsOut)
+def read_groups(request: Request) -> GroupsOut | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    return GroupsOut(groups=tuple(store.groups(stored_id)))
+
+
+@app.post("/api/groups", response_model=NewsGroup)
+def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    name = " ".join(body.name.split())
+    purpose = " ".join(body.purpose.split())
+    if not name:
+        return error("Введите название группы.", 400)
+    if len(name) > 80:
+        return error("Название группы слишком длинное.", 400)
+    if len(purpose) > 400:
+        return error("Описание группы слишком длинное.", 400)
+    return store.create_group(stored_id, secrets.token_hex(8), name, purpose)
+
+
+@app.post("/api/groups/{group_id}/items", response_model=NewsGroup)
+def add_group_item(request: Request, group_id: str, body: GroupItemIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    title = insight_title(request, body.insight_id)
+    if title is None:
+        return error("Такой карточки нет.", 404)
+    group = store.add_group_item(stored_id, group_id, body.insight_id, title)
+    if group is None:
+        return error("Такой группы нет.", 404)
+    return group
+
+
+@app.delete("/api/groups/{group_id}/items/{insight_id}", response_model=NewsGroup)
+def delete_group_item(request: Request, group_id: str, insight_id: str) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    group = store.remove_group_item(stored_id, group_id, insight_id)
+    if group is None:
+        return error("Такой группы нет.", 404)
+    return group
+
+
+@app.post("/api/groups/{group_id}/meeting", response_model=MeetingOut)
+def group_meeting(request: Request, group_id: str, body: MeetingIn) -> MeetingOut | JSONResponse:
+    """Контракт сбора для совещания. Сводку агентом не строим: ответ — заглушка."""
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    if store.get_group(stored_id, group_id) is None:
+        return error("Такой группы нет.", 404)
+    _ = body.news
+    return MeetingOut(reply=MEETING_STUB)
 
 
 @app.post("/api/insights/{insight_id}/explain", response_model=FragmentOut)

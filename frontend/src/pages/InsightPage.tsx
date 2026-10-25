@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError, fetchInsight, recordHistory } from "../api";
 import { useProfile } from "../profile";
 import { copy } from "../copy";
+import { BackLink } from "../components/BackLink";
 import { CardContent } from "../components/CardContent";
 import { CardMarks } from "../components/CardMarks";
 import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
 import { FragmentAsk } from "../components/FragmentAsk";
+import { useNoteTarget } from "../components/NotesDrawer";
 import { RetryNotice } from "../components/RetryNotice";
+import { SimilarNews } from "../components/SimilarNews";
 import { WatchInsight } from "../components/WatchInsight";
 import { claimLabels, insightSlots, sectionsForView, type SectionView } from "../protocol";
 import type { Insight, InsightCard } from "../types";
@@ -22,6 +25,8 @@ type DetailSnapshot =
 
 export function InsightPage() {
   const { insightId = "" } = useParams();
+  const location = useLocation();
+  const backToNotes = (location.state as { backTo?: string } | null)?.backTo === "notes";
   const { profile, replaceProfile } = useProfile();
   const directionId = profile?.directionId ?? "";
   const profileKey = directionId;
@@ -67,6 +72,13 @@ export function InsightPage() {
   }
 
   const current = snapshot?.key === requestKey ? snapshot : null;
+  const notedFields =
+    current?.status === "partial"
+      ? current.card.fields
+      : current?.status === "ready" || current?.status === "watching"
+        ? current.insight.fields
+        : [];
+  useNoteTarget(insightId, notedFields.find((field) => field.id === "title")?.value ?? "");
   const sections = current?.status === "ready" ? sectionsForView(current.insight.sections) : [];
   const liveSections: SectionView[] = insightSlots.map((slot) => ({
     id: slot.id,
@@ -87,9 +99,9 @@ export function InsightPage() {
         <InsightContents insightId={current.insight.id} sections={liveSections} />
       ) : null}
       <main className="page article">
-        <Link className="back insight-back" to="/home">
-          {copy.backToCards}
-        </Link>
+        <BackLink className="insight-back" to={backToNotes ? "/notes" : "/home"}>
+          {backToNotes ? copy.backToNotes : copy.backToCards}
+        </BackLink>
         {current?.status === "error" ? (
           <RetryNotice message={current.message} onRetry={retry} />
         ) : null}
@@ -119,11 +131,13 @@ export function InsightPage() {
             </header>
             <p className="disclaimer">{copy.notAdvice}</p>
             <p className="disclaimer">{copy.modelOrigin}</p>
-            <WatchInsight
-              insight={current.insight}
-              directionId={directionId}
-              onReady={(insight) => setSnapshot({ key: requestKey, status: "ready", insight })}
-            />
+            <FragmentAsk insightId={current.insight.id}>
+              <WatchInsight
+                insight={current.insight}
+                directionId={directionId}
+                onReady={(insight) => setSnapshot({ key: requestKey, status: "ready", insight })}
+              />
+            </FragmentAsk>
           </div>
         ) : null}
         {current?.status === "ready" ? (
@@ -148,22 +162,23 @@ export function InsightPage() {
                       <details className="analysis-details">
                         <summary>{section.title}</summary>
                         <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
-                        <SectionBody section={section} />
+                        <SectionBody section={section} insightId={current.insight.id} />
                       </details>
                     ) : (
                       <>
                         <p className={`claim claim-${section.claim}`}>{section.claimLabel}</p>
                         <h2>{section.title}</h2>
-                        <SectionBody section={section} />
+                        <SectionBody section={section} insightId={current.insight.id} />
                       </>
                     )}
                   </article>
                 ))}
               </section>
+              {current.insight.followups.length > 0 ? (
+                <FollowUps items={current.insight.followups} insightId={current.insight.id} />
+              ) : null}
             </FragmentAsk>
-            {current.insight.followups.length > 0 ? (
-              <FollowUps items={current.insight.followups} />
-            ) : null}
+            <SimilarNews items={current.insight.similar} />
           </div>
         ) : null}
         {!current ? <CatSpinner label={copy.openingInsight} /> : null}
@@ -172,7 +187,7 @@ export function InsightPage() {
   );
 }
 
-function SectionBody({ section }: { section: SectionView }) {
+function SectionBody({ section, insightId }: { section: SectionView; insightId: string }) {
   const lines = section.body?.split("\n").filter((line) => line.trim()) ?? [];
   const numbered = section.id === "checkNext" && lines.every((line) => /^\d+\.\s/.test(line));
   return (
@@ -192,7 +207,7 @@ function SectionBody({ section }: { section: SectionView }) {
       ) : section.emptyText ? (
         <p className="missing">{section.emptyText}</p>
       ) : null}
-      {section.evidence ? <EvidenceLine evidence={section.evidence} /> : null}
+      {section.evidence ? <EvidenceLine evidence={section.evidence} insightId={insightId} /> : null}
     </>
   );
 }

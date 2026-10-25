@@ -1,8 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { resetSideNotice } from "../src/components/SideNotice";
+import { copy } from "../src/copy";
 
 const user = {
   id: "u1",
@@ -103,10 +105,33 @@ function renderAt(path: string) {
 }
 
 afterEach(() => {
+  resetSideNotice();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("pages", () => {
+  it("formats publication timestamps on the feed and analysis header", async () => {
+    const fields = feed[0].fields.map((field) =>
+      field.id === "happenedAt" ? { ...field, value: "2026-10-21T13:00:00+00:00" } : field,
+    );
+    installFetch((path) => {
+      if (route(path) === "/api/insights") return json(feedPage([{ ...feed[0], fields }]));
+      if (route(path) === "/api/insights/rate") return json({ ...detail, fields });
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    expect(await screen.findByText("21 октября 2026, 16:00 МСК")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: /Ставка/ }));
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(screen.getByText("21 октября 2026, 16:00 МСК")).toHaveAttribute(
+      "datetime",
+      "2026-10-21T13:00:00+00:00",
+    );
+  });
+
   it("renders priority cards for the signed-in direction", async () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/me") return json(user);
@@ -198,7 +223,9 @@ describe("pages", () => {
     );
     expect(screen.getByRole("button", { name: "Новость полезна" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Новость бесполезна" })).toBeDisabled();
-    expect(screen.getByText("Как хорошо, что вам понравилось.")).toBeInTheDocument();
+    const thanks = screen.getByRole("status");
+    expect(thanks).toHaveTextContent("Как хорошо, что вам понравилось.");
+    expect(screen.getByRole("article")).not.toHaveTextContent("Как хорошо, что вам понравилось.");
     expect(screen.getByRole("heading", { name: "Ставка" })).toBeInTheDocument();
 
     await actor.click(screen.getByRole("link", { name: /Ставка/ }));
@@ -627,6 +654,8 @@ describe("pages", () => {
         return json({
           ...demoProfile,
           name: body.name,
+          companyId: "company-2",
+          companyName: body.companyName,
           directionId: "risk",
           directionName: "Риски",
         });
@@ -649,29 +678,39 @@ describe("pages", () => {
       return json({ error: "Нет такого запроса." }, 404);
     });
     const actor = userEvent.setup();
-    renderAt("/welcome");
+    renderAt("/");
 
     expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(screen.getByText(/хакатоне Альфа-Банка/)).toBeInTheDocument();
+    expect(screen.getByText(/Команда «Без негатива»/)).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Начать" }));
     expect(scroll).toHaveBeenCalled();
     expect(
-      screen.getByRole("heading", { name: "Введите настройки своего пользователя" }),
+      screen.getByRole("heading", { name: "Чтобы увидеть работу сервиса" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Список компаний ещё не подключён/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Создать пользователя" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Создать аккаунт" })).toBeDisabled();
     expect(screen.getByText("Необходимо выбрать направление")).toBeInTheDocument();
     const company = screen.getByRole("combobox", { name: "Компания" });
     await actor.click(company);
-    expect(screen.getByRole("option", { name: "Компания 1" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "company-1 · Компания 1" })).toBeInTheDocument();
     await actor.type(company, "2");
-    expect(screen.getByRole("option", { name: "Компания 2" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Компания 1" })).not.toBeInTheDocument();
-    await actor.click(screen.getByRole("option", { name: "Компания 2" }));
+    expect(screen.getByRole("option", { name: "company-2 · Компания 2" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "company-1 · Компания 1" }),
+    ).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("option", { name: "company-2 · Компания 2" }));
 
-    await actor.type(screen.getByLabelText("Имя"), "Оля");
+    await actor.type(screen.getByLabelText("ФИО"), "Оля");
     await actor.click(await screen.findByRole("button", { name: "Направление" }));
     await actor.click(screen.getByRole("option", { name: "Риски" }));
-    await actor.click(screen.getByRole("button", { name: "Создать пользователя" }));
+    await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+
+    expect(await screen.findByText("Оля")).toBeInTheDocument();
+    expect(screen.getByText("Компания 2")).toBeInTheDocument();
+    expect(screen.queryByText("ООО «Город Нагатино»")).not.toBeInTheDocument();
+    expect(screen.queryByText("Набоков И.Д.")).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "Новостная лента" }));
 
     expect(
       await screen.findByText("Приоритетные карточки. Направление «Риски»."),
@@ -777,7 +816,7 @@ describe("pages", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens the welcome page from the bank home and keeps an empty company list", async () => {
+  it("opens the news service first and keeps an empty company list", async () => {
     installFetch(async (path: string) => {
       if (route(path) === "/api/profile" && path.includes("unused")) return json(demoProfile);
       if (route(path) === "/api/options") {
@@ -792,17 +831,16 @@ describe("pages", () => {
       if (route(path) === "/api/insights") return json(feedPage(feed));
       return json({ error: "Нет такого запроса." }, 404);
     });
-    const actor = userEvent.setup();
     renderAt("/");
 
-    expect(await screen.findByRole("heading", { name: "Главная" })).toBeInTheDocument();
-    expect(screen.getAllByText("Счета").length).toBeGreaterThan(0);
-    await actor.click(screen.getByRole("link", { name: "Новостная аналитика" }));
-
     expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Трек: «Новостная аналитика для принятия бизнес-решений»/),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Начать" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Выйти" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Главная" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
   });
 
@@ -849,7 +887,7 @@ describe("pages", () => {
 
     const company = await screen.findByRole("combobox", { name: "Компания" });
     await actor.click(company);
-    await actor.click(screen.getByRole("option", { name: "Демо-компания" }));
+    await actor.click(screen.getByRole("option", { name: "demo · Демо-компания" }));
 
     expect(screen.getByText("Роли этой компании: Роль из ответа.")).toBeInTheDocument();
   });
@@ -884,6 +922,8 @@ describe("pages", () => {
     expect(screen.getByText("Оля")).toBeInTheDocument();
     expect(screen.getByText("Финансы")).toBeInTheDocument();
     expect(screen.getByText("Компания пока не указана")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "История просмотра" })).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Меню" }));
     await actor.click(screen.getByRole("link", { name: "История просмотра" }));
     expect(await screen.findByRole("heading", { name: "История просмотра" })).toBeInTheDocument();
     expect(screen.getByText("Вы ещё не открывали новости.")).toBeInTheDocument();
@@ -893,15 +933,215 @@ describe("pages", () => {
     await actor.click(screen.getByRole("link", { name: /Ставка/ }));
     expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
     await actor.click(screen.getByRole("link", { name: "К карточкам" }));
-    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
+    expect(screen.getByRole("button", { name: "Меню" })).toHaveAttribute("aria-expanded", "true");
     await actor.click(screen.getByRole("link", { name: "История просмотра" }));
-    expect(await screen.findByRole("link", { name: "Ставка" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Ставка/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Раньше" })).toBeInTheDocument();
 
     await actor.click(screen.getByRole("link", { name: "К карточкам" }));
-    await actor.click(await screen.findByRole("button", { name: "Меню пользователя" }));
     await actor.click(screen.getByRole("link", { name: "Избранное" }));
     expect(await screen.findByRole("heading", { name: "Избранное" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ставка/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Раньше" })).not.toBeInTheDocument();
+  });
+
+  it("groups history cards by when the news was opened", async () => {
+    const now = Date.now();
+    const history = [
+      { insightId: "today", title: "Сегодняшняя", openedAt: new Date(now).toISOString() },
+      {
+        insightId: "week",
+        title: "Недельная",
+        openedAt: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        insightId: "month",
+        title: "Месячная",
+        openedAt: new Date(now - 20 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (route(path) === "/api/profile") return json({ ...demoProfile, history });
+        if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    renderAt("/history");
+
+    expect(await screen.findByRole("heading", { name: "Сегодня" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Вид ленты" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "За неделю" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "За месяц" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Сегодняшняя" })).toHaveAttribute(
+      "href",
+      "/insights/today",
+    );
+    expect(screen.getByRole("link", { name: "Недельная" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Месячная" })).toBeInTheDocument();
+  });
+
+  it("filters history by a calendar day and can clear that day", async () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const monthIndex = now.getMonth();
+    const todayDate = now.getDate();
+    const otherDate = todayDate === 1 ? 2 : 1;
+    const emptyDate = [1, 2, 3].find((day) => day !== todayDate && day !== otherDate) ?? 4;
+    const at = (day: number) => new Date(year, monthIndex, day, 12, 0, 0).toISOString();
+    const monthName = copy.historyMonths[monthIndex] ?? "";
+    const nextMonthName = copy.historyMonths[(monthIndex + 1) % 12] ?? "";
+    const dayLabel = (day: number) =>
+      copy.historyDayLabel(day, copy.historyMonthsGenitive[monthIndex] ?? "", year);
+    const history = [
+      { insightId: "today", title: "Сегодняшняя", openedAt: at(todayDate) },
+      { insightId: "also", title: "Вторая за день", openedAt: at(todayDate) },
+      { insightId: "other", title: "Другая", openedAt: at(otherDate) },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (route(path) === "/api/profile") return json({ ...demoProfile, history });
+        if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/history");
+
+    expect(await screen.findByRole("heading", { name: "Сегодня" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "К карточкам" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Сегодняшняя" })).toHaveAttribute(
+      "href",
+      "/insights/today",
+    );
+    expect(screen.getByRole("link", { name: "Вторая за день" })).toHaveAttribute(
+      "href",
+      "/insights/also",
+    );
+    expect(screen.getByRole("link", { name: "Другая" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Сегодняшняя" }).closest("article")).toHaveClass(
+      "card",
+    );
+    expect(screen.queryByRole("button", { name: copy.historyClearDay })).not.toBeInTheDocument();
+    expect(document.querySelector(".history-calendar-grid")).not.toHaveClass("is-next");
+    expect(document.querySelector(".history-calendar-grid")).not.toHaveClass("is-prev");
+
+    const todayButton = screen.getByRole("button", { name: dayLabel(todayDate) });
+    await actor.click(todayButton);
+    expect(todayButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: copy.historyClearDay })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Сегодняшняя" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Вторая за день" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Другая" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Сегодня" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "За неделю" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: copy.historyClearDay }));
+    expect(todayButton).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { name: "Сегодня" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Другая" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.historyClearDay })).not.toBeInTheDocument();
+
+    const emptyButton = screen.getByRole("button", { name: dayLabel(emptyDate) });
+    emptyButton.focus();
+    await actor.keyboard("{Enter}");
+    expect(emptyButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(copy.historyDayEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Сегодняшняя" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Другая" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: copy.historyClearDay }));
+    expect(screen.getByRole("link", { name: "Сегодняшняя" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Другая" })).toBeInTheDocument();
+    expect(screen.queryByText(copy.historyDayEmpty)).not.toBeInTheDocument();
+
+    expect(screen.getByText(monthName)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: copy.historyNextMonth }));
+    expect(screen.getByText(nextMonthName)).toBeInTheDocument();
+    expect(document.querySelector(".history-calendar-grid")).toHaveClass("is-next");
+    await actor.click(screen.getByRole("button", { name: copy.historyPrevMonth }));
+    expect(screen.getByText(monthName)).toBeInTheDocument();
+    expect(document.querySelector(".history-calendar-grid")).toHaveClass("is-prev");
+
+    const yearSelect = screen.getByRole("combobox", { name: copy.historyYear });
+    await actor.selectOptions(yearSelect, String(year - 1));
+    expect(yearSelect).toHaveValue(String(year - 1));
+    expect(screen.getByText(monthName)).toBeInTheDocument();
+    expect(document.querySelector(".history-calendar-grid")).toHaveClass("is-prev");
+
+    cleanup();
+    renderAt("/favorites");
+    expect(await screen.findByRole("heading", { name: "Избранное" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.historyPrevMonth })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: copy.historyYear })).not.toBeInTheDocument();
+  });
+
+  it("switches the feed between company news and the newest dates", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByText(/Приоритетные карточки/)).toBeInTheDocument();
+    const disclaimer = screen.getByText(/Это не инвестиционная рекомендация/);
+    const switcher = screen.getByRole("group", { name: "Вид ленты" });
+    const search = screen.getByRole("textbox", { name: "Поиск новостей" });
+    expect(disclaimer.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(switcher.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(document.querySelector(".topbar")).not.toContainElement(switcher);
+    expect(await screen.findByRole("button", { name: "Новость полезна" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Новые" }));
+    expect(await screen.findByText("Все новости по дате, начиная со свежих.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "В избранное" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Новые" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Новость полезна" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Новость бесполезна" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Добавить в группу" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Поделиться" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Для компании" }));
+    expect(await screen.findByRole("button", { name: "Новость полезна" })).toBeInTheDocument();
+  });
+
+  it("keeps a personally dismissed article visible in the general feed", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/insights/marks")
+        return json({ favorites: [], usefulness: [{ insightId: "rate", useful: false }] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    expect(await screen.findByText(copy.feedEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Новые" }));
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.cardNotUsefulName })).not.toBeInTheDocument();
+  });
+
+  it("shows similar news as links at the end of the analysis", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/rate") {
+        return json({
+          ...detail,
+          similar: [{ insightId: "duty", title: "Пошлина" }],
+        });
+      }
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("heading", { name: "Похожие новости" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Пошлина" })).toHaveAttribute("href", "/insights/duty");
   });
 
   it("explains one selected fragment without a chat box", async () => {
@@ -920,12 +1160,12 @@ describe("pages", () => {
 
     const title = await screen.findByRole("heading", { name: "Что произошло" });
     selectText(title);
-    title.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    fireEvent.mouseUp(title);
     expect(screen.queryByRole("button", { name: "Уточнить у агента" })).not.toBeInTheDocument();
 
     const paragraph = screen.getByText("Регулятор повысил ставку.");
     selectText(paragraph);
-    paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    fireEvent.mouseUp(paragraph);
     await actor.click(await screen.findByRole("button", { name: "Уточнить у агента" }));
 
     expect(
@@ -1061,7 +1301,11 @@ describe("pages", () => {
     });
     renderAt("/insights/rate");
 
-    expect(await screen.findByText("Регулятор повысил ставку.")).toBeInTheDocument();
+    const happened = await screen.findByText("Регулятор повысил ставку.");
+    selectText(happened);
+    fireEvent.mouseUp(happened);
+    expect(await screen.findByRole("button", { name: "Уточнить у агента" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Сохранить в заметки" })).toBeInTheDocument();
     expect(screen.queryByText("Этот черновик нельзя показывать.")).not.toBeInTheDocument();
     expect(screen.getAllByText("Агент думает").length).toBeGreaterThan(1);
     expect(await screen.findByText("Канал — стоимость финансирования.")).toBeInTheDocument();
@@ -1080,6 +1324,560 @@ describe("pages", () => {
     expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
     expect(screen.queryByText("Проверяем выводы и источники")).not.toBeInTheDocument();
     expect(screen.queryByText(/Предварительный текст/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the side menu open until the icon or Escape closes it", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    const menu = await screen.findByRole("button", { name: "Меню" });
+    await actor.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("button", { name: "Закрыть меню" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("heading", { name: "История просмотра" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Меню" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("navigation", { name: "Меню" })).toBeInTheDocument();
+
+    await actor.click(screen.getByRole("heading", { name: "История просмотра" }));
+    expect(screen.getByRole("button", { name: "Меню" })).toHaveAttribute("aria-expanded", "true");
+
+    await actor.click(screen.getByRole("button", { name: "Меню" }));
+    expect(screen.getByRole("button", { name: "Меню" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("navigation", { name: "Меню" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Меню" }));
+    await actor.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Меню" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("drops a useless card from the feed and leaves a useful one", async () => {
+    const duty = {
+      ...feed[0],
+      id: "duty",
+      fields: feed[0].fields.map((field) =>
+        field.id === "title" ? { ...field, value: "Пошлина" } : field,
+      ),
+    };
+    installFetch(async (path: string, init?: RequestInit) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate/usefulness") {
+        expect(JSON.parse(String(init?.body))).toEqual({ useful: false });
+        return json({ ok: true });
+      }
+      if (route(path) === "/api/insights") return json(feedPage([feed[0], duty]));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    await actor.click(screen.getAllByRole("button", { name: "Новость бесполезна" })[0]);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Нам жаль, что вам не понравилось. Мы стараемся стать лучше.",
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Пошлина" }).closest("article"),
+    ).not.toHaveTextContent("Нам жаль");
+  });
+
+  it("hides a previously useless card after reload but keeps it in history", async () => {
+    const profile = {
+      ...demoProfile,
+      history: [{ insightId: "rate", title: "Ставка", openedAt: new Date().toISOString() }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (route(path) === "/api/profile") return json(profile);
+        if (route(path) === "/api/insights/marks") {
+          return json({ favorites: [], usefulness: [{ insightId: "rate", useful: false }] });
+        }
+        if (route(path) === "/api/insights/rate") return json(detail);
+        if (route(path) === "/api/insights") {
+          return json(
+            feedPage([
+              feed[0],
+              {
+                ...feed[0],
+                id: "duty",
+                fields: feed[0].fields.map((field) =>
+                  field.id === "title" ? { ...field, value: "Пошлина" } : field,
+                ),
+              },
+            ]),
+          );
+        }
+        return json({ error: "Нет такого запроса." }, 404);
+      }),
+    );
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+
+    await actor.click(screen.getByRole("button", { name: "Меню" }));
+    await actor.click(screen.getByRole("link", { name: "История просмотра" }));
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+  });
+
+  it("opens a selected fragment in one editable note and saves the complete replacement", async () => {
+    let note = { insightId: "rate", title: "Ставка", fragments: [] as string[], body: "" };
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate" && method === "GET") return json(detail);
+      if (route(path) === "/api/insights/rate/notes") {
+        const input = JSON.parse(String(init?.body)) as { fragment?: string; body?: string };
+        note = { ...note, body: method === "POST" ? (input.fragment ?? "") : (input.body ?? "") };
+        return json(note);
+      }
+      if (route(path) === "/api/notes") return json({ notes: note.body ? [note] : [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+    const paragraph = await screen.findByText("Регулятор повысил ставку.");
+    selectText(paragraph);
+    fireEvent.mouseUp(paragraph);
+    await actor.click(await screen.findByRole("button", { name: "Сохранить в заметки" }));
+    const drawer = await screen.findByRole("dialog", { name: "Заметки" });
+    const editor = await within(drawer).findByRole("textbox", { name: "Свой текст: Ставка" });
+    expect(editor).toHaveValue("Регулятор повысил ставку.");
+    expect(within(drawer).getAllByRole("textbox")).toHaveLength(1);
+    await actor.clear(editor);
+    await actor.type(editor, "Я исправила фрагмент и добавила свою мысль.");
+    await actor.click(within(drawer).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(note.body).toBe("Я исправила фрагмент и добавила свою мысль."));
+    await actor.click(within(drawer).getByRole("button", { name: "Назад" }));
+    expect(
+      await within(drawer).findByText("Я исправила фрагмент и добавила свою мысль."),
+    ).toBeInTheDocument();
+    expect(within(drawer).queryByText("Регулятор повысил ставку.")).not.toBeInTheDocument();
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Заметки" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+  });
+
+  it("returns from a source to the insight that linked it", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/sources/money-market") {
+        return json({
+          id: "money-market",
+          title: "Обзор из ответа",
+          publishedAt: "10 октября 2026",
+          page: 4,
+          excerpt: "Текст пришёл из ответа.",
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    await actor.click(await screen.findByRole("button", { name: "На сколько вырастут расходы?" }));
+    const source = screen.getByRole("link", { name: "Обзор денежного рынка (демо)" });
+    expect(source).toHaveAttribute("href", "/sources/money-market");
+    await actor.click(source);
+    expect(await screen.findByRole("heading", { name: "Обзор из ответа" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "К разбору" })).toHaveAttribute(
+      "href",
+      "/insights/rate",
+    );
+  });
+
+  it("sends group news and notes to the meeting stub", async () => {
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/groups" && method === "GET") {
+        return json({
+          groups: [
+            {
+              id: "g1",
+              name: "Совещание",
+              purpose: "Подготовить вопросы к совещанию",
+              items: [
+                { insightId: "rate", title: "Ставка" },
+                { insightId: "rate-copy", title: "Ставка" },
+              ],
+            },
+          ],
+        });
+      }
+      if (route(path) === "/api/notes") {
+        return json({
+          notes: [
+            {
+              insightId: "rate",
+              title: "Ставка",
+              fragments: ["ключевую ставку"],
+              body: "Проверить договор.",
+            },
+          ],
+        });
+      }
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/groups/g1/meeting") {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          message: "Собрать важное для совещания",
+          news: [
+            {
+              insightId: "rate",
+              title: "Ставка",
+              notes: { fragments: ["ключевую ставку"], body: "Проверить договор." },
+            },
+          ],
+        });
+        return json({ reply: "Сводка для совещания появится здесь." });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/groups");
+
+    expect(await screen.findByRole("heading", { name: "Совещание" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: /Совещание/ }));
+    expect(screen.getByText("Подготовить вопросы к совещанию")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "Перейти к группе" }));
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Ставка" })).toHaveLength(1);
+    await actor.click(screen.getByRole("button", { name: "Собрать важное для совещания" }));
+    expect(await screen.findByText("Сводка для совещания появится здесь.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Совещание")).toBeInTheDocument();
+  });
+
+  it("checks a group membership and announces it beside the page", async () => {
+    const groups = [
+      { id: "g1", name: "Группа 1", items: [] as Array<{ insightId: string; title: string }> },
+      { id: "g1", name: "Группа 1", items: [] as Array<{ insightId: string; title: string }> },
+      { id: "g2", name: "Группа 1", items: [] as Array<{ insightId: string; title: string }> },
+    ];
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/groups" && method === "GET") return json({ groups });
+      if (route(path) === "/api/groups/g1/items" && method === "POST") {
+        groups[0].items = [{ insightId: "rate", title: "Ставка" }];
+        return json(groups[0]);
+      }
+      if (route(path) === "/api/groups/g1/items/rate" && method === "DELETE") {
+        groups[0].items = [];
+        return json(groups[0]);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    await actor.click(await screen.findByRole("button", { name: "Добавить в группу" }));
+    const options = screen.getAllByRole("button", { name: "Группа 1" });
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveAttribute("aria-pressed", "false");
+    await actor.click(options[0]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Новость в группе «Группа 1».");
+    expect(screen.getAllByRole("button", { name: "Группа 1" })[0]).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("article")).not.toHaveTextContent("Новость в группе");
+    await actor.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Добавить в группу" }));
+    await actor.click((await screen.findAllByRole("button", { name: "Группа 1" }))[0]);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Новость убрана из группы «Группа 1».",
+    );
+    expect(screen.getAllByRole("button", { name: "Группа 1" })[0]).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("creates a group card and opens it from the flipped side", async () => {
+    const groups: Array<{
+      id: string;
+      name: string;
+      purpose: string;
+      items: Array<{ insightId: string; title: string }>;
+    }> = [];
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/notes") return json({ notes: [] });
+      if (route(path) === "/api/groups" && method === "GET") return json({ groups });
+      if (route(path) === "/api/groups" && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as { name: string; purpose: string };
+        const group = {
+          id: "g-new",
+          name: body.name.trim(),
+          purpose: body.purpose.trim(),
+          items: [],
+        };
+        groups.push(group);
+        return json(group);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/groups");
+
+    expect(await screen.findByText("Групп пока нет.")).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Новая группа" }));
+    const dialog = screen.getByRole("dialog", { name: copy.groupNew });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog.closest("main")).toBeNull();
+    expect(screen.getByLabelText(copy.groupName)).toHaveFocus();
+    expect(document.body.style.overflow).toBe("hidden");
+    await actor.type(screen.getByLabelText("Название новой группы"), "Совещание");
+    await actor.type(screen.getByLabelText("Зачем нужна группа"), "Собрать вопросы");
+    await actor.click(screen.getByRole("button", { name: "Создать группу" }));
+    expect(await screen.findByRole("heading", { name: "Совещание" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: copy.groupNew })).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(screen.getByRole("button", { name: copy.groupNew })).toHaveFocus();
+    await actor.click(screen.getByRole("button", { name: /Совещание/ }));
+    expect(screen.getByText("Собрать вопросы")).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: "Перейти к группе" }));
+    expect(await screen.findByText("В этой группе пока нет новостей.")).toBeInTheDocument();
+  });
+
+  it("keeps the group dialog open on errors and supports keyboard and backdrop dismissal", async () => {
+    let submissions = 0;
+    installFetch((path, init) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/notes") return json({ notes: [] });
+      if (route(path) === "/api/groups" && init?.method === "POST") {
+        submissions += 1;
+        return json({ error: "Попробуйте позже." }, 503);
+      }
+      if (route(path) === "/api/groups") return json({ groups: [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/groups");
+    await screen.findByText(copy.groupsEmpty);
+    const trigger = screen.getByRole("button", { name: copy.groupNew });
+    await actor.click(trigger);
+    const name = screen.getByLabelText(copy.groupName);
+    const close = screen.getByRole("button", { name: copy.groupClose });
+    expect(screen.getByRole("button", { name: copy.groupCreate })).toBeDisabled();
+    await actor.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await actor.tab({ shift: true });
+    expect(screen.getByLabelText(copy.groupPurpose)).toHaveFocus();
+    await actor.type(name, "Финансы");
+    await actor.type(screen.getByLabelText(copy.groupPurpose), "Подготовиться к встрече");
+    const submit = screen.getByRole("button", { name: copy.groupCreate });
+    submit.focus();
+    expect(submit).toHaveFocus();
+    await actor.tab();
+    expect(close).toHaveFocus();
+    await actor.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Попробуйте позже.");
+    expect(screen.getByRole("dialog", { name: copy.groupNew })).toBeInTheDocument();
+    expect(name).toHaveValue("Финансы");
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    await actor.click(trigger);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await actor.click(screen.getByRole("dialog").parentElement!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await actor.click(trigger);
+    await actor.click(screen.getByRole("button", { name: copy.groupClose }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(submissions).toBe(1);
+  });
+
+  it("treats the same headline as already saved in the group", async () => {
+    const groups = [
+      {
+        id: "g1",
+        name: "Группа 1",
+        purpose: "",
+        items: [{ insightId: "rate", title: "Ставка" }],
+      },
+    ];
+    installFetch(async (path: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights")
+        return json(feedPage([feed[0], { ...feed[0], id: "rate-copy" }]));
+      if (route(path) === "/api/groups" && method === "GET") return json({ groups });
+      if (route(path) === "/api/groups/g1/items/rate" && method === "DELETE") {
+        groups[0].items = [];
+        return json(groups[0]);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+
+    const addButtons = await screen.findAllByRole("button", { name: "Добавить в группу" });
+    expect(addButtons).toHaveLength(2);
+    await actor.click(addButtons[1]);
+    const option = screen.getByRole("button", { name: "Группа 1" });
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    await actor.click(option);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Новость убрана из группы «Группа 1».",
+    );
+  });
+
+  it("dismisses the selection popup without leaving the news", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate") return json(detail);
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    const paragraph = await screen.findByText("Регулятор повысил ставку.");
+    selectText(paragraph);
+    fireEvent.mouseUp(paragraph);
+    expect(await screen.findByRole("button", { name: "Сохранить в заметки" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Уточнить у агента" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(screen.queryByRole("button", { name: "Сохранить в заметки" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+  });
+
+  it("filters note fragments in the drawer and returns to the full list", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/notes") {
+        return json({
+          notes: [
+            {
+              insightId: "rate",
+              title: "Ставка",
+              fragments: ["ключевую ставку", "другой фрагмент"],
+              body: "Проверить договор.",
+            },
+            { insightId: "duty", title: "Пошлина", fragments: [], body: "" },
+          ],
+        });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+
+    expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Меню" }));
+    await actor.click(screen.getByRole("button", { name: "Заметки" }));
+    const drawer = await screen.findByRole("dialog", { name: "Заметки" });
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    expect(await within(drawer).findByText("Пустая заметка")).toBeInTheDocument();
+    expect(within(drawer).getByText("Пошлина")).toBeInTheDocument();
+    expect(within(drawer).getByText(/ключевую ставку/)).toBeInTheDocument();
+
+    await actor.click(within(drawer).getByRole("button", { name: /ключевую ставку/ }));
+    expect(within(drawer).getByRole("textbox", { name: "Свой текст: Ставка" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+    await actor.click(within(drawer).getByRole("button", { name: "Назад" }));
+    expect(within(drawer).getByRole("heading", { name: "Заметки" })).toBeInTheDocument();
+    expect(within(drawer).queryByRole("textbox")).not.toBeInTheDocument();
+
+    const search = within(drawer).getByRole("searchbox", { name: "Поиск по заметкам" });
+    await actor.type(search, "договор");
+    expect(within(drawer).getByRole("button", { name: "Назад" })).toBeInTheDocument();
+    expect(within(drawer).queryByRole("heading", { name: "Заметки" })).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("button", { name: "Проверить договор." })).toBeInTheDocument();
+    expect(within(drawer).queryByText("Пустая заметка")).not.toBeInTheDocument();
+    expect(within(drawer).queryByText(/ключевую ставку/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+
+    await actor.clear(search);
+    await actor.type(search, "КЛЮЧЕВУЮ СТАВКУ");
+    expect(within(drawer).getByRole("button", { name: "ключевую ставку" })).toBeInTheDocument();
+    expect(within(drawer).queryByText(/другой фрагмент/)).not.toBeInTheDocument();
+    expect(within(drawer).queryByText("Проверить договор.")).not.toBeInTheDocument();
+
+    await actor.clear(search);
+    await actor.type(search, "пошлин");
+    expect(within(drawer).getByRole("button", { name: "Пустая заметка" })).toBeInTheDocument();
+    expect(within(drawer).queryByText(/ключевую ставку/)).not.toBeInTheDocument();
+
+    await actor.clear(search);
+    await actor.type(search, "нет такого");
+    expect(within(drawer).getByText("Ничего не нашлось.")).toBeInTheDocument();
+
+    await actor.click(within(drawer).getByRole("button", { name: "Назад" }));
+    expect(within(drawer).getByRole("heading", { name: "Заметки" })).toBeInTheDocument();
+    expect(within(drawer).getByText("Пустая заметка")).toBeInTheDocument();
+    expect(within(drawer).getByText(/ключевую ставку/)).toBeInTheDocument();
+    expect(within(drawer).getByRole("searchbox", { name: "Поиск по заметкам" })).toHaveValue("");
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Заметки" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+  });
+
+  it("opens an old notes link as a drawer over the feed", async () => {
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/notes") return json({ notes: [] });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/notes");
+
+    expect(await screen.findByRole("dialog", { name: "Заметки" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    expect(screen.getByText("Заметок пока нет.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "К карточкам" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Редактировать заметку к новости" }),
+    ).not.toBeInTheDocument();
+  });
+  it("places a long group picker outside the card and closes it with Escape", async () => {
+    const groups = Array.from({ length: 30 }, (_, index) => ({
+      id: String(index),
+      name: `Группа ${index + 1}`,
+      purpose: "",
+      items: [],
+    }));
+    installFetch(async (path: string) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/groups") return json({ groups });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    const button = await screen.findByRole("button", { name: "Добавить в группу" });
+    await actor.click(button);
+    const picker = await screen.findByRole("dialog", { name: "Добавить в группу" });
+    expect(await within(picker).findByRole("button", { name: "Группа 30" })).toBeInTheDocument();
+    expect(picker.parentElement).toBe(document.body);
+    expect(screen.getByRole("article")).not.toContainElement(picker);
+    expect(Number.parseFloat(picker.style.maxHeight)).toBeGreaterThan(0);
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Добавить в группу" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    await actor.click(button);
+    await actor.click(screen.getByRole("heading", { name: "Что важно сейчас" }));
+    expect(screen.queryByRole("dialog", { name: "Добавить в группу" })).not.toBeInTheDocument();
   });
 });
 

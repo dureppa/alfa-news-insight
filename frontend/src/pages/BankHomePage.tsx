@@ -35,7 +35,9 @@ import {
   StatementIcon,
   SummitArt,
 } from "../bankGlyphs";
+import { companyTitle } from "../companyName";
 import { copy } from "../copy";
+import { useProfile } from "../profile";
 
 type Glyph = FC<SVGProps<SVGSVGElement>>;
 
@@ -82,7 +84,10 @@ function major(minor: number) {
 }
 
 export function BankHomePage() {
+  const { profile } = useProfile();
   const [tab, setTab] = useState("summary");
+  const company = companyTitle(profile?.companyName, profile?.companyId) || copy.profileNoCompany;
+  const person = profile?.name || copy.bankUser;
 
   return (
     <div className="ab">
@@ -98,7 +103,7 @@ export function BankHomePage() {
           {copy.bankAllServices}
         </p>
         <div className="ab-rule" aria-hidden="true" />
-        <Link className="ab-entry" to="/welcome">
+        <Link className="ab-entry" to="/home">
           <DocumentLinesMIcon width={18} height={18} />
           {copy.bankEntry}
         </Link>
@@ -133,8 +138,8 @@ export function BankHomePage() {
             <BellMIcon width={20} height={20} />
             <span className="ab-split" aria-hidden="true" />
             <span className="ab-identity">
-              <span>{copy.bankCompany}</span>
-              <span>{copy.bankUser}</span>
+              <span>{company}</span>
+              <span>{person}</span>
             </span>
             <span className="ab-split" aria-hidden="true" />
             <span className="ab-role">{copy.bankRole}</span>

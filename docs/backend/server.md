@@ -23,7 +23,9 @@ POSTGRES_CONTAINER=alfa-news-insight-app-postgres-1 bash ops/backup-db.sh
 `POSTGRES_CONTAINER`, `DB_NAME`, `DB_USER` и `ENV_FILE`.
 
 Архив не содержит веса E5, исходные PDF и локальные JSON/журналы из volume
-`agent_state`. Веса worker скачает по закреплённой ревизии и проверит хеши.
+`agent_state`. Девять исходных PDF и три CSV сейчас входят в Git и приедут с клоном;
+дополнительные входы, файлы `pdf_prepared` и журналы нужно переносить отдельно.
+Веса worker скачает по закреплённой ревизии и проверит хеши.
 Исходные PDF и журналы при необходимости переносите отдельно. Наличие дампа
 на том же диске не защищает от потери этого диска: сохраните копию вне машины.
 [Формат и согласованность pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html).
