@@ -53,6 +53,8 @@ class RankedArticle(AgentModel):
     company_fact_ids: tuple[NonBlank, ...]
     role_priority: int
     role_reason: str | None = None
+    connection_strength: Annotated[int, Field(ge=1, le=3)] = 1
+    matched_facets: tuple[NonBlank, ...] = ()
 
 
 class ArticleRecommendationResult(AgentModel):
