@@ -98,6 +98,52 @@ worker загружает модель. Пока её нет, API ленты м�
 Статус самого контейнера смотрите через `docker compose ps`.
 PostgreSQL, API, frontend и worker имеют `restart: unless-stopped`.
 
+## Обновление через Git
+
+Для приватного репозитория создайте отдельный SSH-ключ непосредственно на сервере.
+Владелец репозитория добавляет его публичную часть в Settings → Deploy keys;
+`Allow write access` остаётся выключенным. Приватный ключ хранится только на
+сервере. Личный ключ разработчика на сервер не переносится. SSH host keys GitHub
+проверяются по официальному API `https://api.github.com/meta`.
+
+Установка из архива требует однократного подключения истории Git. Сначала
+получите историю и восстановите индекс по исходному `DEPLOYED_COMMIT`, затем
+проверьте отсутствие изменений файлов и настройте upstream `origin/main`.
+Рабочие файлы при восстановлении индекса не перезаписываются. `.env`, резервные
+копии и runtime-данные остаются вне Git; `DEPLOYED_COMMIT` можно исключить через
+`.git/info/exclude`. Установите `git config pull.ff only`: обновление останавливается
+при расхождении истории. До этого этапа обычный `git pull` в архивной установке
+недоступен.
+
+С компьютера подключитесь к серверу:
+
+```bash
+ssh ubuntu@SERVER_IP
+```
+
+SSH открывает терминал сервера. Следующие команды выполняются на сервере, а
+`exit` возвращает в терминал компьютера. После подключения Git обновление такое:
+
+```bash
+cd /srv/alfa-news-insight
+sudo bash ops/backup-db.sh
+git status --short
+git pull --ff-only origin main
+sudo docker compose --env-file .env build backend
+sudo docker compose --env-file .env build news-worker
+sudo docker compose --env-file .env build frontend
+sudo docker compose --env-file .env up -d --wait
+sudo docker compose --env-file .env ps
+sudo docker compose --env-file .env exec -T news-worker python -m recommendations pipeline-status
+```
+
+При ошибке любой команды остановитесь. Если `git status` показывает изменённые
+файлы, сначала разберитесь с ними. Изменение кода через pull начинает работать
+после пересборки образов и обновления контейнеров. PostgreSQL и другие named
+volumes сохраняются; `.env` не заменяется примером из репозитория. Если новый
+коммит требует миграции БД или новых переменных окружения, выполните инструкции
+этого изменения до запуска. Автоматического запуска обновлений после push нет.
+
 Порты в базовом Compose привязаны к loopback. При этих значениях можно использовать
 SSH-туннель с вашего компьютера, подставив адрес и пользователя:
 
