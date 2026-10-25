@@ -28,6 +28,8 @@ services:
       RECOMMENDATIONS_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
       PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
       AGENT_ENABLED: ${AGENT_ENABLED:-false}
+      APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
+      APP_SESSION_HTTPS_ONLY: ${APP_SESSION_HTTPS_ONLY:-false}
       ALFA_LLM_API_KEY: ${ALFA_LLM_API_KEY:-}
       ALFA_LLM_BASE_URL: ${ALFA_LLM_BASE_URL:-https://changellenge.up.railway.app/v1}
       ALFA_LLM_MODEL: ${ALFA_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
@@ -88,7 +90,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:80"
+      - "${APP_HTTP_BIND:-127.0.0.1}:${APP_HTTP_PORT:-8080}:80"
 
   catalog-import:
     profiles: ["tools"]

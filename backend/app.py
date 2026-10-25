@@ -12,7 +12,6 @@ import psycopg
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
-from starlette.middleware.sessions import SessionMiddleware
 
 from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
@@ -45,6 +44,7 @@ from backend.models import (
     UsefulnessRecord,
     User,
 )
+from backend.sessions import install_sessions
 from backend.store import store
 from backend.stubs import (
     DIRECTIONS,
@@ -58,7 +58,7 @@ from backend.stubs import (
 from recommendations.pagination import InvalidCursorError
 
 app = FastAPI(title="Alfa News Insight")
-app.add_middleware(SessionMiddleware, secret_key="dev-only-alfa-news-insight", same_site="lax")
+install_sessions(app)
 
 
 class LoginIn(ApiModel):
