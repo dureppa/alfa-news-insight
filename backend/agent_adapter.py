@@ -16,7 +16,7 @@ from agent.contracts import AgentModel, AudienceRole, NonBlank
 from agent.publication_checks import publication_checks
 from agent.run_records import RunSnapshot
 from backend.agent_checks import hypothesis_checks
-from backend.agent_copy import client_analysis_text, client_limitations
+from backend.agent_copy import client_analysis_block, client_limitations
 from backend.models import CardField, Evidence, Insight, Section, SourceDocument, SourceRegion
 
 
@@ -195,7 +195,9 @@ def completed_run_to_insight(
             url=f"/sources/{document.id}",
         )
 
-    mechanisms = client_analysis_text("\n\n".join(h.mechanism for h in draft.hypotheses))
+    mechanisms, mechanism_notes = client_analysis_block(
+        "\n\n".join(h.mechanism for h in draft.hypotheses)
+    )
     missing = tuple(
         dict.fromkeys(field for h in draft.hypotheses for field in h.missing_company_fields)
     )
@@ -203,7 +205,10 @@ def completed_run_to_insight(
         dict.fromkeys(condition for h in draft.hypotheses for condition in h.conditions)
     )
     warnings = tuple(dict.fromkeys(w.message for w in publication_checks(context, draft).warnings))
-    interpretation = text("interpretation")
+    raw_interpretation = text("interpretation")
+    interpretation, interpretation_notes = (
+        client_analysis_block(raw_interpretation) if raw_interpretation else (None, ())
+    )
     fields = [
         CardField(id="impactKind", value="watch"),
         CardField(id="title", value=news.title),
@@ -221,7 +226,7 @@ def completed_run_to_insight(
             Section(id="whatHappened", body=event_text, evidence=event_evidence),
             Section(
                 id="whyCompany",
-                body=client_analysis_text(interpretation) if interpretation else None,
+                body=interpretation,
                 evidence=evidence("company_fact"),
             ),
             Section(
@@ -231,7 +236,12 @@ def completed_run_to_insight(
                 id="bankPosition", body=text("bank_position"), evidence=evidence("bank_position")
             ),
             Section(id="checkNext", body=hypothesis_checks(draft.hypotheses)),
-            Section(id="limitations", body=client_limitations(conditions, missing, warnings)),
+            Section(
+                id="limitations",
+                body=client_limitations(
+                    conditions, missing, warnings, notes=(*interpretation_notes, *mechanism_notes)
+                ),
+            ),
         ),
         followups=(),
     )

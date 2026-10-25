@@ -12,7 +12,7 @@ from agent.contracts import AgentContext, AnalysisDraft
 from agent.ports import ModelBudgetExceededError
 from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
-from backend.agent_copy import client_analysis_text, client_limitations
+from backend.agent_copy import client_analysis_block, client_limitations
 from backend.agent_insights import insight_for, published_insights
 from backend.feed import as_role, recommendation_item
 from backend.live_prepare import review_event
@@ -89,7 +89,7 @@ class ReviewProgress:
                 continue
             self.emitted.add(section_id)
             await self.buffer.add(
-                {"type": "section", "id": section_id, "body": client_analysis_text(value)}
+                {"type": "section", "id": section_id, "body": client_analysis_block(value)[0]}
             )
 
     async def accept_draft(self, context: AgentContext, draft: AnalysisDraft) -> None:
@@ -109,7 +109,12 @@ def sections_from_draft(context: AgentContext, draft: AnalysisDraft) -> dict[str
         (claim.text for claim in draft.claims if claim.kind == "interpretation"), None
     )
     bank = [claim.text for claim in draft.claims if claim.kind == "bank_position"]
-    mechanism = "\n\n".join(hypothesis.mechanism for hypothesis in draft.hypotheses)
+    mechanism, mechanism_notes = client_analysis_block(
+        "\n\n".join(hypothesis.mechanism for hypothesis in draft.hypotheses)
+    )
+    interpretation, interpretation_notes = (
+        client_analysis_block(interpretation) if interpretation else (None, ())
+    )
     warnings = tuple(
         dict.fromkeys(issue.message for issue in verify_grounding(context, draft).warnings)
     )
@@ -124,11 +129,13 @@ def sections_from_draft(context: AgentContext, draft: AnalysisDraft) -> dict[str
         )
     )
     return {
-        "whyCompany": client_analysis_text(interpretation) if interpretation else None,
-        "impact": client_analysis_text(mechanism) if mechanism else None,
+        "whyCompany": interpretation,
+        "impact": mechanism or None,
         "bankPosition": "\n\n".join(bank) if bank else None,
         "checkNext": hypothesis_checks(draft.hypotheses),
-        "limitations": client_limitations(conditions, missing, warnings),
+        "limitations": client_limitations(
+            conditions, missing, warnings, notes=(*interpretation_notes, *mechanism_notes)
+        ),
     }
 
 
