@@ -1,12 +1,22 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.accounts import clear_users
-from backend.app import app, clear_actions, clear_feedback, clear_marks, clear_profiles
+
+def pytest_configure() -> None:
+    # These API tests clear the store; SQL integration tests use separate *_TEST_DATABASE_URL.
+    if os.environ.get("APP_DATABASE_URL", "").strip():
+        raise pytest.UsageError(
+            "Unset APP_DATABASE_URL before backend tests: they clear the store."
+        )
 
 
 @pytest.fixture
 def client(monkeypatch):
+    from backend.accounts import clear_users
+    from backend.app import app, clear_actions, clear_feedback, clear_marks, clear_profiles
+
     # Existing event/demo API regressions retain their original selection mode.
     # Article pipeline API tests explicitly enable the new default mode.
     monkeypatch.setenv("NEWS_FEED_MODE", "events")
