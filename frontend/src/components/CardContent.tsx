@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { cardFieldsForView, impactLabels, type CardFieldView, type CardSurface } from "../protocol";
 import type { CardField, ImpactKind } from "../types";
+import { NewsTime } from "./NewsTime";
 
 function isImpactKind(value: string): value is ImpactKind {
   return value === "risk" || value === "opportunity" || value === "watch";
@@ -12,7 +13,7 @@ function FieldLine({ field, titleAs }: { field: CardFieldView; titleAs: "h1" | "
     return <span className={`impact impact-${field.value}`}>{label}</span>;
   }
   if (field.role === "time") {
-    return <time>{field.value}</time>;
+    return <NewsTime value={field.value} />;
   }
   if (field.role === "source") {
     return <span className="card-source">{field.value}</span>;

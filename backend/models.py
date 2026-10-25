@@ -4,6 +4,8 @@
 регистром, в JSON — camelCase через alias.
 """
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -85,9 +87,17 @@ class InsightFeed(ApiModel):
     notice: str | None = None
 
 
+class SimilarLink(ApiModel):
+    """Кнопка на похожую новость. Какие id сюда класть, решает рекомендация."""
+
+    insight_id: str = Field(alias="insightId")
+    title: str
+
+
 class Insight(InsightCard):
     sections: tuple[Section, ...]
     followups: tuple[FollowUp, ...]
+    similar: tuple[SimilarLink, ...] = ()
 
 
 class InsightPage(ApiModel):
@@ -155,9 +165,70 @@ class InsightMarks(ApiModel):
     usefulness: tuple[UsefulnessMark, ...] = ()
 
 
+class InsightNote(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    title: str
+    fragments: tuple[str, ...] = ()
+    body: str = ""
+
+
+class NotesOut(ApiModel):
+    notes: tuple[InsightNote, ...] = ()
+
+
+class NoteBodyIn(ApiModel):
+    body: str = ""
+
+
+class GroupItem(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    title: str
+
+
+class NewsGroup(ApiModel):
+    id: str
+    name: str
+    purpose: str = ""
+    items: tuple[GroupItem, ...] = ()
+
+
+class GroupsOut(ApiModel):
+    groups: tuple[NewsGroup, ...] = ()
+
+
+class GroupCreateIn(ApiModel):
+    name: str = ""
+    purpose: str = ""
+
+
+class GroupItemIn(ApiModel):
+    insight_id: str = Field(alias="insightId")
+
+
+class MeetingNote(ApiModel):
+    fragments: tuple[str, ...] = ()
+    body: str = ""
+
+
+class MeetingNews(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    title: str = ""
+    notes: MeetingNote = Field(default_factory=MeetingNote)
+
+
+class MeetingIn(ApiModel):
+    message: str = ""
+    news: tuple[MeetingNews, ...] = ()
+
+
+class MeetingOut(ApiModel):
+    reply: str
+
+
 class HistoryItem(ApiModel):
     insight_id: str = Field(alias="insightId")
     title: str
+    opened_at: datetime | None = Field(default=None, alias="openedAt")
 
 
 class StoredProfile(ApiModel):

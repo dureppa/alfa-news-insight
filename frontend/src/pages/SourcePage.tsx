@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, fetchSource } from "../api";
 import { copy } from "../copy";
+import { BackLink } from "../components/BackLink";
 import { RetryNotice } from "../components/RetryNotice";
 import { SkeletonStack } from "../components/SkeletonStack";
 import type { SourceDocument } from "../types";
@@ -12,6 +13,11 @@ type SourceSnapshot =
 
 export function SourcePage() {
   const { sourceId = "" } = useParams();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const fromState = (location.state as { insightId?: unknown } | null)?.insightId;
+  const insightId =
+    typeof fromState === "string" && fromState ? fromState : (params.get("insightId") ?? "");
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const key = `${sourceId}:${attempt}`;
@@ -41,9 +47,11 @@ export function SourcePage() {
 
   return (
     <main className="page article">
-      <Link className="back" to="/home">
-        {copy.backToCards}
-      </Link>
+      {insightId ? (
+        <BackLink to={`/insights/${insightId}`}>{copy.backToInsight}</BackLink>
+      ) : (
+        <BackLink to="/home">{copy.backToCards}</BackLink>
+      )}
       {!current ? <SkeletonStack heights={["180px"]} label={copy.sourceOpening} /> : null}
       {current?.status === "error" ? (
         <RetryNotice message={current.message} onRetry={() => setAttempt((value) => value + 1)} />

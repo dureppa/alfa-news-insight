@@ -16,11 +16,15 @@ function externalHref(url: string) {
   return null;
 }
 
-function EvidenceLabel({ evidence }: { evidence: Evidence }) {
+function EvidenceLabel({ evidence, insightId }: { evidence: Evidence; insightId?: string }) {
   const url = evidence.url;
   if (!url) return evidence.label;
   if (url.startsWith("/") && !url.startsWith("//")) {
-    return <Link to={url}>{evidence.label}</Link>;
+    return (
+      <Link to={url} state={insightId ? { insightId } : undefined}>
+        {evidence.label}
+      </Link>
+    );
   }
   const href = externalHref(url);
   if (!href) return evidence.label;
@@ -31,8 +35,8 @@ function EvidenceLabel({ evidence }: { evidence: Evidence }) {
   );
 }
 
-export function EvidenceLine({ evidence }: { evidence: Evidence }) {
-  const label: ReactNode = <EvidenceLabel evidence={evidence} />;
+export function EvidenceLine({ evidence, insightId }: { evidence: Evidence; insightId?: string }) {
+  const label: ReactNode = <EvidenceLabel evidence={evidence} insightId={insightId} />;
   return (
     <p className="evidence">
       {label}

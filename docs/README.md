@@ -1,33 +1,52 @@
 # Документация
 
-- [Инкрементальный сбор и диагностика](recommendations/incremental.md) — пятиминутный интервал, HTTP-кеш и ошибки.
-- [Предварительная оценка карточек](recommendations/card-review.md) — авторская разметка 58 пар.
-- [Перенос на сервер](backend/server.md) — архив PostgreSQL и восстановление в новую/пустую БД.
+Актуальная навигация по реализации на 25 октября 2026 года. Начало работы и общий
+запуск — в [корневом README](../README.md). Правила разработки — в [AGENTS.md](../AGENTS.md).
+Описание текущего поведения сверяется с кодом; датированные эксперименты и планы
+не означают, что соответствующая функция включена в вашей установке.
 
-- [Проверка конвейера карточек](recommendations/pipeline-validation.md) — реальные количества, задержки и ограничения качества.
+## Сайт и API
 
-- [Улучшение пользовательского разбора](agent/product-improvements.md) — целостность факта и порядок дальнейших шагов.
+- [Контракт фронтенда](frontend/README.md) — маршруты, поля, две ленты, потоковый разбор, заметки и группы.
+- [Уточнения требований](frontend/requirements.md) — материалы кейса и 74 ответа вебинара, обязательное и рекомендованное.
+- [Бэкенд](backend/README.md) — HTTP API, хранение, режимы данных, подключения и ограничения.
+- [Уточнение выделения](backend/agent.md) — отдельный запрос EXPLAIN и его ошибки.
+- [Архитектура](architecture.md) — компоненты и потоки данных в текущем Compose.
+- [Модель данных](data-model.md) — пять схем PostgreSQL, таблицы и границы модулей.
+- [OpenAPI](openapi.md) — живая схема FastAPI и особенности потокового ответа.
+- [Ручная проверка](verification.md) — актуальный путь `/` → `/business` → `/home` и дополнительные действия.
+- [Автоматические и сквозные проверки](e2e.md) — что запускает `just project-check` и что он не проверяет.
+- [Перенос на сервер](backend/server.md) — архив и восстановление PostgreSQL, volumes и запуск.
 
-- [RAG по блокам PDF](agent/layout-corpus.md) — подключение сверенных областей к агенту и странице источника.
+## Сбор и подбор новостей
 
-- [Координатный слой PDF](pdf/layout.md) — неизменяемые слова/блоки и геометрия поверх сырого результата, с отдельным режимом RAG.
+- [Карта рекомендаций](recommendations/README.md) и [CLI](recommendations/guide.md).
+- [Подготовка коротких карточек](recommendations/local-pipeline.md) — текущий `news-worker` без LLM.
+- [Инкрементальный сбор](recommendations/incremental.md) — интервалы, HTTP-кеш и диагностика.
+- [PDF и веб-статьи](recommendations/pdf-corpus.md) — адаптер готовых PDF, происхождение и архивный поиск.
+- [Эмбеддинги](recommendations/embeddings.md) — локальный энкодер и методы сравнения.
+- Отчёты конкретных прогонов: [проверка конвейера](recommendations/pipeline-validation.md),
+  [оценка карточек](recommendations/card-review.md), [качество извлечения](recommendations/quality.md),
+  [сравнение методов](recommendations/comparison.md), [ранняя проверка](recommendations/validation.md).
 
-- [Общий корпус PDF и веб-статей](recommendations/pdf-corpus.md) — адаптер готового PDF-парсера к подбору новостей, происхождение цитат и архив.
+## Агент и PDF
 
-- [Автоматическая подготовка карточек](recommendations/local-pipeline.md) — сбор каждые пять минут, превью и локальная персонализация без LLM.
-- [Фоновое обновление MVP](backend/background-pipeline.md) — исходный проект; сбор и короткие карточки реализованы отдельным worker.
+- [Карта агента](agent/README.md) — шлюз, исполнение, сохранение, поиск, передача результатов.
+- [Адаптер разбора](agent/insight-adapter.md) — `RunSnapshot` → `Insight` и источники.
+- [Банковский RAG](agent/bank-rag.md), [корпус блоков](agent/layout-corpus.md),
+  [улучшение пользовательского текста](agent/product-improvements.md).
+- [Карта PDF](pdf/README.md) — одиночная и пакетная подготовка, Docker, БД и качество.
+- [Координатный слой](pdf/layout.md) — слова, блоки, геометрия и выбранные области.
 
-- [Сравнение рекомендаций](recommendations/comparison.md) — проверка на новых статьях, результаты пяти методов и найденные ошибки.
-- [Локальные эмбеддинги](recommendations/embeddings.md) — смысловые кандидаты до LLM, гибридное ранжирование и оценка.
-- [Рекомендации](recommendations/README.md) — импорт CSV, новости, правила, CLI, контекст агента и проверки качества.
-- [Фронтенд](frontend/README.md) — как устроены страницы и какой JSON они ждут от карточек и от агента.
-- [Бэкенд](backend/README.md) — API экранов, PostgreSQL, каталог компаний и место подключения агента. Контракт полей по-прежнему на стороне фронтенда.
-- [Банковский RAG](agent/bank-rag.md) — PostgreSQL-поиск по сохранённым PDF и ограничения первого baseline.
-- [Агент](agent/README.md) — план, локальный прогон, критерии VERIFY, LLM API и передача результатов ML-команды. Код модуля: [agent/](../agent/README.md). [Передача карточки](agent/insight-adapter.md), [ТЗ RAG](agent/rag-spec.md).
-- [PDF](pdf/README.md) — подготовка документов, Docker, пакетная обработка, PostgreSQL и качество текста.
-- [Проверка сценария](verification.md) — демо-карточки и путь через страницу знакомства.
-- [Схема](architecture.md), [OpenAPI](openapi.md), [браузерный прогон](e2e.md) — заготовки, содержимого ещё нет. [Модель данных](data-model.md) описывает таблицы `app` и границу со схемой `recommendations`.
+## История и развитие
 
-Файлы сдачи в корне репозитория, не карта полей: [README.md](../README.md), [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES), `compose.yaml` (страницы, API и PostgreSQL), `backend/requirements.lock`, `frontend/package-lock.json`. Хеш замороженной версии туда не подставлен.
+- [Проект фонового обновления](backend/background-pipeline.md) — предложение от 23 октября;
+  текущий worker реализует только часть этого проекта, очереди jobs и пакетного анализа нет.
+- [Дневник интеграции](integration-diary.md) — датированные гипотезы о будущем банковском контуре.
+- [История интеграционных проверок](backend/validation-history.md) — локальные UUID, версии, расходы и ограничения прежних прогонов.
+- [Соглашение о коммитах](commits.md) — формат сообщений и правила проверки изменений.
 
-Перед push и pull request из корня репозитория запускается `just project-check`: линтеры и типы Python и TypeScript, тесты API, агента, страниц и PDF-модуля, а также сборка фронтенда. Агент разработки читает это из `AGENTS.md` в корне.
+Файлы сдачи: [README](../README.md), [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES),
+[compose.yaml](../compose.yaml), `.python-version`, `.nvmrc`,
+`backend/requirements.lock`, `frontend/package-lock.json`, `pdf_ingestion/uv.lock`.
+Новые тематические документы добавляются в профильные папки и их карты.

@@ -17,6 +17,37 @@ export type CompanySearch = {
 export type ProfileVisit = {
   insightId: string;
   title: string;
+  openedAt: string | null;
+};
+
+export type SimilarLink = {
+  insightId: string;
+  title: string;
+};
+
+export type InsightNote = {
+  insightId: string;
+  title: string;
+  fragments: string[];
+  body: string;
+};
+
+export type GroupItem = {
+  insightId: string;
+  title: string;
+};
+
+export type NewsGroup = {
+  id: string;
+  name: string;
+  purpose: string;
+  items: GroupItem[];
+};
+
+export type MeetingNews = {
+  insightId: string;
+  title: string;
+  notes: { fragments: string[]; body: string };
 };
 
 /** Демонстрационный пользователь вкладки. Почты и пароля нет. */
@@ -87,4 +118,5 @@ export type InsightSection = {
 export type Insight = InsightCard & {
   sections: InsightSection[];
   followups: FollowUp[];
+  similar: SimilarLink[];
 };

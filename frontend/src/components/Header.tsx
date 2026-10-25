@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import cat from "../assets/alfa-cat.png";
 import { fetchProfile } from "../api";
+import { companyTitle } from "../companyName";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
+import { MenuButton } from "./SideMenu";
 
 export function Header() {
   const { profile, replaceProfile } = useProfile();
@@ -33,41 +35,40 @@ export function Header() {
 
   return (
     <header className="topbar">
-      <Link className="brand" to="/">
-        <span>{copy.bankMark}</span>
-      </Link>
-      <Link className="brand" to="/home">
-        <span>{copy.brandMark}</span> {copy.brandName}
-      </Link>
-      <div className="avatar-wrap" ref={wrapRef}>
-        <button
-          type="button"
-          className="avatar"
-          aria-label={copy.profileMenu}
-          aria-expanded={open}
-          aria-controls="profile-menu"
-          onClick={() => void toggleMenu()}
-        >
-          <img src={cat} alt="" />
-        </button>
-        {open && profile ? (
-          <div className="profile-menu" id="profile-menu">
-            <section>
-              <h2>{copy.profileInfo}</h2>
-              <p>{profile.name}</p>
-              <p>{profile.companyName ?? copy.profileNoCompany}</p>
-              <p>{profile.directionName}</p>
-            </section>
-            <p className="profile-menu-links">
-              <Link to="/history" onClick={() => setOpen(false)}>
-                {copy.profileHistory}
-              </Link>
-              <Link to="/favorites" onClick={() => setOpen(false)}>
-                {copy.profileFavorites}
-              </Link>
-            </p>
-          </div>
-        ) : null}
+      <div className="topbar-start">
+        <MenuButton />
+        <Link className="brand" to="/business">
+          <span>{copy.bankMark}</span>
+        </Link>
+        <Link className="brand" to="/home">
+          <span>{copy.brandMark}</span> {copy.brandName}
+        </Link>
+      </div>
+      <div className="topbar-end">
+        <div className="avatar-wrap" ref={wrapRef}>
+          <button
+            type="button"
+            className="avatar"
+            aria-label={copy.profileMenu}
+            aria-expanded={open}
+            aria-controls="profile-menu"
+            onClick={() => void toggleMenu()}
+          >
+            <img src={cat} alt="" />
+          </button>
+          {open && profile ? (
+            <div className="profile-menu" id="profile-menu">
+              <section>
+                <h2>{copy.profileInfo}</h2>
+                <p>{profile.name}</p>
+                <p>
+                  {companyTitle(profile.companyName, profile.companyId) || copy.profileNoCompany}
+                </p>
+                <p>{profile.directionName}</p>
+              </section>
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   );

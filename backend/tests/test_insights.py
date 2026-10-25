@@ -97,6 +97,31 @@ def test_feed_returns_cards_page_by_page(client, register):
     assert missing.json() == {"error": "Такой страницы ленты нет."}
 
 
+def test_latest_feed_lists_every_demo_card_from_the_newest_date(client, register):
+    register()
+
+    page = client.get("/api/insights", params={"feed": "latest"})
+    unknown = client.get("/api/insights", params={"feed": "ranked"})
+
+    assert page.status_code == 200
+    body = page.json()
+    assert body["notice"] is None
+    assert [item["id"] for item in body["cards"]] == [
+        "rate",
+        "duty",
+        "esg",
+        "liquidity",
+        "fx",
+        "tender",
+        "energy",
+        "payroll",
+        "logistics",
+        "coverage",
+    ]
+    assert unknown.status_code == 400
+    assert unknown.json() == {"error": "Выберите ленту из списка."}
+
+
 def test_detail_returns_sections_and_followups_for_the_same_card(client, register):
     register()
 
@@ -104,7 +129,8 @@ def test_detail_returns_sections_and_followups_for_the_same_card(client, registe
 
     assert response.status_code == 200
     item = response.json()
-    assert list(item) == ["id", "fields", "sections", "followups"]
+    assert list(item) == ["id", "fields", "sections", "followups", "similar"]
+    assert item["similar"] == []
     assert [section["id"] for section in item["sections"]] == SECTION_IDS
     assert list(item["sections"][0]) == ["id", "body", "evidence"]
     assert list(item["followups"][0]) == ["question", "answer", "evidence"]
@@ -357,16 +383,15 @@ def test_history_records_only_an_opened_insight(client):
 
     assert missing.status_code == 404
     assert opened.status_code == 200
-    assert opened.json()["history"] == [
-        {
-            "insightId": "rate",
-            "title": "Ставка может изменить стоимость уже взятых кредитов",
-        }
-    ]
+    recorded = opened.json()["history"][0]
+    assert recorded["insightId"] == "rate"
+    assert recorded["title"] == "Ставка может изменить стоимость уже взятых кредитов"
+    assert isinstance(recorded["openedAt"], str) and recorded["openedAt"]
     assert saved.json()["favorites"] == [
         {
             "insightId": "rate",
             "title": "Ставка может изменить стоимость уже взятых кредитов",
+            "openedAt": None,
         }
     ]
     assert removed.json()["favorites"] == []

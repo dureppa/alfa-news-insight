@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api";
 import { copy } from "../copy";
+import { GroupAdd } from "./GroupAdd";
+import { NewsTime } from "./NewsTime";
+import { showSideNotice } from "./SideNotice";
 import { useMarks } from "../marks";
 import { cardFieldsForView, impactLabels } from "../protocol";
 import type { CardField, ImpactKind } from "../types";
@@ -13,10 +16,14 @@ export function CardMarks({
   insightId,
   fields,
   children,
+  dismissOnUseless = false,
+  showRating = true,
 }: {
   insightId: string;
   fields?: CardField[];
   children?: ReactNode;
+  dismissOnUseless?: boolean;
+  showRating?: boolean;
 }) {
   const { favorites, usefulness, toggleFavorite, rateNews } = useMarks();
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +47,8 @@ export function CardMarks({
     if (usefulness.has(insightId)) return;
     setError(null);
     try {
-      await rateNews(insightId, useful);
+      await rateNews(insightId, useful, { dismiss: dismissOnUseless && !useful });
+      showSideNotice(useful ? copy.cardUsefulThanks : copy.cardNotUsefulThanks);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);
     }
@@ -74,42 +82,50 @@ export function CardMarks({
             {isImpactKind(badge.value) ? impactLabels[badge.value] : badge.value}
           </span>
         ) : null}
-        {time ? <time>{time.value}</time> : null}
-        <button
-          className="card-icon-button card-top-end"
-          type="button"
-          aria-pressed={saved}
-          aria-label={saved ? copy.cardFavoriteOn : copy.cardFavorite}
-          onClick={() => void onFavorite()}
-        >
-          <StarIcon filled={saved} />
-        </button>
+        {time ? <NewsTime value={time.value} /> : null}
+        <div className="card-top-actions">
+          <button
+            className="card-icon-button"
+            type="button"
+            aria-pressed={saved}
+            aria-label={saved ? copy.cardFavoriteOn : copy.cardFavorite}
+            onClick={() => void onFavorite()}
+          >
+            <StarIcon filled={saved} />
+          </button>
+          <GroupAdd
+            insightId={insightId}
+            title={fields?.find((field) => field.id === "title")?.value ?? ""}
+          />
+        </div>
       </div>
       {children}
       <div className="card-bottom">
-        <IconButton
-          pressed={vote === true}
-          locked={vote !== undefined}
-          label={copy.cardUsefulName}
-          tip={copy.cardUseful}
-          onClick={() => void onRate(true)}
-        >
-          <HeartIcon />
-        </IconButton>
-        <IconButton
-          pressed={vote === false}
-          locked={vote !== undefined}
-          label={copy.cardNotUsefulName}
-          tip={copy.cardNotUseful}
-          onClick={() => void onRate(false)}
-        >
-          <HeartIcon marked />
-        </IconButton>
+        {showRating ? (
+          <IconButton
+            pressed={vote === true}
+            locked={vote !== undefined}
+            label={copy.cardUsefulName}
+            tip={copy.cardUseful}
+            onClick={() => void onRate(true)}
+          >
+            <HeartIcon />
+          </IconButton>
+        ) : null}
+        {showRating ? (
+          <IconButton
+            pressed={vote === false}
+            locked={vote !== undefined}
+            label={copy.cardNotUsefulName}
+            tip={copy.cardNotUseful}
+            onClick={() => void onRate(false)}
+          >
+            <HeartIcon marked />
+          </IconButton>
+        ) : null}
         <IconButton label={copy.cardShare} tip={copy.cardShare} onClick={() => void onShare()}>
           <ShareIcon />
         </IconButton>
-        {vote === true ? <p className="hint">{copy.cardUsefulThanks}</p> : null}
-        {vote === false ? <p className="hint">{copy.cardNotUsefulThanks}</p> : null}
         {copied ? <p className="hint">{copy.cardShareDone}</p> : null}
         {error ? (
           <p className="form-error" role="alert">

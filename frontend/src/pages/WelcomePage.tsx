@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import cat from "../assets/alfa-cat.png";
 import { ApiError, fetchCompanies, fetchOptions } from "../api";
+import { companyChoiceLabel, companyTitle } from "../companyName";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
 import type { CompanyHit, CompanySearch, Option } from "../types";
@@ -89,7 +90,7 @@ export function WelcomePage() {
         companyId: catalog?.ready ? companyId || null : null,
         companyName: catalog?.ready ? null : (picked?.name ?? null),
       });
-      navigate("/home");
+      navigate("/business");
     } catch (reason: unknown) {
       setMessage(reason instanceof ApiError ? reason.message : copy.profileCreateFailed);
       setPending(false);
@@ -102,6 +103,7 @@ export function WelcomePage() {
         <div>
           <h1>{copy.welcomeTitle}</h1>
           <p className="lede">{copy.welcomeLede}</p>
+          <p className="lede">{copy.welcomeHackathon}</p>
           <Button type="button" view="primary" size={48} onClick={onStart}>
             {copy.welcomeStart}
           </Button>
@@ -252,7 +254,9 @@ function CompanyField({
   const needle = query.trim().toLocaleLowerCase("ru");
   const visible = remote
     ? results
-    : options.filter((company) => company.name.toLocaleLowerCase("ru").includes(needle));
+    : options.filter((company) =>
+        `${company.id} ${company.name}`.toLocaleLowerCase("ru").includes(needle),
+      );
   const choices = remote ? results : options;
 
   useEffect(() => {
@@ -268,7 +272,7 @@ function CompanyField({
   }, [query, remote]);
 
   function choose(company: CompanyHit) {
-    setQuery(company.name);
+    setQuery(companyTitle(company.name, company.id) || company.name);
     onChange(company.id);
     onPick?.(company);
     setOpen(false);
@@ -318,7 +322,7 @@ function CompanyField({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(company)}
                 >
-                  {company.name}
+                  {companyChoiceLabel(company.id, company.name)}
                 </button>
               </li>
             ))

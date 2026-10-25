@@ -5,8 +5,11 @@ import { useProfile } from "./profile";
 type MarksValue = {
   favorites: ReadonlySet<string>;
   usefulness: ReadonlyMap<string, boolean>;
+  marksReady: boolean;
+  dismissing: ReadonlySet<string>;
   toggleFavorite: (id: string) => Promise<void>;
-  rateNews: (id: string, useful: boolean) => Promise<void>;
+  rateNews: (id: string, useful: boolean, options?: { dismiss?: boolean }) => Promise<void>;
+  finishDismiss: (id: string) => void;
 };
 
 const MarksContext = createContext<MarksValue | null>(null);
@@ -20,6 +23,8 @@ function MarksStore({ children }: { children: ReactNode }) {
   const { replaceProfile } = useProfile();
   const [favorites, setFavorites] = useState<ReadonlySet<string>>(new Set());
   const [usefulness, setUsefulness] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [marksReady, setMarksReady] = useState(false);
+  const [dismissing, setDismissing] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -31,6 +36,9 @@ function MarksStore({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         // Лента остаётся без отметок, если список ещё не пришёл.
+      })
+      .finally(() => {
+        if (active) setMarksReady(true);
       });
     return () => {
       active = false;
@@ -41,6 +49,16 @@ function MarksStore({ children }: { children: ReactNode }) {
     () => ({
       favorites,
       usefulness,
+      marksReady,
+      dismissing,
+      finishDismiss(id: string) {
+        setDismissing((current) => {
+          if (!current.has(id)) return current;
+          const next = new Set(current);
+          next.delete(id);
+          return next;
+        });
+      },
       async toggleFavorite(id: string) {
         const saved = !favorites.has(id);
         await saveFavorite(id, saved);
@@ -53,16 +71,23 @@ function MarksStore({ children }: { children: ReactNode }) {
           return next;
         });
       },
-      async rateNews(id: string, useful: boolean) {
+      async rateNews(id: string, useful: boolean, options?: { dismiss?: boolean }) {
         await saveUsefulness(id, useful);
         setUsefulness((current) => {
           const next = new Map(current);
           next.set(id, useful);
           return next;
         });
+        if (!useful && options?.dismiss) {
+          setDismissing((current) => {
+            const next = new Set(current);
+            next.add(id);
+            return next;
+          });
+        }
       },
     }),
-    [favorites, replaceProfile, usefulness],
+    [dismissing, favorites, marksReady, replaceProfile, usefulness],
   );
 
   return <MarksContext.Provider value={value}>{children}</MarksContext.Provider>;

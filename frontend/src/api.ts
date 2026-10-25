@@ -6,9 +6,13 @@ import type {
   DemoProfile,
   Evidence,
   FollowUp,
+  GroupItem,
   Insight,
   InsightCard,
+  InsightNote,
   InsightSection,
+  MeetingNews,
+  NewsGroup,
   Option,
   SourceDocument,
 } from "./types";
@@ -35,11 +39,17 @@ export function fetchOptions(): Promise<{ directions: Option[] }> {
   return request("/api/options");
 }
 
-function readVisit(value: unknown): { insightId: string; title: string } | null {
+function readVisit(
+  value: unknown,
+): { insightId: string; title: string; openedAt: string | null } | null {
   if (!value || typeof value !== "object") return null;
-  const visit = value as { insightId?: unknown; title?: unknown };
+  const visit = value as { insightId?: unknown; title?: unknown; openedAt?: unknown };
   if (typeof visit.insightId !== "string" || typeof visit.title !== "string") return null;
-  return { insightId: visit.insightId, title: visit.title };
+  return {
+    insightId: visit.insightId,
+    title: visit.title,
+    openedAt: typeof visit.openedAt === "string" ? visit.openedAt : null,
+  };
 }
 
 function readProfile(value: unknown): DemoProfile {
@@ -225,6 +235,8 @@ function readSourceRegion(value: unknown): SourceDocument["region"] {
   return { bbox, pageWidth: region.pageWidth, pageHeight: region.pageHeight };
 }
 
+export type FeedMode = "relevant" | "latest";
+
 export type FeedLoad = {
   cards: InsightCard[];
   partial: boolean;
@@ -308,8 +320,12 @@ function readFollowUp(value: unknown): FollowUp | null {
   };
 }
 
-export async function fetchInsights(directionId: string, cursor = ""): Promise<FeedLoad> {
-  const params = new URLSearchParams({ directionId });
+export async function fetchInsights(
+  directionId: string,
+  cursor = "",
+  feed: FeedMode = "relevant",
+): Promise<FeedLoad> {
+  const params = new URLSearchParams({ directionId, feed });
   if (cursor) params.set("cursor", cursor);
   const data = await request<unknown>(`/api/insights?${params.toString()}`);
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -352,18 +368,33 @@ export async function fetchInsight(id: string, directionId: string): Promise<Ins
   if (!card) {
     throw new ApiError(copy.insightMissing);
   }
-  const record = data as { sections?: unknown; followups?: unknown };
+  const record = data as { sections?: unknown; followups?: unknown; similar?: unknown };
   if (!Array.isArray(record.sections)) {
     return { partial: true, card, pending: false };
   }
   return {
     partial: false,
-    insight: readFullInsight(card, record.sections, record.followups),
+    insight: readFullInsight(card, record.sections, record.followups, record.similar),
     pending: response.headers.get("X-Analysis") === "pending",
   };
 }
 
-function readFullInsight(card: InsightCard, sections: unknown[], followups: unknown): Insight {
+function readSimilar(value: unknown): Insight["similar"] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const link = item as { insightId?: unknown; title?: unknown };
+    if (typeof link.insightId !== "string" || typeof link.title !== "string") return [];
+    return [{ insightId: link.insightId, title: link.title }];
+  });
+}
+
+function readFullInsight(
+  card: InsightCard,
+  sections: unknown[],
+  followups: unknown,
+  similar: unknown,
+): Insight {
   return {
     ...card,
     sections: sections.flatMap((item) => {
@@ -376,6 +407,7 @@ function readFullInsight(card: InsightCard, sections: unknown[], followups: unkn
           return followUp ? [followUp] : [];
         })
       : [],
+    similar: readSimilar(similar),
   };
 }
 
@@ -462,9 +494,12 @@ function readLiveEvent(part: string): LiveEvent | null {
   if (event.type === "ready") {
     const card = readCard(event.insight);
     if (!card || !event.insight || typeof event.insight !== "object") return null;
-    const record = event.insight as { sections?: unknown; followups?: unknown };
+    const record = event.insight as { sections?: unknown; followups?: unknown; similar?: unknown };
     if (!Array.isArray(record.sections)) return null;
-    return { type: "ready", insight: readFullInsight(card, record.sections, record.followups) };
+    return {
+      type: "ready",
+      insight: readFullInsight(card, record.sections, record.followups, record.similar),
+    };
   }
   return null;
 }
@@ -543,4 +578,158 @@ export function sendInsightAction(
     method: "POST",
     body: JSON.stringify({ actionId, comment }),
   });
+}
+
+function readNote(value: unknown): InsightNote | null {
+  if (!value || typeof value !== "object") return null;
+  const note = value as {
+    insightId?: unknown;
+    title?: unknown;
+    fragments?: unknown;
+    body?: unknown;
+  };
+  if (typeof note.insightId !== "string" || typeof note.title !== "string") return null;
+  const fragments = Array.isArray(note.fragments)
+    ? note.fragments.filter((item): item is string => typeof item === "string")
+    : [];
+  return {
+    insightId: note.insightId,
+    title: note.title,
+    fragments,
+    body: typeof note.body === "string" ? note.body : "",
+  };
+}
+
+export async function fetchNotes(): Promise<InsightNote[]> {
+  const data = await request<unknown>("/api/notes");
+  const notes = (data as { notes?: unknown }).notes;
+  if (!Array.isArray(notes)) throw new ApiError(copy.noteFailed);
+  return notes.flatMap((item) => {
+    const note = readNote(item);
+    return note ? [note] : [];
+  });
+}
+
+export async function addNoteFragment(id: string, fragment: string): Promise<InsightNote> {
+  const note = readNote(
+    await request(`/api/insights/${encodeURIComponent(id)}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ fragment }),
+    }),
+  );
+  if (!note) throw new ApiError(copy.noteFailed);
+  return note;
+}
+
+export async function saveNoteBody(id: string, body: string): Promise<InsightNote> {
+  const note = readNote(
+    await request(`/api/insights/${encodeURIComponent(id)}/notes`, {
+      method: "PUT",
+      body: JSON.stringify({ body }),
+    }),
+  );
+  if (!note) throw new ApiError(copy.noteFailed);
+  return note;
+}
+
+function newsKey(title: string): string {
+  return title.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+}
+
+function uniqueGroupItems(items: GroupItem[]): GroupItem[] {
+  const seenId = new Set<string>();
+  const seenTitle = new Set<string>();
+  return items.filter((item) => {
+    if (seenId.has(item.insightId)) return false;
+    const key = newsKey(item.title);
+    if (key && seenTitle.has(key)) return false;
+    seenId.add(item.insightId);
+    if (key) seenTitle.add(key);
+    return true;
+  });
+}
+
+function readGroup(value: unknown): NewsGroup | null {
+  if (!value || typeof value !== "object") return null;
+  const group = value as { id?: unknown; name?: unknown; purpose?: unknown; items?: unknown };
+  if (
+    typeof group.id !== "string" ||
+    typeof group.name !== "string" ||
+    !Array.isArray(group.items)
+  ) {
+    return null;
+  }
+  return {
+    id: group.id,
+    name: group.name,
+    purpose: typeof group.purpose === "string" ? group.purpose : "",
+    items: uniqueGroupItems(
+      group.items.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const row = item as { insightId?: unknown; title?: unknown };
+        if (typeof row.insightId !== "string" || typeof row.title !== "string") return [];
+        return [{ insightId: row.insightId, title: row.title }];
+      }),
+    ),
+  };
+}
+
+export async function fetchGroups(): Promise<NewsGroup[]> {
+  const data = await request<unknown>("/api/groups");
+  const groups = (data as { groups?: unknown }).groups;
+  if (!Array.isArray(groups)) throw new ApiError(copy.groupFailed);
+  const seen = new Set<string>();
+  return groups.flatMap((item) => {
+    const group = readGroup(item);
+    if (!group || seen.has(group.id)) return [];
+    seen.add(group.id);
+    return [group];
+  });
+}
+
+export async function createGroup(name: string, purpose = ""): Promise<NewsGroup> {
+  const group = readGroup(
+    await request("/api/groups", {
+      method: "POST",
+      body: JSON.stringify({ name, purpose }),
+    }),
+  );
+  if (!group) throw new ApiError(copy.groupFailed);
+  return group;
+}
+
+export async function addGroupItem(groupId: string, insightId: string): Promise<NewsGroup> {
+  const group = readGroup(
+    await request(`/api/groups/${encodeURIComponent(groupId)}/items`, {
+      method: "POST",
+      body: JSON.stringify({ insightId }),
+    }),
+  );
+  if (!group) throw new ApiError(copy.groupFailed);
+  return group;
+}
+
+export async function removeGroupItem(groupId: string, insightId: string): Promise<NewsGroup> {
+  const group = readGroup(
+    await request(
+      `/api/groups/${encodeURIComponent(groupId)}/items/${encodeURIComponent(insightId)}`,
+      { method: "DELETE" },
+    ),
+  );
+  if (!group) throw new ApiError(copy.groupFailed);
+  return group;
+}
+
+export async function requestMeeting(
+  groupId: string,
+  message: string,
+  news: MeetingNews[],
+): Promise<string> {
+  const data = await request<unknown>(`/api/groups/${encodeURIComponent(groupId)}/meeting`, {
+    method: "POST",
+    body: JSON.stringify({ message, news }),
+  });
+  const reply = (data as { reply?: unknown }).reply;
+  if (typeof reply !== "string" || !reply.trim()) throw new ApiError(copy.meetingFailed);
+  return reply;
 }

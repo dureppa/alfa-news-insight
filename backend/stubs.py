@@ -339,8 +339,36 @@ def slice_feed(items: list[Insight], cursor: str) -> tuple[list[Insight], str | 
     return page, next_cursor
 
 
-def insight_page(direction_name: str, cursor: str) -> tuple[list[Insight], str | None] | None:
+_MONTHS = {
+    "января": 1,
+    "февраля": 2,
+    "марта": 3,
+    "апреля": 4,
+    "мая": 5,
+    "июня": 6,
+    "июля": 7,
+    "августа": 8,
+    "сентября": 9,
+    "октября": 10,
+    "ноября": 11,
+    "декабря": 12,
+}
+
+
+def _happened_key(item: Insight) -> tuple[int, int, int, str]:
+    raw = next((field.value for field in item.fields if field.id == "happenedAt"), "")
+    parts = raw.split()
+    if len(parts) == 3 and parts[0].isdigit() and parts[2].isdigit() and parts[1] in _MONTHS:
+        return (int(parts[2]), _MONTHS[parts[1]], int(parts[0]), item.id)
+    return (9999, 12, 31, item.id)
+
+
+def insight_page(
+    direction_name: str, cursor: str, *, newest: bool = False
+) -> tuple[list[Insight], str | None] | None:
     items = [_personalize(item, direction_name) for item in _INSIGHTS]
+    if newest:
+        items = sorted(items, key=_happened_key, reverse=True)
     return slice_feed(items, cursor)
 
 

@@ -66,13 +66,19 @@ def test_cursor_is_bound_to_company_and_role(client, monkeypatch):
     assert response.status_code == 400
 
 
-def test_direct_link_cannot_make_an_event_relevant_to_another_company(client, monkeypatch):
+def test_direct_link_opens_the_catalog_card_without_joining_another_company_feed(
+    client, monkeypatch
+):
     repo, ids = setup_feed(monkeypatch)
     repo.companies["U_OTHER"] = company("U_OTHER", CL_PRODUCT_LOA_MARK="0.0")
     monkeypatch.setattr("backend.app.profile_company", lambda request: ("U_OTHER", "finance"))
+    relevant = get_page(client)
+    shown = [card["id"] for card in relevant["cards"]]
+    assert ids[0] not in shown
     for event_id in (ids[0], ids[-1]):
         detail = client.get(f"/api/insights/{event_id}", params={"directionId": "finance"})
-        assert detail.status_code == 404
+        assert detail.status_code == 200
+        assert detail.json()["id"] == event_id
 
 
 def test_missing_source_is_skipped_and_page_is_filled_without_duplicates(client, monkeypatch):
