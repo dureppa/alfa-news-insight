@@ -150,6 +150,7 @@ def test_actionable_checks_preserve_raw_gaps_sources_and_saved_draft(snapshot: R
     assert draft is not None
     hypothesis = draft.hypotheses[0].model_copy(
         update={
+            "mechanism": "Стоимость финансирования может зависеть от условий пересмотра ставки.",
             "missing_company_fields": (
                 "profile_as_of",
                 "тип ставки и дата пересмотра",
