@@ -252,3 +252,15 @@ def test_roles_only_reorder_the_same_applicable_candidates_and_unknown_role_fail
     assert sets[0] == sets[1] == sets[2]
     with pytest.raises(ValueError):
         service.recommend_articles("U_UNIT", "unknown", as_of=NOW)  # type: ignore[arg-type]
+
+
+def test_article_cursor_rejects_an_updated_company_snapshot() -> None:
+    repo, _, service = article_setup(12)
+    first = service.recommend_articles("U_UNIT", "finance", as_of=NOW)
+    assert first.next_cursor
+    record = repo.companies["U_UNIT"]
+    repo.companies["U_UNIT"] = record.model_copy(
+        update={"source": record.source.model_copy(update={"source_id": "new-company-snapshot"})}
+    )
+    with pytest.raises(InvalidCursorError):
+        service.recommend_articles("U_UNIT", "finance", cursor=first.next_cursor)

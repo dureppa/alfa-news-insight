@@ -11,13 +11,14 @@ from zoneinfo import ZoneInfo
 from pydantic import TypeAdapter
 
 from agent.contracts import AgentContext, AudienceRole, EventContext, SourceFragment
-from recommendations.article_filters import FILTER_VERSION, facet_matches
+from recommendations.article_filters import FILTER_VERSION, facet_strength
 from recommendations.article_models import (
     ArticleQuery,
     ArticleRecommendationResult,
     PreparedArticle,
     RankedArticle,
 )
+from recommendations.article_ordering import order_articles
 from recommendations.encoder import LocalE5Encoder
 from recommendations.models import CompanyRecord
 from recommendations.news import digest
@@ -36,10 +37,10 @@ from recommendations.semantic import SemanticHit, SemanticSearch, VectorCache
 from recommendations.service import AmbiguousProfileError, check_time
 from recommendations.storage import PostgresRepository
 
-ARTICLE_RANKING_VERSION = "article-e5-facts-role-v2:" + FILTER_VERSION
+ARTICLE_RANKING_VERSION = "article-e5-facts-role-v3:" + FILTER_VERSION
 DEFAULT_MIN_SCORE = 0.80  # An initial retrieval cutoff, not a calibrated probability.
 ROLE_PATTERNS: dict[AudienceRole, str] = {
-    "finance": r"ставк|кредит|депозит|ликвид|курс|налог|финанс|расч[её]т|платеж",
+    "finance": r"ставк|кредит|депозит|ликвид|курс|налог|финанс|расч[её]т|платеж|зарплат|мрот|ндфл|эквайр|кассов",
     "management": r"спрос|инвестиц|производств|рынок|развити|выручк|поддержк|проект",
     "risk": r"огранич|запрет|санкц|требован|пошлин|сбой|регулир|штраф",
 }
@@ -54,6 +55,7 @@ class ArticleRepository(SnapshotStore, VectorCache, Protocol):
 class ArticleSnapshot(PageSnapshot):
     result: ArticleRecommendationResult
     window_days: int
+    company_version: str | None = None
 
 
 def article_queries(company: CompanyRecord) -> tuple[ArticleQuery, ...]:
@@ -90,6 +92,40 @@ def article_queries(company: CompanyRecord) -> tuple[ArticleQuery, ...]:
             "Материал близок к теме основного вида деятельности компании по ОКВЭД.",
             ("MAINOKVED_CODE", "MAINOKVED_NAME"),
         )
+        add(
+            f"Изменения налоговых правил, страховых взносов и кассовых требований для бизнеса: {activity}.",
+            "условия бизнеса",
+            "Известен вид деятельности; материал об условиях ведения бизнеса. Налоговый режим и применимость конкретной меры требуют проверки.",
+            ("MAINOKVED_CODE", "MAINOKVED_NAME"),
+        )
+    for field, text, label, explanation in (
+        (
+            "CL_PRODUCT_ZPP_MARK",
+            "Изменения МРОТ, НДФЛ, страховых взносов и правил выплаты заработной платы работодателями.",
+            "зарплатные расходы",
+            "В банковском наборе отмечен зарплатный продукт; материал касается расходов на персонал. Уровень зарплат и конкретный эффект неизвестны.",
+        ),
+        (
+            "CL_PRODUCT_RKO_MARK",
+            "Изменения расчетно-кассового обслуживания предприятий, эквайринга, тарифов СБП и платежей для бизнеса.",
+            "расчеты бизнеса",
+            "В банковском наборе отмечено РКО; материал касается расчетов бизнеса. Используемые платежные сервисы и тарифы требуют проверки.",
+        ),
+        (
+            "CL_PRODUCT_GAR_MARK",
+            "Изменения условий банковских и независимых гарантий для предприятий.",
+            "гарантии",
+            "В банковском наборе отмечена гарантия; условия конкретного обязательства неизвестны.",
+        ),
+        (
+            "FACTORING_MARK",
+            "Изменения условий факторинга и финансирования дебиторской задолженности предприятий.",
+            "факторинг",
+            "В банковском наборе отмечен факторинг; применимость условий требует проверки.",
+        ),
+    ):
+        if company.flags.get(field) is True:
+            add(text, label, explanation, (field,))
     if (
         company.flags.get("CL_PRODUCT_LOA_MARK") is True
         or company.flags.get("CL_PRODUCT_LEA_MARK") is True
@@ -125,7 +161,7 @@ def article_queries(company: CompanyRecord) -> tuple[ArticleQuery, ...]:
                 + ", ".join(company.countries),
                 "внешняя торговля",
                 "Материал близок к теме торговли со странами из сведений ФТС; направление операций неизвестно.",
-                ("FTS_FLAG", "FTS_COUNTRY_NAME"),
+                ("FTS_FLAG", "FTS_COUNTRY_NAME", "MAINOKVED_CODE", "MAINOKVED_NAME"),
             )
     return tuple(result)
 
@@ -189,6 +225,16 @@ class ArticleRecommendationService:
         selected = current_articles(items, now, days, self.semantic.encoder.model_id)
         by_id = {item.article.source.source_id: item for item in selected}
         query_info = {query.text: query for query in queries}
+        strengths = {
+            (query.text, item.article.source.source_id): facet_strength(
+                company,
+                query,
+                item.article.source.text,
+                focus=item.article.source.title + " " + item.card.preview,
+            )
+            for query in queries
+            for item in selected
+        }
         hits = tuple(
             hit
             for query in queries
@@ -208,21 +254,25 @@ class ArticleRecommendationService:
                         ),
                     )
                     for item in selected
-                    if facet_matches(
-                        company, query, item.article.source.title + " " + item.card.preview
-                    )
+                    if strengths[query.text, item.article.source.source_id] > 0
                 ),
                 queries=(query.text,),
             )
         )
         best: dict[str, SemanticHit] = {}
+        matched: dict[str, set[str]] = {}
         for hit in hits:
-            if (
-                hit.document_id not in best
-                or hit.evidence.score > best[hit.document_id].evidence.score
+            if hit.evidence.score < min_score:
+                continue
+            query_text = hit.evidence.query_text or ""
+            matched.setdefault(hit.document_id, set()).add(query_info[query_text].label)
+            previous = best.get(hit.document_id)
+            if previous is None or (strengths[query_text, hit.document_id], hit.evidence.score) > (
+                strengths[previous.evidence.query_text or "", hit.document_id],
+                previous.evidence.score,
             ):
                 best[hit.document_id] = hit
-        candidates: list[tuple[tuple[int, int, float, float, str], RankedArticle]] = []
+        candidates: list[tuple[tuple[int, int, int, int, float, float, str], RankedArticle]] = []
         for hit in best.values():
             if hit.evidence.score < min_score:
                 continue
@@ -249,16 +299,29 @@ class ArticleRecommendationService:
                 rank=0,
                 semantic=hit.evidence,
                 company_reason=query.explanation,
-                company_fact_ids=query.company_fact_ids,
+                company_fact_ids=tuple(
+                    sorted(
+                        {
+                            fact_id
+                            for matched_query in queries
+                            if matched_query.label in matched[hit.document_id]
+                            for fact_id in matched_query.company_fact_ids
+                        }
+                    )
+                ),
                 role_priority=priority,
                 role_reason=reason,
+                connection_strength=strengths[query.text, hit.document_id],
+                matched_facets=tuple(sorted(matched[hit.document_id])),
             )
             published = item.article.source.published_at
             assert published is not None
             # Role only changes order within a 0.05 similarity band after the cutoff.
             key = (
+                -ranked.connection_strength,
                 -math.floor(hit.evidence.score * 20),
                 -priority,
+                -len(ranked.matched_facets),
                 -hit.evidence.score,
                 -published.timestamp(),
                 hit.document_id,
@@ -266,7 +329,10 @@ class ArticleRecommendationService:
             candidates.append((key, ranked))
         candidates.sort(key=lambda item: item[0])
         return tuple(
-            item.model_copy(update={"rank": index}) for index, (_, item) in enumerate(candidates, 1)
+            item.model_copy(update={"rank": index})
+            for index, item in enumerate(
+                order_articles(tuple(item for _, item in candidates), by_id), 1
+            )
         )
 
     def recommend_articles(
@@ -301,6 +367,7 @@ class ArticleRecommendationService:
                 or result.min_score != min_score
                 or result.embedding_model != self.semantic.encoder.model_id
                 or result.ranking_version != ARTICLE_RANKING_VERSION
+                or saved.company_version != self._company(company_id).source.source_id
                 or (as_of is not None and check_time(as_of) != result.as_of)
             ):
                 raise InvalidCursorError("Article feed parameters changed")
@@ -334,6 +401,7 @@ class ArticleRecommendationService:
                         expires_at=utcnow() + SNAPSHOT_TTL,
                         result=result,
                         window_days=window_days,
+                        company_version=self._company(company_id).source.source_id,
                     ),
                     "art1",
                 )
