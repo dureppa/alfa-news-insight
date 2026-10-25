@@ -12,6 +12,7 @@ from recommendations.quality_pilot import (
     JudgmentBatch,
     PilotArticle,
     PilotCase,
+    PilotValidationError,
     cache_key,
     evaluate,
     ranking_metrics,
@@ -99,14 +100,14 @@ def test_specific_actionable_news_precedes_macro_and_role_does_not_rescue_irrele
 
 
 @pytest.mark.parametrize(
-    "field,value",
+    "field,value,code",
     [
-        ("article_quote", "Несуществующая цитата"),
-        ("company_fact_ids", ("other-company:fact",)),
-        ("source_id", "unknown"),
+        ("article_quote", "Несуществующая цитата", "article_quote"),
+        ("company_fact_ids", ("other-company:fact",), "company_facts"),
+        ("source_id", "unknown", "candidate_pool"),
     ],
 )
-def test_unverified_batch_is_rejected(field: str, value: object) -> None:
+def test_unverified_batch_is_rejected(field: str, value: object, code: str) -> None:
     original = batch()
     altered = original.model_copy(
         update={
@@ -116,8 +117,9 @@ def test_unverified_batch_is_rejected(field: str, value: object) -> None:
             )
         }
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(PilotValidationError) as error:
         validated_order(case(), altered)
+    assert error.value.code == code
 
 
 def test_duplicate_or_missing_candidates_are_rejected() -> None:
@@ -191,3 +193,33 @@ def test_failed_validation_is_not_cached_and_has_no_hidden_retry(tmp_path: Path)
     asyncio.run(evaluate((case(),), judge, tmp_path / "result.json", 1, cache))
     assert judge.calls == 1 and not list(cache.glob("*.json"))
     assert json.loads((tmp_path / "result.json").read_text())["cases"][0]["state"] == "failed"
+
+
+def test_rejected_judgments_are_preserved_with_a_diagnostic_code_without_a_retry(
+    tmp_path: Path,
+) -> None:
+    original = batch()
+    rejected = original.model_copy(
+        update={
+            "judgments": (
+                original.judgments[0].model_copy(update={"article_quote": "invented"}),
+                *original.judgments[1:],
+            )
+        }
+    )
+
+    class BadQuoteJudge:
+        calls = 0
+
+        async def review(self, value: PilotCase) -> JudgmentBatch:
+            self.calls += 1
+            return rejected
+
+    judge = BadQuoteJudge()
+    cache = tmp_path / "cache"
+    asyncio.run(evaluate((case(),), judge, tmp_path / "result.json", 1, cache))
+    row = json.loads((tmp_path / "result.json").read_text())["cases"][0]
+    assert judge.calls == 1 and not list(cache.glob("*.json"))
+    assert row["state"] == "failed" and row["error_code"] == "article_quote"
+    assert row["rejected_judgments"] == rejected.model_dump(mode="json")
+    assert "proposed" not in row and "proposed_metrics" not in row

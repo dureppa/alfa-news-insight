@@ -7,7 +7,7 @@ import json
 import math
 from pathlib import Path
 from time import perf_counter
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -81,6 +81,15 @@ class JudgmentBatch(AgentModel):
     judgments: tuple[Judgment, ...]
 
 
+class PilotValidationError(ValueError):
+    def __init__(
+        self,
+        code: Literal["candidate_pool", "irrelevant_mechanism", "company_facts", "article_quote"],
+    ) -> None:
+        self.code = code
+        super().__init__(code)
+
+
 class Judge(Protocol):
     async def review(self, case: PilotCase) -> JudgmentBatch: ...
 
@@ -128,19 +137,19 @@ def validated_order(case: PilotCase, batch: JudgmentBatch) -> tuple[str, ...]:
     articles = {a.source_id: a for a in case.articles}
     ids = [j.source_id for j in batch.judgments]
     if len(set(ids)) != len(ids) or set(ids) != set(articles):
-        raise ValueError("Judge must cover exactly the candidate pool")
+        raise PilotValidationError("candidate_pool")
     facts = {f.id for f in case.company.facts}
     for item in batch.judgments:
         if item.relevance == 0:
             if item.company_fact_ids or item.article_quote or item.specificity:
-                raise ValueError("Irrelevant item cannot claim a company mechanism")
+                raise PilotValidationError("irrelevant_mechanism")
+        elif not item.company_fact_ids or not set(item.company_fact_ids) <= facts:
+            raise PilotValidationError("company_facts")
         elif (
-            not item.company_fact_ids
-            or not set(item.company_fact_ids) <= facts
-            or not item.article_quote.strip()
+            not item.article_quote.strip()
             or item.article_quote not in articles[item.source_id].text
         ):
-            raise ValueError("Company facts or exact source quote are missing")
+            raise PilotValidationError("article_quote")
     # Context remains eligible but cannot outrank a grounded, specific mechanism.
     eligible = [j for j in batch.judgments if j.relevance > 0]
     eligible.sort(
@@ -221,6 +230,7 @@ async def evaluate(
         cache_path = cache_dir / (cache_key(case) + ".json") if cache_dir else None
         cached = cache_path is not None and cache_path.exists()
         if cached or calls < max_calls:
+            batch: JudgmentBatch | None = None
             try:
                 if cached and cache_path is not None:
                     batch = JudgmentBatch.model_validate_json(cache_path.read_text())
@@ -246,6 +256,11 @@ async def evaluate(
             except ModelBudgetExceededError:
                 row.update(state="gateway_budget_exceeded")
                 max_calls = 0
+            except PilotValidationError as error:
+                row.update(state="failed", error_type=type(error).__name__, error_code=error.code)
+                if batch is not None:
+                    # Local private artifact only; never treat rejected evidence as accepted output.
+                    row["rejected_judgments"] = batch.model_dump()
             except Exception as error:
                 row.update(state="failed", error_type=type(error).__name__)
         row["elapsed_ms"] = round((perf_counter() - started) * 1000)
