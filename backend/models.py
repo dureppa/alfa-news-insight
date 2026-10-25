@@ -39,6 +39,13 @@ class Evidence(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     url: str | None = None
+    original_url: str | None = Field(
+        default=None, alias="originalUrl", exclude_if=lambda value: value is None
+    )
+    source_name: str | None = Field(
+        default=None, alias="sourceName", exclude_if=lambda value: value is None
+    )
+    quote: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class SourceRegion(ApiModel):
@@ -55,6 +62,9 @@ class SourceDocument(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     excerpt: str | None = None
+    original_url: str | None = Field(
+        default=None, alias="originalUrl", exclude_if=lambda value: value is None
+    )
     quality_warnings: tuple[str, ...] = Field(
         default=(), alias="qualityWarnings", exclude_if=lambda value: not value
     )
@@ -180,11 +190,24 @@ class InsightNote(ApiModel):
     body: str = ""
 
 
+class PersonalNote(ApiModel):
+    id: str
+    insight_id: None = Field(default=None, alias="insightId")
+    title: str
+    fragments: tuple[str, ...] = ()
+    body: str = ""
+
+
 class NotesOut(ApiModel):
-    notes: tuple[InsightNote, ...] = ()
+    notes: tuple[InsightNote | PersonalNote, ...] = ()
 
 
 class NoteBodyIn(ApiModel):
+    body: str = ""
+
+
+class PersonalNoteIn(ApiModel):
+    title: str
     body: str = ""
 
 

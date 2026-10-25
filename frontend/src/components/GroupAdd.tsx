@@ -4,6 +4,7 @@ import { addGroupItem, ApiError, createGroup, fetchGroups, removeGroupItem } fro
 import { copy } from "../copy";
 import type { GroupItem, NewsGroup } from "../types";
 import { showSideNotice } from "./SideNotice";
+import { GroupCreateDialog } from "./GroupCreateDialog";
 
 function newsKey(title: string): string {
   return title.trim().toLocaleLowerCase().replace(/\s+/g, " ");
@@ -22,6 +23,7 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
   const [purpose, setPurpose] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [creating, setCreating] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: 8, top: 8, maxHeight: 400 });
@@ -54,7 +56,7 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
   }, [open, groups.length, error]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || creating) return;
     function outside(event: PointerEvent) {
       if (!(event.target instanceof Node)) return;
       if (anchorRef.current?.contains(event.target) || menuRef.current?.contains(event.target))
@@ -72,7 +74,7 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, creating]);
 
   function remember(group: NewsGroup) {
     setGroups((current) => {
@@ -126,15 +128,25 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
     if (!trimmed || pending) return;
     setError(null);
     setPending(true);
+    let created = false;
     try {
       const group = await createGroup(trimmed, purpose.trim());
+      created = true;
+      remember(group);
+      setCreating(false);
+      setName("");
+      setPurpose("");
       const updated = await addGroupItem(group.id, insightId);
       remember(updated);
       showSideNotice(copy.groupSaved(group.name));
-      setName("");
-      setPurpose("");
     } catch (reason: unknown) {
-      setError(reason instanceof ApiError ? reason.message : copy.groupFailed);
+      setError(
+        created
+          ? copy.groupCreatedWithoutNews
+          : reason instanceof ApiError
+            ? reason.message
+            : copy.groupCreateFailed,
+      );
     } finally {
       setPending(false);
     }
@@ -161,7 +173,7 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
               aria-label={copy.groupAdd}
               style={position}
             >
-              {error ? (
+              {error && !creating ? (
                 <p className="form-error" role="alert">
                   {error}
                 </p>
@@ -182,33 +194,76 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
                   </button>
                 );
               })}
-              <form
-                className="group-menu-create"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void create();
+              <button
+                className="group-menu-create-trigger"
+                type="button"
+                disabled={pending}
+                aria-haspopup="dialog"
+                aria-expanded={creating}
+                onClick={() => {
+                  setError(null);
+                  setCreating(true);
                 }}
               >
-                <input
-                  aria-label={copy.groupName}
-                  value={name}
-                  placeholder={copy.groupName}
-                  onChange={(event) => setName(event.target.value)}
-                />
-                <textarea
-                  aria-label={copy.groupPurpose}
-                  value={purpose}
-                  placeholder={copy.groupPurpose}
-                  onChange={(event) => setPurpose(event.target.value)}
-                />
-                <button className="group-menu-submit" type="submit" disabled={pending}>
-                  {copy.groupCreate}
-                </button>
-              </form>
+                <GroupCreateIcon />
+                <span>{copy.groupCreate}</span>
+                <span className="group-menu-create-arrow" aria-hidden="true">
+                  ›
+                </span>
+              </button>
             </div>,
             document.body,
           )
         : null}
+      {creating ? (
+        <GroupCreateDialog
+          placement="right"
+          title={copy.groupCreate}
+          pending={pending}
+          onClose={() => {
+            setCreating(false);
+            setError(null);
+          }}
+        >
+          <form
+            className="group-create-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create();
+            }}
+          >
+            <label>
+              {copy.groupName}
+              <input
+                value={name}
+                placeholder={copy.groupName}
+                required
+                maxLength={80}
+                disabled={pending}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label>
+              {copy.groupPurpose}
+              <textarea
+                value={purpose}
+                placeholder={copy.groupPurpose}
+                maxLength={400}
+                disabled={pending}
+                onChange={(event) => setPurpose(event.target.value)}
+              />
+            </label>
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <button type="submit" disabled={pending || !name.trim()}>
+              {copy.groupCreate}
+            </button>
+          </form>
+        </GroupCreateDialog>
+      ) : null}
     </div>
   );
 }
@@ -229,6 +284,27 @@ function CheckMark({ on }: { on: boolean }) {
         </svg>
       ) : null}
     </span>
+  );
+}
+
+function GroupCreateIcon() {
+  return (
+    <svg className="card-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 10v7M8.5 13.5h7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

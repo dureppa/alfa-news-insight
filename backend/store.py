@@ -15,6 +15,7 @@ from backend.models import (
     InsightMarks,
     InsightNote,
     NewsGroup,
+    PersonalNote,
     StoredProfile,
     UsefulnessMark,
     UsefulnessRecord,
@@ -106,6 +107,7 @@ class MemoryStore:
         self._history: dict[str, list[HistoryItem]] = {}
         self._service_ratings: list[tuple[str, int]] = []
         self._notes: dict[str, dict[str, InsightNote]] = {}
+        self._personal_notes: dict[str, dict[str, PersonalNote]] = {}
         self._groups: dict[str, list[NewsGroup]] = {}
 
     def clear_feedback(self) -> None:
@@ -123,6 +125,7 @@ class MemoryStore:
         self._history.clear()
         self._service_ratings.clear()
         self._notes.clear()
+        self._personal_notes.clear()
         self._groups.clear()
 
     def feedback_items(self) -> list[FeedbackRecord]:
@@ -191,8 +194,28 @@ class MemoryStore:
     def add_service_rating(self, profile_id: str, stars: int) -> None:
         self._service_ratings.append((profile_id, stars))
 
-    def notes(self, profile_id: str) -> list[InsightNote]:
-        return [_editable_note(note) for note in self._notes.get(profile_id, {}).values()]
+    def notes(self, profile_id: str) -> list[InsightNote | PersonalNote]:
+        return [
+            *reversed(tuple(self._personal_notes.get(profile_id, {}).values())),
+            *(_editable_note(note) for note in self._notes.get(profile_id, {}).values()),
+        ]
+
+    def create_personal_note(
+        self, profile_id: str, note_id: str, title: str, body: str
+    ) -> PersonalNote:
+        note = PersonalNote(id=note_id, title=title, body=body)
+        self._personal_notes.setdefault(profile_id, {})[note_id] = note
+        return note
+
+    def update_personal_note(
+        self, profile_id: str, note_id: str, title: str, body: str
+    ) -> PersonalNote | None:
+        bucket = self._personal_notes.get(profile_id, {})
+        if note_id not in bucket:
+            return None
+        note = PersonalNote(id=note_id, title=title, body=body)
+        bucket[note_id] = note
+        return note
 
     def add_note_fragment(
         self, profile_id: str, insight_id: str, title: str, fragment: str
@@ -235,6 +258,17 @@ class MemoryStore:
         group = NewsGroup(id=group_id, name=name, purpose=purpose)
         self._groups.setdefault(profile_id, []).append(group)
         return group
+
+    def update_group(
+        self, profile_id: str, group_id: str, name: str, purpose: str
+    ) -> NewsGroup | None:
+        groups = self._groups.get(profile_id, [])
+        for index, group in enumerate(groups):
+            if group.id == group_id:
+                updated = group.model_copy(update={"name": name, "purpose": purpose})
+                groups[index] = updated
+                return updated
+        return None
 
     def add_group_item(
         self, profile_id: str, group_id: str, insight_id: str, title: str
@@ -478,7 +512,7 @@ class PostgresStore:
                 (profile_id, stars),
             )
 
-    def notes(self, profile_id: str) -> list[InsightNote]:
+    def notes(self, profile_id: str) -> list[InsightNote | PersonalNote]:
         with connect() as connection:
             rows = connection.execute(
                 "SELECT insight_id, title, body FROM app.notes "
@@ -490,20 +524,52 @@ class PostgresStore:
                 "WHERE profile_id = %s ORDER BY insight_id, position",
                 (profile_id,),
             ).fetchall()
+            personal = connection.execute(
+                "SELECT id, title, body FROM app.personal_notes "
+                "WHERE profile_id = %s ORDER BY created_at DESC, id",
+                (profile_id,),
+            ).fetchall()
         grouped: dict[str, list[str]] = {}
         for insight_id, fragment in fragments:
             grouped.setdefault(str(insight_id), []).append(str(fragment))
         return [
-            _editable_note(
-                InsightNote(
-                    insight_id=str(row[0]),
-                    title=str(row[1]),
-                    body=str(row[2]),
-                    fragments=tuple(grouped.get(str(row[0]), ())),
+            *(
+                PersonalNote(id=str(row[0]), title=str(row[1]), body=str(row[2]))
+                for row in personal
+            ),
+            *(
+                _editable_note(
+                    InsightNote(
+                        insight_id=str(row[0]),
+                        title=str(row[1]),
+                        body=str(row[2]),
+                        fragments=tuple(grouped.get(str(row[0]), ())),
+                    )
                 )
-            )
-            for row in rows
+                for row in rows
+            ),
         ]
+
+    def create_personal_note(
+        self, profile_id: str, note_id: str, title: str, body: str
+    ) -> PersonalNote:
+        with connect() as connection:
+            connection.execute(
+                "INSERT INTO app.personal_notes (id, profile_id, title, body) VALUES (%s, %s, %s, %s)",
+                (note_id, profile_id, title, body),
+            )
+        return PersonalNote(id=note_id, title=title, body=body)
+
+    def update_personal_note(
+        self, profile_id: str, note_id: str, title: str, body: str
+    ) -> PersonalNote | None:
+        with connect() as connection:
+            row = connection.execute(
+                "UPDATE app.personal_notes SET title = %s, body = %s "
+                "WHERE profile_id = %s AND id = %s RETURNING id",
+                (title, body, profile_id, note_id),
+            ).fetchone()
+        return PersonalNote(id=note_id, title=title, body=body) if row else None
 
     def add_note_fragment(
         self, profile_id: str, insight_id: str, title: str, fragment: str
@@ -564,7 +630,7 @@ class PostgresStore:
 
     def _note(self, profile_id: str, insight_id: str) -> InsightNote | None:
         for note in self.notes(profile_id):
-            if note.insight_id == insight_id:
+            if isinstance(note, InsightNote) and note.insight_id == insight_id:
                 return note
         return None
 
@@ -615,6 +681,17 @@ class PostgresStore:
                 (group_id, profile_id, name, purpose),
             )
         return NewsGroup(id=group_id, name=name, purpose=purpose)
+
+    def update_group(
+        self, profile_id: str, group_id: str, name: str, purpose: str
+    ) -> NewsGroup | None:
+        with connect() as connection:
+            updated = connection.execute(
+                "UPDATE app.news_groups SET name = %s, purpose = %s "
+                "WHERE id = %s AND profile_id = %s RETURNING id",
+                (name, purpose, group_id, profile_id),
+            ).fetchone()
+        return self.get_group(profile_id, group_id) if updated is not None else None
 
     def add_group_item(
         self, profile_id: str, group_id: str, insight_id: str, title: str

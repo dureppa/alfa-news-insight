@@ -29,6 +29,7 @@ from backend.feed import (
     recommendation_page,
 )
 from backend.models import Insight, InsightPage, SourceDocument
+from backend.source_links import public_source_url
 from backend.stubs import FEED_PAGE_SIZE
 from recommendations.models import SourceRecord
 from recommendations.pagination import (
@@ -115,13 +116,14 @@ def project_snapshot(
                 if isinstance(record.published_at, datetime)
                 else record.published_at
             )
-            url = record.url if record.url and record.url.startswith("https://") else None
+            url = public_source_url(record.url)
             catalogue[source_id] = SourceMetadata(
                 source_id=record.source_id,
                 title=record.title,
                 kind=record.kind,
                 published_at=published,
                 url=url,
+                is_pdf=not isinstance(record, SourceRecord) or record.pdf is not None,
             )
         bundle = completed_run_to_insight(
             snapshot,

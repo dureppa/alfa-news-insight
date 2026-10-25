@@ -14,6 +14,7 @@ import type {
   MeetingNews,
   NewsGroup,
   Option,
+  PersonalNote,
   SourceDocument,
 } from "./types";
 
@@ -188,6 +189,7 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt?: unknown;
     page?: unknown;
     excerpt?: unknown;
+    originalUrl?: unknown;
     qualityWarnings?: unknown;
     region?: unknown;
   };
@@ -200,6 +202,7 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt: typeof source.publishedAt === "string" ? source.publishedAt : null,
     page: typeof source.page === "number" ? source.page : null,
     excerpt: typeof source.excerpt === "string" && source.excerpt ? source.excerpt : null,
+    originalUrl: typeof source.originalUrl === "string" ? source.originalUrl : null,
     region: readSourceRegion(source.region),
     qualityWarnings: Array.isArray(source.qualityWarnings)
       ? source.qualityWarnings.filter((warning): warning is string => typeof warning === "string")
@@ -246,7 +249,7 @@ export type FeedLoad = {
 
 export type InsightLoad =
   | { partial: true; card: InsightCard; pending: false }
-  | { partial: false; insight: Insight; pending: boolean };
+  | { partial: false; insight: Insight; pending: boolean; preview: boolean };
 
 export type LivePhase = "preparing" | "analyzing" | "verifying";
 
@@ -287,6 +290,9 @@ function readEvidence(value: unknown): Evidence | null {
     publishedAt?: unknown;
     page?: unknown;
     url?: unknown;
+    originalUrl?: unknown;
+    sourceName?: unknown;
+    quote?: unknown;
   };
   if (typeof evidence.label !== "string") return null;
   return {
@@ -294,6 +300,9 @@ function readEvidence(value: unknown): Evidence | null {
     publishedAt: typeof evidence.publishedAt === "string" ? evidence.publishedAt : null,
     page: typeof evidence.page === "number" ? evidence.page : null,
     url: typeof evidence.url === "string" ? evidence.url : null,
+    originalUrl: typeof evidence.originalUrl === "string" ? evidence.originalUrl : null,
+    sourceName: typeof evidence.sourceName === "string" ? evidence.sourceName : null,
+    quote: typeof evidence.quote === "string" ? evidence.quote : null,
   };
 }
 
@@ -379,6 +388,7 @@ export async function fetchInsight(id: string, directionId: string): Promise<Ins
     partial: false,
     insight: readFullInsight(card, record.sections, record.followups, record.similar),
     pending: response.headers.get("X-Analysis") === "pending",
+    preview: response.headers.get("X-Analysis") === "preview",
   };
 }
 
@@ -593,21 +603,25 @@ export function sendInsightAction(
 function readNote(value: unknown): InsightNote | null {
   if (!value || typeof value !== "object") return null;
   const note = value as {
+    id?: unknown;
     insightId?: unknown;
     title?: unknown;
     fragments?: unknown;
     body?: unknown;
   };
-  if (typeof note.insightId !== "string" || typeof note.title !== "string") return null;
+  if (typeof note.title !== "string") return null;
   const fragments = Array.isArray(note.fragments)
     ? note.fragments.filter((item): item is string => typeof item === "string")
     : [];
-  return {
-    insightId: note.insightId,
+  const content = {
     title: note.title,
     fragments,
     body: typeof note.body === "string" ? note.body : "",
   };
+  if (note.insightId === null && typeof note.id === "string" && note.id) {
+    return { ...content, id: note.id, insightId: null };
+  }
+  return typeof note.insightId === "string" ? { ...content, insightId: note.insightId } : null;
 }
 
 export async function fetchNotes(): Promise<InsightNote[]> {
@@ -618,6 +632,32 @@ export async function fetchNotes(): Promise<InsightNote[]> {
     const note = readNote(item);
     return note ? [note] : [];
   });
+}
+
+export async function createPersonalNote(title: string): Promise<PersonalNote> {
+  const note = readNote(
+    await request("/api/notes", {
+      method: "POST",
+      body: JSON.stringify({ title, body: "" }),
+    }),
+  );
+  if (!note || note.insightId !== null) throw new ApiError(copy.noteFailed);
+  return note;
+}
+
+export async function savePersonalNote(
+  id: string,
+  title: string,
+  body: string,
+): Promise<PersonalNote> {
+  const note = readNote(
+    await request(`/api/notes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ title, body }),
+    }),
+  );
+  if (!note || note.insightId !== null) throw new ApiError(copy.noteFailed);
+  return note;
 }
 
 export async function addNoteFragment(id: string, fragment: string): Promise<InsightNote> {
@@ -705,6 +745,17 @@ export async function createGroup(name: string, purpose = ""): Promise<NewsGroup
     }),
   );
   if (!group) throw new ApiError(copy.groupFailed);
+  return group;
+}
+
+export async function updateGroup(id: string, name: string, purpose: string): Promise<NewsGroup> {
+  const group = readGroup(
+    await request(`/api/groups/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ name, purpose }),
+    }),
+  );
+  if (!group) throw new ApiError(copy.groupUpdateFailed);
   return group;
 }
 

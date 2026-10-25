@@ -19,7 +19,7 @@ JSON использует camelCase через alias, поля Python — snake_
 Рабочий интерфейс создаёт демонстрационный профиль через `/api/profile`.
 
 SSE `GET /api/insights/{id}/live` имеет `response_model=None`:
-JSON-события и `X-Analysis: pending` описаны в [контракте UI](frontend/README.md).
+JSON-события и `X-Analysis: pending` / `ready` / `preview` описаны в [контракте UI](frontend/README.md).
 OpenAPI также не заменяет описание прикладных JSON-ошибок `{"error": "..."}`,
 частичного чтения ответов клиентом и встроенных ограничений прототипа.
 

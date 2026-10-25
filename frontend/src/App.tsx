@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Header } from "./components/Header";
 import { NotesProvider } from "./components/NotesDrawer";
@@ -23,18 +22,6 @@ import { copy } from "./copy";
 
 function AppShell() {
   const location = useLocation();
-  useEffect(() => {
-    const header = document.querySelector(".topbar");
-    if (!(header instanceof HTMLElement)) return;
-    const apply = () => {
-      document.documentElement.style.setProperty("--topbar-height", `${header.offsetHeight}px`);
-    };
-    apply();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(apply);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
   return (
     <SideMenuProvider>
       <NotesProvider>

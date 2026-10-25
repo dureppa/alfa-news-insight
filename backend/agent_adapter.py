@@ -12,12 +12,13 @@ from uuid import UUID
 
 from pydantic import field_validator
 
-from agent.contracts import AgentModel, AudienceRole, NonBlank
+from agent.contracts import AgentModel, AudienceRole, Citation, NonBlank
 from agent.publication_checks import publication_checks
 from agent.run_records import RunSnapshot
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_text, client_limitations
 from backend.models import CardField, Evidence, Insight, Section, SourceDocument, SourceRegion
+from backend.source_links import public_source_url, publication_name
 
 
 class SourceMetadata(AgentModel):
@@ -28,14 +29,13 @@ class SourceMetadata(AgentModel):
     kind: Literal["news", "company_csv", "bank_document"]
     published_at: date | None = None
     url: str | None = None
+    is_pdf: bool = False
 
     @field_validator("url")
     @classmethod
     def validate_url(cls, value: str | None) -> str | None:
-        if value is not None:
-            parts = urlsplit(value)
-            if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
-                raise ValueError("Source URL must be HTTPS without credentials")
+        if value is not None and public_source_url(value) is None:
+            raise ValueError("Source URL must be HTTP(S) without credentials")
         return value
 
 
@@ -110,6 +110,7 @@ def completed_run_to_insight(
                 published_at=published_at.isoformat() if published_at else None,
                 page=fragment.page,
                 excerpt=fragment.text,
+                original_url=metadata.url if metadata.kind != "company_csv" else None,
                 quality_warnings=fragment.quality_warnings,
                 region=SourceRegion(
                     bbox=fragment.origin.bbox,
@@ -144,6 +145,27 @@ def completed_run_to_insight(
         title = documents[fragment_id].title
         return "Банковский обзор" if title.casefold().endswith(".pdf") else title
 
+    def citation_evidence(citation: Citation) -> Evidence:
+        fragment = fragments[citation.evidence_id]
+        metadata = sources[fragment.source_id]
+        document = documents[citation.evidence_id]
+        pdf = (
+            metadata.is_pdf
+            or fragment.page is not None
+            or fragment.origin is not None
+            or urlsplit(metadata.url or "").path.lower().endswith(".pdf")
+        )
+        original_url = metadata.url if metadata.kind == "news" and not pdf else None
+        return Evidence(
+            label=evidence_label(citation.evidence_id),
+            published_at=document.published_at,
+            page=document.page,
+            url=f"/sources/{document.id}",
+            original_url=original_url,
+            source_name=publication_name(original_url) if original_url else None,
+            quote=citation.quote,
+        )
+
     def evidence(kind: str, *, prefer_bank: bool = False) -> Evidence | None:
         claim = next((claim for claim in draft.claims if claim.kind == kind), None)
         if claim is None:
@@ -158,13 +180,7 @@ def completed_run_to_insight(
                 ),
                 citation,
             )
-        document = documents[citation.evidence_id]
-        return Evidence(
-            label=evidence_label(citation.evidence_id),
-            published_at=document.published_at,
-            page=document.page,
-            url=f"/sources/{document.id}",
-        )
+        return citation_evidence(citation)
 
     def text(kind: str) -> str | None:
         claims = [claim.text for claim in draft.claims if claim.kind == kind]
@@ -187,13 +203,7 @@ def completed_run_to_insight(
     event_text = headline_citation.quote if headline_citation else text("event_fact")
     event_evidence = evidence("event_fact")
     if headline_citation is not None:
-        document = documents[headline_citation.evidence_id]
-        event_evidence = Evidence(
-            label=evidence_label(headline_citation.evidence_id),
-            published_at=document.published_at,
-            page=document.page,
-            url=f"/sources/{document.id}",
-        )
+        event_evidence = citation_evidence(headline_citation)
 
     mechanisms = client_analysis_text("\n\n".join(h.mechanism for h in draft.hypotheses))
     missing = tuple(
