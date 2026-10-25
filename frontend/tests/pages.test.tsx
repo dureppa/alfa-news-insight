@@ -1950,3 +1950,74 @@ it("discards streamed draft and stops spinners if verification fails", async () 
   expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
   expect(screen.getByText("Регулятор повысил ставку.")).toBeInTheDocument();
 });
+
+it.each([
+  ["insufficient_data", "Недостаточно данных"],
+  ["not_relevant", "Связь с компанией не подтверждена"],
+])("shows semantic outcome %s without retry or stale draft", async (status, title) => {
+  let streamCalls = 0;
+  installFetch(async (path: string) => {
+    if (route(path) === "/api/me") return json(user);
+    if (route(path) === "/api/insights/rate/live") {
+      streamCalls += 1;
+      const frames = [
+        { type: "phase", phase: "analyzing" },
+        { type: "section", id: "impact", body: "Непроверенное влияние." },
+        { type: "phase", phase: "verifying" },
+        { type: "unavailable", status },
+        // A semantic outcome is final even if a stale frame follows it.
+        { type: "error", message: "Не показывать эту ошибку." },
+      ];
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                frames.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+              ),
+            );
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    }
+    if (route(path) === "/api/insights/rate")
+      return new Response(
+        JSON.stringify({
+          ...detail,
+          sections: detail.sections.map((section) =>
+            section.id === "whatHappened"
+              ? {
+                  ...section,
+                  evidence: { label: "Источник события", url: "https://example.com/original" },
+                }
+              : section,
+          ),
+        }),
+        {
+          headers: { "Content-Type": "application/json", "X-Analysis": "pending" },
+        },
+      );
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  renderAt("/insights/rate");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(title));
+  expect(screen.getByText(/Новость и источник доступны ниже/)).toBeInTheDocument();
+  expect(screen.getByText("Регулятор повысил ставку.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Источник события" })).toHaveAttribute(
+    "href",
+    "https://example.com/original",
+  );
+  expect(screen.queryByText("Непроверенное влияние.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.analysisDraftNotice)).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Попробовать снова" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Возможное влияние" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Что произошло" })).toHaveAttribute(
+    "href",
+    "#whatHappened",
+  );
+  expect(streamCalls).toBe(1);
+});

@@ -14,14 +14,16 @@ import httpx2
 import psycopg
 from dotenv import dotenv_values
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from agent.bank_rag import configured_bank_tools
 from agent.contracts import AgentContext, AudienceRole
+from agent.execution import RunResult
 from agent.gateway import LangChainGatewayModel
 from agent.local_run import analyze_prepared
 from agent.ports import AnalysisProgress, ModelBudgetExceededError
 from agent.recommendations import recommendation_service
+from agent.run_records import RunSnapshot
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository
 from backend.database import database_url, ensure_password
@@ -86,19 +88,35 @@ def _dsn() -> str:
     return make_conninfo("", **params)
 
 
-def _review_saved(company_id: str, event_id: str, role: AudienceRole) -> bool:
+def _saved_review(company_id: str, event_id: str, role: AudienceRole) -> RunResult | None:
+    """Reuse semantic outcomes in the same scope; technical failures stay retryable."""
     try:
         with psycopg.connect(_dsn()) as connection:
             row = connection.execute(
-                "SELECT 1 FROM agent_analysis.runs "
-                "WHERE company_id = %s AND event_id = %s AND status = 'finalized' "
+                "SELECT payload::text FROM agent_analysis.runs "
+                "WHERE company_id = %s AND event_id = %s "
+                "AND status IN ('finalized', 'insufficient_data', 'not_relevant') "
                 "AND payload #>> '{input_context,audience_role}' = %s "
-                "LIMIT 1",
+                "ORDER BY completed_at DESC LIMIT 1",
                 (company_id, event_id, role),
             ).fetchone()
     except psycopg.Error:
-        return False
-    return row is not None
+        return None
+    if row is None or not isinstance(row[0], str):
+        return None
+    try:
+        saved = RunSnapshot.model_validate_json(row[0])
+    except ValidationError:
+        return None
+    context = saved.input_context
+    if (
+        context.company.company_id != company_id
+        or context.event.event_id != event_id
+        or context.audience_role != role
+        or saved.result.status not in {"finalized", "insufficient_data", "not_relevant"}
+    ):
+        return None
+    return saved.result
 
 
 async def _prepare(company_id: str, role: AudienceRole) -> None:
@@ -143,10 +161,11 @@ async def review_event(
     role: AudienceRole,
     event_id: str,
     progress: AnalysisProgress | None = None,
-) -> None:
-    """Один разбор выбранной новости тем же запуском, что и раньше."""
-    if _review_saved(company_id, event_id, role):
-        return
+) -> RunResult:
+    """Return a saved or newly computed outcome, including semantic abstention."""
+    saved_result = await asyncio.to_thread(_saved_review, company_id, event_id, role)
+    if saved_result is not None:
+        return saved_result
     _fill_env()
     if database_url() is None or not os.environ.get("ALFA_LLM_API_KEY", "").strip():
         raise RuntimeError("review_unconfigured")
@@ -176,6 +195,7 @@ async def review_event(
             f"code={saved.result.error.code} run={saved.run_id}.",
             file=sys.stderr,
         )
+    return saved.result
 
 
 async def _collect_and_extract(repository: Repository) -> None:

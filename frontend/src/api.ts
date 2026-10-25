@@ -250,11 +250,14 @@ export type InsightLoad =
 
 export type LivePhase = "preparing" | "analyzing" | "verifying";
 
+export type AnalysisUnavailableStatus = "insufficient_data" | "not_relevant";
+
 export type LiveEvent =
   | { type: "phase"; phase: LivePhase }
   | { type: "section"; id: string; body: string | null }
   | { type: "reset"; ids: string[] }
   | { type: "ready"; insight: Insight }
+  | { type: "unavailable"; status: AnalysisUnavailableStatus }
   | { type: "error"; message: string };
 
 function readField(value: unknown): CardField | null {
@@ -463,6 +466,7 @@ function readLiveEvent(part: string): LiveEvent | null {
     insight?: unknown;
     message?: unknown;
     phase?: unknown;
+    status?: unknown;
   };
   if (
     event.type === "phase" &&
@@ -484,6 +488,12 @@ function readLiveEvent(part: string): LiveEvent | null {
       type: "reset",
       ids: event.ids.filter((item): item is string => typeof item === "string"),
     };
+  }
+  if (
+    event.type === "unavailable" &&
+    (event.status === "insufficient_data" || event.status === "not_relevant")
+  ) {
+    return { type: "unavailable", status: event.status };
   }
   if (event.type === "error") {
     return {

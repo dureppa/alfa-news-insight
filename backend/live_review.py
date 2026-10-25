@@ -16,7 +16,7 @@ from backend.agent_copy import client_analysis_text, client_limitations
 from backend.agent_insights import insight_for, published_insights
 from backend.feed import as_role, recommendation_item
 from backend.live_prepare import review_event
-from backend.models import Insight
+from backend.models import AnalysisUnavailableEvent, Insight
 from backend.partial_json import completed_top_level_strings
 from backend.stubs import get_insight
 
@@ -40,7 +40,7 @@ class LiveBuffer:
     async def add(self, event: dict[str, object]) -> None:
         async with self._cond:
             self.events.append(event)
-            if event.get("type") in {"ready", "error"}:
+            if event.get("type") in {"ready", "unavailable", "error"}:
                 self.done = True
             self._cond.notify_all()
 
@@ -61,7 +61,7 @@ class LiveBuffer:
                 else:
                     event = None
             yield event
-            if event is not None and event.get("type") in {"ready", "error"}:
+            if event is not None and event.get("type") in {"ready", "unavailable", "error"}:
                 return
 
 
@@ -213,7 +213,12 @@ async def _produce(
         if role is None or not company_id:
             await buffer.add({"type": "error", "message": "Разбор сейчас недоступен."})
             return
-        await review_event(company_id, role, event_id, ReviewProgress(buffer))
+        result = await review_event(company_id, role, event_id, ReviewProgress(buffer))
+        status = result.status if result is not None else None
+        if status == "insufficient_data" or status == "not_relevant":
+            outcome = AnalysisUnavailableEvent(status=status)
+            await buffer.add(outcome.model_dump(mode="json"))
+            return
         loaded = await asyncio.to_thread(insight_for, company_id, role_id, event_id)
         if loaded is None or loaded.id == event_id:
             await buffer.add({"type": "error", "message": "Разбор не загрузился."})
