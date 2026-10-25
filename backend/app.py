@@ -23,7 +23,7 @@ from backend.catalog import search_companies as search_catalog
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
 from backend.live_prepare import prepare_company
-from backend.live_review import analysis_pending, iter_card_review
+from backend.live_review import analysis_status, iter_card_review
 from backend.models import (
     ActionRecord,
     ApiModel,
@@ -49,6 +49,8 @@ from backend.models import (
     NotesOut,
     OkOut,
     OptionsOut,
+    PersonalNote,
+    PersonalNoteIn,
     SourceDocument,
     StoredProfile,
     UsefulnessRecord,
@@ -555,6 +557,43 @@ def read_notes(request: Request) -> NotesOut | JSONResponse:
     return NotesOut(notes=tuple(store.notes(stored_id)))
 
 
+def personal_note_details(body: PersonalNoteIn) -> PersonalNoteIn | JSONResponse:
+    title = " ".join(body.title.split())
+    text = body.body.strip()
+    if not title:
+        return error("Введите название заметки.", 400)
+    if len(title) > 120:
+        return error("Название заметки слишком длинное. Максимум — 120 знаков.", 400)
+    if len(text) > 4000:
+        return error("Заметка слишком длинная. Максимум — 4000 знаков.", 400)
+    return PersonalNoteIn(title=title, body=text)
+
+
+@app.post("/api/notes", response_model=PersonalNote)
+def create_personal_note(request: Request, body: PersonalNoteIn) -> PersonalNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = personal_note_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    return store.create_personal_note(stored_id, secrets.token_hex(16), details.title, details.body)
+
+
+@app.put("/api/notes/{note_id}", response_model=PersonalNote)
+def update_personal_note(
+    request: Request, note_id: str, body: PersonalNoteIn
+) -> PersonalNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = personal_note_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    note = store.update_personal_note(stored_id, note_id, details.title, details.body)
+    return note if note is not None else error("Такой заметки нет.", 404)
+
+
 @app.post("/api/insights/{insight_id}/notes", response_model=InsightNote)
 def add_note_fragment(
     request: Request, insight_id: str, body: FragmentIn
@@ -600,11 +639,7 @@ def read_groups(request: Request) -> GroupsOut | JSONResponse:
     return GroupsOut(groups=tuple(store.groups(stored_id)))
 
 
-@app.post("/api/groups", response_model=NewsGroup)
-def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONResponse:
-    stored_id = profile_key(request)
-    if isinstance(stored_id, JSONResponse):
-        return stored_id
+def group_details(body: GroupCreateIn) -> GroupCreateIn | JSONResponse:
     name = " ".join(body.name.split())
     purpose = " ".join(body.purpose.split())
     if not name:
@@ -613,7 +648,32 @@ def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONRespo
         return error("Название группы слишком длинное.", 400)
     if len(purpose) > 400:
         return error("Описание группы слишком длинное.", 400)
-    return store.create_group(stored_id, secrets.token_hex(8), name, purpose)
+    return GroupCreateIn(name=name, purpose=purpose)
+
+
+@app.post("/api/groups", response_model=NewsGroup)
+def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = group_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    return store.create_group(stored_id, secrets.token_hex(8), details.name, details.purpose)
+
+
+@app.put("/api/groups/{group_id}", response_model=NewsGroup)
+def update_group(request: Request, group_id: str, body: GroupCreateIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = group_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    group = store.update_group(stored_id, group_id, details.name, details.purpose)
+    if group is None:
+        return error("Такой группы нет.", 404)
+    return group
 
 
 @app.post("/api/groups/{group_id}/items", response_model=NewsGroup)
@@ -700,9 +760,7 @@ def insight(
         return error("Такой карточки нет.", 404)
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
-    headers = {}
-    if analysis_pending(company_id, role_id, insight_id, direction):
-        headers["X-Analysis"] = "pending"
+    headers = {"X-Analysis": analysis_status(company_id, role_id, insight_id, direction)}
     return JSONResponse(item.model_dump(mode="json", by_alias=True), headers=headers)
 
 

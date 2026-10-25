@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS app.notes (
     PRIMARY KEY (profile_id, insight_id)
 );
 
+CREATE TABLE IF NOT EXISTS app.personal_notes (
+    id text PRIMARY KEY,
+    profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
+    title text NOT NULL,
+    body text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS app_personal_notes_profile ON app.personal_notes (profile_id);
+
 CREATE TABLE IF NOT EXISTS app.note_fragments (
     profile_id text NOT NULL,
     insight_id text NOT NULL,

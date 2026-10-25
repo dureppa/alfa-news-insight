@@ -25,12 +25,22 @@ export type SimilarLink = {
   title: string;
 };
 
-export type InsightNote = {
+export type NewsNote = {
   insightId: string;
   title: string;
   fragments: string[];
   body: string;
 };
+
+export type PersonalNote = {
+  id: string;
+  insightId: null;
+  title: string;
+  fragments: string[];
+  body: string;
+};
+
+export type InsightNote = NewsNote | PersonalNote;
 
 export type GroupItem = {
   insightId: string;
@@ -75,6 +85,7 @@ export type SourceDocument = {
   publishedAt: string | null;
   page: number | null;
   excerpt: string | null;
+  originalUrl?: string | null;
   qualityWarnings?: string[];
   region?: SourceRegion;
 };
@@ -86,6 +97,9 @@ export type Evidence = {
   publishedAt: string | null;
   page: number | null;
   url?: string | null;
+  originalUrl?: string | null;
+  sourceName?: string | null;
+  quote?: string | null;
 };
 
 export type FollowUp = {

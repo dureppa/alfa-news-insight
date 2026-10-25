@@ -129,6 +129,7 @@ def test_detail_returns_sections_and_followups_for_the_same_card(client, registe
 
     assert response.status_code == 200
     item = response.json()
+    assert response.headers["X-Analysis"] == "ready"
     assert list(item) == ["id", "fields", "sections", "followups", "similar"]
     assert item["similar"] == []
     assert [section["id"] for section in item["sections"]] == SECTION_IDS

@@ -6,14 +6,17 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useParams } from "react-router-dom";
-import { ApiError, fetchNotes, saveNoteBody } from "../api";
+import { ApiError, createPersonalNote, fetchNotes, saveNoteBody, savePersonalNote } from "../api";
 import { copy } from "../copy";
+import { noteKey } from "../notes";
 import type { InsightNote } from "../types";
 import { RetryNotice } from "./RetryNotice";
+import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 
 type NoteTarget = {
   insightId: string;
@@ -54,18 +57,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const upsertNote = useCallback((note: InsightNote) => {
     setNotes((current) => {
       const list = current ?? [];
-      if (!note.body.trim() && note.fragments.length === 0) {
-        return list.filter((item) => item.insightId !== note.insightId);
+      if (note.insightId !== null && !note.body.trim() && note.fragments.length === 0) {
+        return list.filter((item) => noteKey(item) !== noteKey(note));
       }
-      if (!list.some((item) => item.insightId === note.insightId)) return [note, ...list];
-      return list.map((item) => (item.insightId === note.insightId ? note : item));
+      if (!list.some((item) => noteKey(item) === noteKey(note))) return [note, ...list];
+      return list.map((item) => (noteKey(item) === noteKey(note) ? note : item));
     });
   }, []);
 
   const openNote = useCallback(
     (note: InsightNote) => {
       upsertNote(note);
-      setEditorId(note.insightId);
+      setEditorId(noteKey(note));
       setOpen(true);
     },
     [upsertNote],
@@ -151,10 +154,19 @@ function NotesDrawerPanel() {
   const { notes, failure, target, closeNotes, retryNotes, upsertNote, editorId, setEditorId } =
     useNotes();
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [createPending, setCreatePending] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const editorRef = useRef<NoteEditorHandle>(null);
+  const close = useCallback(async () => {
+    if (createPending) return;
+    if ((await editorRef.current?.flush()) !== false) closeNotes();
+  }, [closeNotes, createPending]);
   const insightId = routeInsightId && !pathname.endsWith("/request") ? routeInsightId : undefined;
   const searching = query.trim().length > 0;
-  const mode = editorId ? "editor" : searching ? "results" : "list";
+  const mode = editorId ? "editor" : creating ? "create" : searching ? "results" : "list";
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -170,42 +182,71 @@ function NotesDrawerPanel() {
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      closeNotes();
+      void close();
     }
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [closeNotes]);
+  }, [close]);
 
-  function back() {
+  async function back() {
+    if (createPending) return;
+    if ((await editorRef.current?.flush()) === false) return;
     setEditorId(null);
     setQuery("");
+    setCreating(false);
+    setCreateError(null);
   }
 
   function openEditor(id: string) {
     setEditorId(id);
   }
 
-  async function save(note: InsightNote, body: string) {
-    const saved = await saveNoteBody(note.insightId, body);
+  async function save(note: InsightNote, body: string, title?: string) {
+    const saved =
+      note.insightId === null
+        ? await savePersonalNote(note.id, title ?? note.title, body)
+        : await saveNoteBody(note.insightId, body);
     upsertNote(saved);
-    if (!saved.body.trim() && saved.fragments.length === 0) setEditorId(null);
   }
 
-  const stored = editorId ? notes?.find((item) => item.insightId === editorId) : undefined;
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newTitle.trim() || createPending) return;
+    setCreatePending(true);
+    setCreateError(null);
+    try {
+      const note = await createPersonalNote(newTitle);
+      upsertNote(note);
+      setEditorId(noteKey(note));
+      setCreating(false);
+      setQuery("");
+      setNewTitle("");
+    } catch (reason: unknown) {
+      setCreateError(reason instanceof ApiError ? reason.message : copy.noteFailed);
+    } finally {
+      setCreatePending(false);
+    }
+  }
+
+  const stored = editorId ? notes?.find((item) => noteKey(item) === editorId) : undefined;
+  const newsId = editorId?.startsWith("news:") ? editorId.slice("news:".length) : null;
   const editing =
     editorId && notes
-      ? (stored ?? {
-          insightId: editorId,
-          title: target?.insightId === editorId ? target.title : "",
-          fragments: [],
-          body: "",
-        })
+      ? (stored ??
+        (newsId
+          ? {
+              insightId: newsId,
+              title: target?.insightId === newsId ? target.title : "",
+              fragments: [],
+              body: "",
+            }
+          : null))
       : null;
   const hits = mode === "results" && notes ? noteHits(notes, query) : [];
 
   return createPortal(
     <div className="notes-layer">
-      <div className="notes-backdrop" onClick={closeNotes} />
+      <div className="notes-backdrop" onClick={() => void close()} />
       <aside
         ref={panelRef}
         className="notes-drawer"
@@ -222,21 +263,40 @@ function NotesDrawerPanel() {
               className="notes-icon-button"
               type="button"
               aria-label={copy.notesBack}
-              onClick={back}
+              disabled={createPending}
+              onClick={() => void back()}
             >
               <BackIcon />
             </button>
           )}
-          <button
-            className="notes-icon-button"
-            type="button"
-            aria-label={copy.notesClose}
-            onClick={closeNotes}
-          >
-            <CloseIcon />
-          </button>
+          <div className="notes-head-actions">
+            {mode === "list" || mode === "results" ? (
+              <button
+                className="notes-icon-button"
+                type="button"
+                aria-label={copy.noteNew}
+                title={copy.noteNew}
+                disabled={!notes}
+                onClick={() => {
+                  setCreating(true);
+                  setCreateError(null);
+                }}
+              >
+                <NewNoteIcon />
+              </button>
+            ) : null}
+            <button
+              className="notes-icon-button"
+              type="button"
+              aria-label={copy.notesClose}
+              disabled={createPending}
+              onClick={() => void close()}
+            >
+              <CloseIcon />
+            </button>
+          </div>
         </header>
-        {mode !== "editor" ? (
+        {mode === "list" || mode === "results" ? (
           <label className="notes-search">
             <span className="visually-hidden">{copy.notesSearchLabel}</span>
             <SearchIcon />
@@ -250,6 +310,40 @@ function NotesDrawerPanel() {
         ) : null}
         <div className="notes-drawer-body">
           {failure ? <RetryNotice message={failure} onRetry={retryNotes} /> : null}
+          {mode === "create" ? (
+            <form className="notes-create-form" onSubmit={(event) => void create(event)}>
+              <h3>{copy.noteNew}</h3>
+              <label>
+                {copy.noteTitle}
+                <input
+                  value={newTitle}
+                  maxLength={120}
+                  required
+                  autoFocus
+                  disabled={createPending}
+                  onChange={(event) => setNewTitle(event.target.value)}
+                />
+              </label>
+              {createError ? (
+                <p className="form-error" role="alert">
+                  {createError}
+                </p>
+              ) : null}
+              <div className="notes-create-actions">
+                <button type="submit" disabled={createPending || !newTitle.trim()}>
+                  {copy.noteCreate}
+                </button>
+                <button
+                  className="notes-cancel"
+                  type="button"
+                  disabled={createPending}
+                  onClick={() => void back()}
+                >
+                  {copy.noteCancel}
+                </button>
+              </div>
+            </form>
+          ) : null}
           {mode === "list" && notes && notes.length === 0 ? (
             <p className="notes-empty">{copy.notesEmpty}</p>
           ) : null}
@@ -258,16 +352,21 @@ function NotesDrawerPanel() {
               {notes.map((note) => {
                 const snippet = noteSnippet(note);
                 return (
-                  <li key={note.insightId}>
+                  <li key={noteKey(note)}>
                     <button
                       className="notes-card"
                       type="button"
-                      onClick={() => openEditor(note.insightId)}
+                      onClick={() => openEditor(noteKey(note))}
                     >
+                      {note.insightId === null ? (
+                        <p className="notes-card-title">{note.title}</p>
+                      ) : null}
                       <p className={snippet ? "notes-card-snippet" : "notes-card-snippet is-empty"}>
                         {snippet || copy.noteEmptyCard}
                       </p>
-                      <p className="notes-card-source">{note.title}</p>
+                      {note.insightId !== null ? (
+                        <p className="notes-card-source">{note.title}</p>
+                      ) : null}
                     </button>
                   </li>
                 );
@@ -280,14 +379,14 @@ function NotesDrawerPanel() {
             ) : (
               <div className="notes-results">
                 {hits.map((hit) => (
-                  <section key={hit.insightId}>
+                  <section key={hit.key}>
                     <p className="notes-result-source">{hit.title}</p>
                     {hit.rows.map((row, index) => (
                       <button
-                        key={`${hit.insightId}-${index}`}
+                        key={`${hit.key}-${index}`}
                         className="notes-result-row"
                         type="button"
-                        onClick={() => openEditor(hit.insightId)}
+                        onClick={() => openEditor(hit.key)}
                       >
                         {row}
                       </button>
@@ -299,14 +398,20 @@ function NotesDrawerPanel() {
           ) : null}
           {mode === "editor" && editing ? (
             <div className="notes-editor">
-              {editing.title ? <p className="notes-editor-title">{editing.title}</p> : null}
-              <NoteBody key={editing.insightId} note={editing} onSave={save} />
+              {editing.title && editing.insightId !== null ? (
+                <p className="notes-editor-title">{editing.title}</p>
+              ) : null}
+              <NoteEditor ref={editorRef} key={noteKey(editing)} note={editing} onSave={save} />
             </div>
           ) : null}
         </div>
         {mode === "list" && insightId ? (
           <footer className="notes-drawer-footer">
-            <button className="notes-edit-news" type="button" onClick={() => openEditor(insightId)}>
+            <button
+              className="notes-edit-news"
+              type="button"
+              onClick={() => openEditor(`news:${insightId}`)}
+            >
               {copy.noteEditNews}
             </button>
           </footer>
@@ -315,61 +420,6 @@ function NotesDrawerPanel() {
     </div>,
     document.body,
   );
-}
-
-function NoteBody({
-  note,
-  onSave,
-}: {
-  note: InsightNote;
-  onSave: (note: InsightNote, body: string) => Promise<void>;
-}) {
-  const [body, setBody] = useState(() => noteText(note));
-  const [error, setError] = useState<string | null>(null);
-
-  async function commit() {
-    if (body.trim() === noteText(note).trim()) return;
-    setError(null);
-    try {
-      await onSave(note, body);
-    } catch (reason: unknown) {
-      setError(reason instanceof ApiError ? reason.message : copy.noteFailed);
-    }
-  }
-
-  return (
-    <form
-      className="note-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void commit();
-      }}
-    >
-      <label>
-        <span className="visually-hidden">{copy.noteBody}</span>
-        <textarea
-          aria-label={`${copy.noteBody}: ${note.title}`}
-          autoFocus
-          value={body}
-          placeholder={copy.noteBody}
-          onChange={(event) => setBody(event.target.value)}
-          onBlur={() => void commit()}
-        />
-      </label>
-      <button className="note-save" type="submit">
-        {copy.noteSave}
-      </button>
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </form>
-  );
-}
-
-function noteText(note: InsightNote): string {
-  return [...note.fragments, ...(note.body ? [note.body] : [])].join("\n\n");
 }
 
 function noteSnippet(note: InsightNote): string {
@@ -384,7 +434,7 @@ function normalize(value: string): string {
 }
 
 type NoteHit = {
-  insightId: string;
+  key: string;
   title: string;
   rows: string[];
 };
@@ -400,7 +450,7 @@ function noteHits(notes: InsightNote[], rawQuery: string): NoteHit[] {
     if (rows.length === 0 && normalize(note.title).includes(query)) {
       rows.push(noteSnippet(note) || copy.noteEmptyCard);
     }
-    if (rows.length > 0) hits.push({ insightId: note.insightId, title: note.title, rows });
+    if (rows.length > 0) hits.push({ key: noteKey(note), title: note.title, rows });
   }
   return hits;
 }
@@ -413,6 +463,21 @@ function BackIcon() {
         fill="none"
         stroke="currentColor"
         strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function NewNoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M13 4H5v16h14v-8M17 3v6M14 6h6M8 11h5M8 15h8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import cat from "../assets/alfa-cat.png";
 import { fetchProfile } from "../api";
@@ -11,6 +11,29 @@ export function Header() {
   const { profile, replaceProfile } = useProfile();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const style = document.documentElement.style;
+    const previous = style.getPropertyValue("--topbar-height");
+    function measure() {
+      if (!header?.isConnected) return;
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      if (height > 0) style.setProperty("--topbar-height", `${height}px`);
+    }
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(header);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      if (previous) style.setProperty("--topbar-height", previous);
+      else style.removeProperty("--topbar-height");
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +57,7 @@ export function Header() {
   }
 
   return (
-    <header className="topbar">
+    <header className="topbar" ref={headerRef}>
       <div className="topbar-start">
         <MenuButton />
         <Link className="brand" to="/business">

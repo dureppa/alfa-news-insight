@@ -3,7 +3,6 @@
 import logging
 import os
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -11,6 +10,7 @@ import psycopg
 from agent.contracts import AudienceRole
 from backend.database import database_url
 from backend.models import Evidence, Insight, InsightPage, SourceDocument
+from backend.source_links import is_pdf_url, public_source_url, publication_name
 from backend.stubs import FEED_PAGE_SIZE, _stub, slice_feed
 from recommendations.article_models import PreparedArticle, RankedArticle
 from recommendations.article_recommendations import (
@@ -72,7 +72,7 @@ def insight_from_event(
     if not why:
         why = "Событие совпало с известными сведениями компании."
     limitations = "Показана рекомендация по профилю компании. Готовый проверенный разбор пока недоступен. Это не позиция банка."
-    return _stub(
+    insight = _stub(
         event.event_id,
         TOPIC_LABELS.get(event.details.topic, "Новость"),
         happened.isoformat() if happened is not None else "Дата не указана",
@@ -85,17 +85,24 @@ def insight_from_event(
         limitations,
         source_name,
     )
-
-
-def publication_name(url: str | None, *, pdf: bool = False) -> str:
-    if pdf:
-        return "PDF-документ"
-    host = (urlsplit(url or "").hostname or "").lower()
-    if host == "cbr.ru" or host.endswith(".cbr.ru"):
-        return "Банк России"
-    if host == "interfax.ru" or host.endswith(".interfax.ru"):
-        return "Интерфакс"
-    return "ЦБ или Интерфакс"
+    citation = Evidence(
+        label=source.title,
+        published_at=source.published_at.date().isoformat() if source.published_at else None,
+        original_url=public_source_url(source.url)
+        if source.pdf is None and not is_pdf_url(source.url)
+        else None,
+        source_name=source_name,
+    )
+    return insight.model_copy(
+        update={
+            "sections": tuple(
+                section.model_copy(update={"evidence": citation})
+                if section.id == "whatHappened"
+                else section
+                for section in insight.sections
+            )
+        }
+    )
 
 
 def recommendation_items(company_id: str | None, direction_id: str) -> list[Insight]:
@@ -168,6 +175,10 @@ def article_insight(item: PreparedArticle, ranked: RankedArticle | None = None) 
         if source.published_at
         else None,
         url="/sources/" + source.source_id,
+        original_url=public_source_url(source.url)
+        if source.pdf is None and not is_pdf_url(source.url)
+        else None,
+        source_name=publication_name(source.url) if source.pdf is None else None,
     )
     return insight.model_copy(
         update={
@@ -416,6 +427,7 @@ def article_source_for(
         if source.published_at
         else None,
         excerpt=source.text,
+        original_url=public_source_url(source.url),
         quality_warnings=source.pdf.quality_warnings if source.pdf else (),
     )
 

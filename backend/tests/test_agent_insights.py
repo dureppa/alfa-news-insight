@@ -141,6 +141,12 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
             response = client.get(f"/api/insights/{key}", params={"directionId": "finance"})
             assert response.status_code == 200
             assert response.json()["id"] == run_id
+            event_evidence = next(
+                s["evidence"] for s in response.json()["sections"] if s["id"] == "whatHappened"
+            )
+            assert event_evidence["originalUrl"] == "https://example.com/news"
+            assert event_evidence["sourceName"] == "example.com"
+            assert event_evidence["quote"]
             assert (
                 next(s["body"] for s in response.json()["sections"] if s["id"] == "impact")
                 == expected_impact
@@ -149,6 +155,7 @@ def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, 
         response = client.get(f"/api/sources/{source.id}")
         assert response.status_code == 200
         assert response.json()["excerpt"] == source.excerpt
+        assert response.json().get("originalUrl") == source.original_url
 
     # An analysis remains accessible by its own ID after it leaves the top recommendations.
     monkeypatch.setattr("backend.agent_insights.recommendation_item", lambda *args: None)

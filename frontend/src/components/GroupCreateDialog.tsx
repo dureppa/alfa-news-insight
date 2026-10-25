@@ -6,10 +6,16 @@ export function GroupCreateDialog({
   children,
   onClose,
   pending,
+  title = copy.groupNew,
+  closeLabel = copy.groupClose,
+  placement = "center",
 }: {
   children: ReactNode;
   onClose: () => void;
   pending: boolean;
+  title?: string;
+  closeLabel?: string;
+  placement?: "center" | "right";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -65,7 +71,7 @@ export function GroupCreateDialog({
 
   return createPortal(
     <div
-      className="group-create-layer"
+      className={placement === "right" ? "group-create-layer is-right" : "group-create-layer"}
       onClick={(event) => {
         if (event.target === event.currentTarget && !pending) onClose();
       }}
@@ -80,11 +86,11 @@ export function GroupCreateDialog({
         tabIndex={-1}
       >
         <header className="group-create-head">
-          <h2 id={headingId}>{copy.groupNew}</h2>
+          <h2 id={headingId}>{title}</h2>
           <button
             className="notes-icon-button"
             type="button"
-            aria-label={copy.groupClose}
+            aria-label={closeLabel}
             onClick={onClose}
             disabled={pending}
           >

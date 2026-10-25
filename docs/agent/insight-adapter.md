@@ -26,7 +26,8 @@ bundle = completed_run_to_insight(
 
 `source_catalogue` — словарь `source_id: SourceMetadata`. Для каждого цитируемого
 источника нужны реальные title и kind (`news`, `company_csv`, `bank_document`),
-при наличии published_at и HTTPS URL. SourceMetadata — Pydantic-модель.
+при наличии published_at и HTTP(S) URL без учётных данных, а также признак
+`is_pdf` из метаданных документа. SourceMetadata — Pydantic-модель.
 
 Метаданные новости и CSV можно прочитать существующим
 `RecommendationService.repository.get_source(source_id)`; синхронное чтение из
@@ -48,12 +49,17 @@ async HTTP-обработчика нужно вынести через `asyncio.
   ID новости: результат связан с одной компанией, ролью и версией анализа.
 - В Section.evidence.url находится `/sources/{document_id}` — маршрут страницы
   frontend. Она обращается к существующему `GET /api/sources/{id}`.
+  Для веб-новости `originalUrl` и `sourceName` указывают издателя и исходную
+  статью, а `quote` содержит выбранный проверенный `Citation.quote`. Основная
+  ссылка UI ведёт на оригинал; внутренняя остаётся как сохранённый фрагмент.
+  PDF, банковские материалы и компания используют внутренний маршрут.
 - `GET /api/sources/{id}`: вернуть соответствующий SourceDocument из bundle.sources,
   предварительно проверив доступ к родительскому запуску. Нельзя открывать фрагмент
   другой компании по одному знанию его ID. SourceDocument содержит только исходный
   цитируемый фрагмент, а не весь CSV/документ.
 - `bundle.bindings` сохраняет соответствие UI document_id, evidence_id, source_id
-  и исходного URL. Это служебные данные, не дополнительные поля Insight.
+  и исходного URL. Это служебные данные; публичный адрес веб-статьи также
+  передаётся в evidence и SourceDocument. Адрес компании наружу не передаётся.
 
 InsightExport — внутренний комплект, его целиком не возвращают вместо Insight.
 Для JSON существующих API использовать `model_dump(mode="json", by_alias=True)`.
