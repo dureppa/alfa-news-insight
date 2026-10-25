@@ -22,6 +22,11 @@
 
 - PLAN по-прежнему возвращает `CompactAnalysisPlan`: одну гипотезу для analyze,
   ноль для терминального действия. Основания выбираются на этом этапе.
+  При `insufficient_data`/`not_relevant` без гипотез валидный, но лишний FETCH
+  очищается на входе от LLM; поиск и чтение не запускаются, повторного запроса нет.
+  Это отмечается в логе как `terminal_fetch_ignored`; сырой ответ сохраняется при
+  включённом debug-журнале. Некорректный FETCH и терминальный план с гипотезой
+  отклоняются. Архивный `AnalysisPlan` и контракт оркестратора остаются строгими.
 - ANALYZE возвращает `InterpretationOutput`: mechanism, text, conditions,
   missing_company_fields и необязательные bank_evidence_ids. Поля claims,
   citations, kind и hypothesis_id модель больше не генерирует.
