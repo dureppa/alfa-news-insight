@@ -147,6 +147,8 @@ class LangChainGatewayModel:
     async def verify(
         self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
     ) -> ReviewResult:
+        if self._progress is not None:
+            await self._progress.begin_verification()
         generated = await self._structured(
             "VERIFY",
             prompts.VERIFY,
@@ -412,6 +414,7 @@ class LangChainGatewayModel:
             messages,
             config={"callbacks": []},
             extra_body=extra_body,
+            stream_usage=True,
         ):
             if not isinstance(chunk, AIMessageChunk):
                 raise ModelOutputError("Expected an AI message chunk")
