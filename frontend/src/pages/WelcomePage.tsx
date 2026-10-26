@@ -2,12 +2,13 @@ import { Button } from "@alfalab/core-components-button";
 import { Input } from "@alfalab/core-components-input";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import cat from "../assets/alfa-cat.png";
 import { ApiError, fetchCompanies, fetchOptions } from "../api";
+import { WelcomeVisual } from "../components/WelcomeVisual";
 import { companyChoiceLabel, companyTitle } from "../companyName";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
 import type { CompanyHit, CompanySearch, Option } from "../types";
+import "./welcome.css";
 
 type OptionSnapshot = { directions: Option[] } | { message: string };
 
@@ -99,21 +100,34 @@ export function WelcomePage() {
 
   return (
     <div className="welcome">
-      <section className="welcome-hero">
-        <div>
-          <h1>{copy.welcomeTitle}</h1>
+      <div className="welcome-brand">
+        <span className="welcome-brand-mark" aria-hidden="true">
+          А
+        </span>
+        <span>{copy.bankMark}</span>
+        <span className="welcome-brand-product">{copy.brandName}</span>
+      </div>
+      <section className="welcome-hero" aria-labelledby="welcome-title">
+        <div className="welcome-intro">
+          <p className="welcome-badge">{copy.welcomeBadge}</p>
+          <h1 id="welcome-title">{copy.welcomeTitle}</h1>
           <p className="lede">{copy.welcomeLede}</p>
-          <p className="lede">{copy.welcomeHackathon}</p>
+          <p className="welcome-hackathon">{copy.welcomeHackathon}</p>
           <Button type="button" view="primary" size={48} onClick={onStart}>
             {copy.welcomeStart}
           </Button>
+          <p className="welcome-note">{copy.welcomeNote}</p>
         </div>
-        <img className="welcome-cat" src={cat} alt="" />
+        <WelcomeVisual />
       </section>
-      <section className="welcome-settings" id="user-settings">
-        <form className="welcome-panel" onSubmit={onCreate}>
-          <h2>{copy.welcomeSettingsTitle}</h2>
+      <section className="welcome-settings" id="user-settings" aria-labelledby="settings-title">
+        <div className="welcome-settings-intro">
+          <p className="welcome-eyebrow">{copy.welcomeSettingsEyebrow}</p>
+          <h2 id="settings-title">{copy.welcomeSettingsTitle}</h2>
           <p className="lede">{copy.welcomeSettingsLede}</p>
+          <WelcomeVisual profile />
+        </div>
+        <form className="welcome-panel" onSubmit={onCreate} aria-labelledby="settings-title">
           <Input
             block
             label={copy.profileName}

@@ -602,100 +602,6 @@ button.avatar img {
   text-decoration: none;
 }
 
-.welcome-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(180px, 0.8fr);
-  align-items: center;
-  gap: 32px;
-  min-height: 100vh;
-  width: min(1080px, calc(100% - 48px));
-  margin: 0 auto;
-  color: white;
-}
-
-.welcome {
-  background: #141414;
-}
-
-.welcome-hero h1 {
-  max-width: 14ch;
-  color: white;
-  font-size: 48px;
-}
-
-.welcome-hero .lede {
-  max-width: 42ch;
-  color: #d0d5dd;
-}
-
-.welcome-cat {
-  width: min(280px, 100%);
-  height: auto;
-  justify-self: center;
-}
-
-.welcome-settings {
-  background: var(--bg);
-  color: var(--ink);
-  padding: 48px 0 80px;
-  scroll-margin-top: 24px;
-}
-
-.welcome-panel {
-  display: grid;
-  gap: 16px;
-  width: min(720px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 28px;
-  border-radius: 28px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.welcome-panel .lede,
-.welcome-panel .hint {
-  color: var(--muted);
-}
-
-.welcome-panel .hint {
-  margin: 0;
-  font-size: 14px;
-}
-
-.welcome-panel label,
-.company-picker > span {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.welcome-panel input,
-button.direction-picker {
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.welcome-panel input::placeholder,
-.picker-placeholder {
-  color: #98a2b3;
-  font-weight: 500;
-}
-
-.picker-field {
-  position: relative;
-  display: block;
-}
-
-.picker-field input {
-  padding-right: 46px;
-}
-
-.welcome-panel button[type="submit"]:disabled,
-.welcome-panel button[type="submit"]:disabled:hover {
-  background: #c8cdd6;
-  color: white;
-  cursor: default;
-}
-
 .jury-controls {
   margin-left: auto;
   display: flex;
@@ -2245,14 +2151,6 @@ figure.cited-evidence {
     width: min(840px, calc(100% - 16px));
   }
 
-  .welcome-hero {
-    grid-template-columns: 1fr;
-    min-height: auto;
-    padding: 48px 0;
-  }
-  .welcome-hero h1 {
-    font-size: 36px;
-  }
   .topbar {
     align-items: center;
   }
