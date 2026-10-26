@@ -10,7 +10,7 @@ from agent.contracts import AgentModel, CompanyProfile, NonBlank, SourceFragment
 from recommendations.models import SourceRecord
 from recommendations.news import digest
 
-FEATURE_VERSION = "article-signals-v2-mentions"
+FEATURE_VERSION = "article-signals-v3-future-guard"
 IMPACT_VERSION = "company-impact-v1"
 FOREIGN_SCOPE = r"\bсша\b|кита|казахстан|армени|сири|германи|франци|европ|\bес\b|япони|индии|индия|канад|австрали|узбекистан|азербайджан|финлянд|белорус"
 ImpactKind = Literal["risk", "opportunity", "watch"]
@@ -93,7 +93,8 @@ def _signals(title: str, text: str, archival: bool) -> tuple[Stage, tuple[Articl
     ):
         return "unknown", ()
     if re.search(
-        r"прогноз|ожида(?:ет|ют|ется)|могут|может|допустил|по мнению|аналитик", title_lower
+        r"прогноз|ожида(?:ет|ют|ется)|могут|может|допустил|по мнению|аналитик|\bэксперт(?:ы|ов)?\b",
+        title_lower,
     ):
         return "forecast", ()
     stage: Stage = (
@@ -103,6 +104,13 @@ def _signals(title: str, text: str, archival: bool) -> tuple[Stage, tuple[Articl
         if re.search(r"запустят|будет введ|вступит|объявил", title_lower)
         else "occurred"
     )
+    # Future tense without a proposal/announcement is not a completed decision.
+    # Do not infer the speaker's authority from a confident headline alone.
+    if stage == "occurred" and re.search(
+        r"\b(?:повысит|снизит|повысится|снизится|вырастет|увеличится|сократится|введет|введут)\b",
+        title_lower,
+    ):
+        return "forecast", ()
     signals: list[ArticleSignal] = []
     # A headline-level rate decision must be explicit; forecasts/unchanged decisions
     # do not borrow a direction from an old decision elsewhere in the article.

@@ -401,7 +401,7 @@ def export_blind(suite: QualitySuite, corpus: FrozenCorpus, output: Path) -> Non
 
 
 def review_impacts(suite: QualitySuite, corpus: FrozenCorpus) -> dict[str, object]:
-    from recommendations.impact import IMPACT_VERSION, assess_company_article
+    from recommendations.impact import FEATURE_VERSION, IMPACT_VERSION, assess_company_article
 
     validate_corpus(suite, corpus)
     companies = {c.company_id: c for c in corpus.companies}
@@ -430,6 +430,7 @@ def review_impacts(suite: QualitySuite, corpus: FrozenCorpus) -> dict[str, objec
         "suite_version": suite.version,
         "suite_sha256": digest(suite.model_dump_json()),
         "impact_version": IMPACT_VERSION,
+        "feature_version": FEATURE_VERSION,
         "reviewer": suite.reviewer,
         "pairs": len(suite.judgments),
         "confusion_matrix_expected_actual": matrix,
