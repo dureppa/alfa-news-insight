@@ -56,6 +56,9 @@ class RankedArticle(AgentModel):
     connection_strength: Annotated[int, Field(ge=1, le=3)] = 1
     matched_facets: tuple[NonBlank, ...] = ()
     reranker_score: float | None = Field(default=None, allow_inf_nan=False)
+    applicability_evidence: tuple[NonBlank, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
 
 
 class ArticleRecommendationResult(AgentModel):

@@ -1,5 +1,5 @@
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -29,6 +29,50 @@ def seed(postgres: PostgresRepository) -> SemanticSearch:
         postgres.save_article(item.article)
         postgres.save_card(item.card)
     return SemanticSearch(TopicEncoder(), postgres)
+
+
+def test_explicit_llm_cache_all_roles_expiry_context_and_no_automatic_calls(
+    postgres: PostgresRepository, fixed_clock: datetime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from recommendations.llm_selection import SelectionResult, prepare_case
+    from recommendations.llm_selection_cli import publish
+    from recommendations.tests.test_llm_selection import judgments
+
+    search = seed(postgres)
+    # Keep this diagnostic batch at three candidates for the shared fixture.
+    case = prepare_case(
+        postgres.get_company("U_UNIT"), postgres.list_cards()[:3], search, fixed_clock
+    )
+    result = SelectionResult(case=case, batch=judgments(case))
+    settings = RefreshSettings(engine="llm", serve_cache=True)
+    service = CachedArticleService(postgres, search, settings)
+    assert (
+        service.recommend_articles("U_UNIT", "finance").ranking_version == ARTICLE_RANKING_VERSION
+    )
+    processor = RefreshProcessor(postgres, search, settings)
+    processor.enqueue_active(fixed_clock)
+    assert not processor.run_one(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert publish(result, postgres, fixed_clock, 3600) == 3
+    first = service.recommend_articles("U_UNIT", "finance", limit=1)
+    assert first.ranking_version.startswith("llm:") and first.next_cursor
+    second = service.recommend_articles("U_UNIT", "finance", limit=1, cursor=first.next_cursor)
+    assert first.articles[0].source_id != second.articles[0].source_id
+    context = service.build_agent_context("U_UNIT", first.articles[0].source_id, "finance")
+    assert all(
+        q in {f.text for f in context.event.facts} for q in first.articles[0].applicability_evidence
+    )
+    risk = service.recommend_articles("U_UNIT", "risk")
+    assert risk.ranking_version == first.ranking_version and risk.audience_role == "risk"
+    shadow = CachedArticleService(
+        postgres, search, settings.model_copy(update={"serve_cache": False})
+    )
+    assert shadow.recommend_articles("U_UNIT", "finance").ranking_version == ARTICLE_RANKING_VERSION
+    monkeypatch.setattr("recommendations.refresh.utcnow", lambda: fixed_clock + timedelta(hours=2))
+    assert (
+        service.recommend_articles("U_UNIT", "finance").ranking_version == ARTICLE_RANKING_VERSION
+    )
+    with pytest.raises(ValueError, match="less than an hour"):
+        publish(result, postgres, fixed_clock + timedelta(hours=2), 3600)
 
 
 def test_background_cache_fallback_roles_and_immutable_pages(postgres: PostgresRepository) -> None:

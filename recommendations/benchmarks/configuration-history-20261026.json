@@ -1,0 +1,270 @@
+{
+  "purpose": "Configuration history; compare numeric scores only within the same cohort. Author labels, not independent validation.",
+  "cohorts": [
+    {
+      "name": "2026-10-22 initial event benchmark",
+      "source": "semantic-v1-20261022.json",
+      "methods": [
+        {
+          "method": "semantic_candidates",
+          "relevant": 0,
+          "irrelevant": 25,
+          "unjudged": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "mean_ndcg_at_k": 0.0
+        },
+        {
+          "method": "chronological",
+          "relevant": 8,
+          "irrelevant": 17,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 0.9197207891481876
+        },
+        {
+          "method": "rules",
+          "relevant": 8,
+          "irrelevant": 0,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 1.0
+        },
+        {
+          "method": "hybrid",
+          "relevant": 8,
+          "irrelevant": 0,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 1.0
+        }
+      ]
+    },
+    {
+      "name": "2026-10-22 same labels, revised E5 questions",
+      "source": "semantic-v2-20261022.json",
+      "methods": [
+        {
+          "method": "semantic_candidates",
+          "relevant": 6,
+          "irrelevant": 19,
+          "unjudged": 0,
+          "precision_at_k": 0.24,
+          "recall_at_k": 0.75,
+          "mean_ndcg_at_k": 0.6426604297388301
+        },
+        {
+          "method": "chronological",
+          "relevant": 8,
+          "irrelevant": 17,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 0.9197207891481876
+        },
+        {
+          "method": "rules",
+          "relevant": 8,
+          "irrelevant": 0,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 1.0
+        },
+        {
+          "method": "hybrid",
+          "relevant": 8,
+          "irrelevant": 0,
+          "unjudged": 0,
+          "precision_at_k": 0.32,
+          "recall_at_k": 1.0,
+          "mean_ndcg_at_k": 1.0
+        }
+      ]
+    },
+    {
+      "name": "2026-10-22 new business corpus",
+      "source": "comparison-results-20261022.json",
+      "articles": 25,
+      "companies": 9,
+      "pairs": 225,
+      "positive_pairs": 9,
+      "finance_at_5": [
+        {
+          "method": "semantic_candidates",
+          "relevant": 4,
+          "irrelevant": 41,
+          "unjudged": 0,
+          "precision_at_k": 0.08888888888888889,
+          "recall_at_k": 0.4444444444444444,
+          "mean_ndcg_at_k": 0.2773705614469083,
+          "mean_graded_ndcg_at_k": 0.2773705614469083,
+          "precision_of_returned": 0.08888888888888889
+        },
+        {
+          "method": "bm25_candidates",
+          "relevant": 3,
+          "irrelevant": 42,
+          "unjudged": 0,
+          "precision_at_k": 0.06666666666666667,
+          "recall_at_k": 0.3333333333333333,
+          "mean_ndcg_at_k": 0.2799910568192299,
+          "mean_graded_ndcg_at_k": 0.2799910568192299,
+          "precision_of_returned": 0.06666666666666667
+        },
+        {
+          "method": "chronological",
+          "relevant": 2,
+          "irrelevant": 43,
+          "unjudged": 0,
+          "precision_at_k": 0.044444444444444446,
+          "recall_at_k": 0.2222222222222222,
+          "mean_ndcg_at_k": 0.1722706232293572,
+          "mean_graded_ndcg_at_k": 0.17227062322935724,
+          "precision_of_returned": 0.044444444444444446
+        },
+        {
+          "method": "rules",
+          "relevant": 1,
+          "irrelevant": 4,
+          "unjudged": 0,
+          "precision_at_k": 0.022222222222222223,
+          "recall_at_k": 0.1111111111111111,
+          "mean_ndcg_at_k": 0.059216382193173045,
+          "mean_graded_ndcg_at_k": 0.059216382193173045,
+          "precision_of_returned": 0.2
+        },
+        {
+          "method": "hybrid",
+          "relevant": 1,
+          "irrelevant": 4,
+          "unjudged": 0,
+          "precision_at_k": 0.022222222222222223,
+          "recall_at_k": 0.1111111111111111,
+          "mean_ndcg_at_k": 0.059216382193173045,
+          "mean_graded_ndcg_at_k": 0.059216382193173045,
+          "precision_of_returned": 0.2
+        }
+      ],
+      "conclusion": "На новой авторской разметке E5 находит больше кандидатов в top-5, чем BM25, но преимущество неустойчиво по роли/приоритету. Правила и гибрид теряют 8/9 положительных пар и возвращают четыре отрицательных пары из-за неверной классификации нефти как FX. Гибрид для risk ухудшает порядок. Нельзя объявить готовую систему победителем; требуется исправить извлечение и расширить охват. Независимая экспертная оценка не заявляется."
+    },
+    {
+      "name": "2026-10-25 first Gemma fixed-pool pilot",
+      "source": "quality-pilot-20261025.json",
+      "calls": 3,
+      "accepted_batches": 0,
+      "tokens": 26590,
+      "quality": null,
+      "decision": "do_not_enable_production_reranking"
+    },
+    {
+      "name": "2026-10-26 shared article holdout",
+      "source": "ranking-decision-20261026.json",
+      "metrics": {
+        "chronological": {
+          "p1": 0.6666666666666666,
+          "p5": 0.16666666666666669,
+          "ndcg5": 0.8652194835729563,
+          "recall": 1.0,
+          "returned": 12,
+          "missing_top5": 0,
+          "unique_known_topics_top5": 1,
+          "unknown_topic_positions": 4,
+          "groups": 18,
+          "empty_groups": 0,
+          "five_returned_groups": 18,
+          "five_useful_groups": 0,
+          "unsupported_directional_predictions": 0
+        },
+        "article-e5-facts-role-v3:facet-anchors-v3-business-channels": {
+          "p1": 0.6666666666666666,
+          "p5": 0.1888888888888889,
+          "ndcg5": 0.5364707529702476,
+          "recall": 0.9166666666666666,
+          "returned": 1.1666666666666667,
+          "missing_top5": 3.8333333333333335,
+          "unique_known_topics_top5": 0.8333333333333334,
+          "unknown_topic_positions": 0.3333333333333333,
+          "groups": 18,
+          "empty_groups": 6,
+          "five_returned_groups": 0,
+          "five_useful_groups": 0,
+          "unsupported_directional_predictions": 0
+        },
+        "article-hybrid-rrf-v1:bm25-positive-v1:stopwords:k1=1.2:b=0.75": {
+          "p1": 0.6666666666666666,
+          "p5": 0.17777777777777778,
+          "ndcg5": 0.6651272743550858,
+          "recall": 1.0,
+          "returned": 7.166666666666667,
+          "missing_top5": 0,
+          "unique_known_topics_top5": 1.8333333333333333,
+          "unknown_topic_positions": 3.1666666666666665,
+          "groups": 18,
+          "empty_groups": 0,
+          "five_returned_groups": 18,
+          "five_useful_groups": 0,
+          "unsupported_directional_predictions": 0
+        },
+        "cross_encoder:52350abc273686f31f2ac388e87110b4850a30db2266c3d7d9f3243c3998faca": {
+          "p1": 0.1111111111111111,
+          "p5": 0.13333333333333333,
+          "ndcg5": 0.394971007812353,
+          "recall": 0.875,
+          "returned": 6.333333333333333,
+          "missing_top5": 0.16666666666666666,
+          "unique_known_topics_top5": 1.3888888888888888,
+          "unknown_topic_positions": 3.4444444444444446,
+          "groups": 18,
+          "empty_groups": 0,
+          "five_returned_groups": 15,
+          "five_useful_groups": 0,
+          "unsupported_directional_predictions": 0
+        }
+      },
+      "gates": {
+        "article-hybrid-rrf-v1:bm25-positive-v1:stopwords:k1=1.2:b=0.75": {
+          "p1_not_worse": true,
+          "p5_not_worse": false,
+          "ndcg_gain_at_least_003": true,
+          "blind_review": "pending",
+          "resource_gate": "not_measured",
+          "promote": false
+        },
+        "cross_encoder:52350abc273686f31f2ac388e87110b4850a30db2266c3d7d9f3243c3998faca": {
+          "p1_not_worse": false,
+          "p5_not_worse": false,
+          "ndcg_gain_at_least_003": false,
+          "blind_review": "pending",
+          "resource_gate": "failed_36_to_48_seconds",
+          "promote": false
+        }
+      }
+    },
+    {
+      "name": "2026-10-26 restaurant scope regression",
+      "source": "restaurant-control-20261026.json",
+      "note": "Current v3 scope retained existing holdout metrics; targeted fix is not independent quality evidence."
+    }
+  ],
+  "new_configuration": {
+    "name": "hybrid retrieval + evidence-addressed LLM selection v2",
+    "status": "pilot_failed_validation_not_promoted",
+    "maximum_calls": 3,
+    "articles_per_company": 10,
+    "roles_per_call": 3,
+    "sources": "Prepared manifest in ignored private data; no automatic API calls from feed or collection.",
+    "calls": 3,
+    "total_tokens": 27752,
+    "accepted_batches": 0,
+    "latency_ms": [
+      37508,
+      17839,
+      35060
+    ],
+    "failure": "Model returned titles instead of article IDs and omitted required evidence; no publication; no additional calls."
+  }
+}

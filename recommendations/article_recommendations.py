@@ -458,6 +458,7 @@ class ArticleRecommendationService:
                 (
                     source.text[item.card.excerpt_start : item.card.excerpt_end],
                     ranked.semantic.matched_text,
+                    *ranked.applicability_evidence,
                     *(effect.evidence.quote for effect in assessment.effects),
                 )
             )
