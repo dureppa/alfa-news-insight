@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useVisibleImpression } from "../src/useVisibleImpression";
-import { flushTelemetry, type FeedTracking } from "../src/telemetry";
+import { flushTelemetry, trackView, type FeedTracking } from "../src/telemetry";
 import { CardContent } from "../src/components/CardContent";
 
 const tracking: FeedTracking = { requestId: "request-one", cardId: "card-one" };
@@ -82,6 +82,23 @@ it("does not count API delivery, half-second visibility, or less than half a car
   act(() => vi.advanceTimersByTime(2000));
   await flushTelemetry();
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("delivers visible impressions and opens on HTTP without crypto.randomUUID", async () => {
+  const original = crypto.getRandomValues.bind(crypto);
+  vi.stubGlobal("crypto", { getRandomValues: original });
+  render(<Probe />);
+  visibility(0.7);
+  act(() => vi.advanceTimersByTime(1000));
+  trackView(tracking, "open");
+  await flushTelemetry();
+  const body = JSON.parse(send.mock.calls[0][1].body);
+  expect(body.events.map((event: { kind: string }) => event.kind)).toEqual(["impression", "open"]);
+  const ids = body.events.map((event: { eventId: string }) => event.eventId);
+  expect(new Set(ids).size).toBe(2);
+  ids.forEach((id: string) =>
+    expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/),
+  );
 });
 
 it("cancels the visibility timer in a hidden tab and after unmount", async () => {
