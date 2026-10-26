@@ -88,8 +88,9 @@ def test_saved_semantic_result_is_scoped_and_validated(
     assert _saved_review("U_test", "news:test", "finance") is None
 
 
+@pytest.mark.parametrize("manual", [False, True])
 def test_reopening_reads_saved_outcome_before_key_or_model_setup(
-    saved_outcome: RunSnapshot, monkeypatch: pytest.MonkeyPatch
+    saved_outcome: RunSnapshot, monkeypatch: pytest.MonkeyPatch, manual: bool
 ) -> None:
     def forbidden(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("Cached semantic completion must not configure or call LLM")
@@ -99,7 +100,10 @@ def test_reopening_reads_saved_outcome_before_key_or_model_setup(
     monkeypatch.setattr("backend.live_prepare.analyze_prepared", forbidden)
     monkeypatch.delenv("ALFA_LLM_API_KEY", raising=False)
     for _ in range(2):
-        assert asyncio.run(review_event("U_test", "finance", "news:test")) == saved_outcome.result
+        assert (
+            asyncio.run(review_event("U_test", "finance", "news:test", manual=manual))
+            == saved_outcome.result
+        )
 
 
 def configure_card(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -126,7 +130,7 @@ def test_new_semantic_outcome_ends_stream_after_partial_draft(
         | {"status": status, "decision": {"action": status, "reason": "Internal diagnostic"}}
     )
 
-    async def review(*_args: object) -> RunResult:
+    async def review(*_args: object, manual: bool = False) -> RunResult:
         from backend.live_review import ReviewProgress
 
         progress = _args[-1]
@@ -202,5 +206,21 @@ def test_new_review_returns_its_saved_semantic_result(
     monkeypatch.setattr("backend.live_prepare.analyze_prepared", analyze)
     result = asyncio.run(review_event("U_test", "finance", "news:test"))
     assert result == saved_outcome.result
+    analyze.assert_awaited_once()
+    assert analyze.call_args.args[1] == saved_outcome.input_context
+    analyze.reset_mock()
+    manual_calls = []
+
+    def manual_context(company_id: str, source_id: str, role: str) -> AgentContext:
+        manual_calls.append((company_id, source_id, role))
+        return saved_outcome.input_context
+
+    def forbidden(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Manual selection must not initialize the recommender")
+
+    monkeypatch.setattr("backend.live_prepare.manual_article_context", manual_context)
+    monkeypatch.setattr("backend.live_prepare.recommendation_service", forbidden)
+    assert asyncio.run(review_event("U_test", "finance", "news:test", manual=True)) == result
+    assert manual_calls == [("U_test", "news:test", "finance")]
     analyze.assert_awaited_once()
     assert analyze.call_args.args[1] == saved_outcome.input_context

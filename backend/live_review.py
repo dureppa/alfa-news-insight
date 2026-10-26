@@ -149,15 +149,16 @@ def analysis_status(
 ) -> Literal["ready", "pending", "preview", "insufficient_data", "not_relevant"]:
     if get_insight(insight_id, direction) is not None:
         return "ready"
-    if insight_for(company_id, role_id, insight_id) is None:
-        return "preview"
     completed = any(
         insight_id in (item.insight.id, item.event_id, item.news_source_id)
         for item in published_insights(company_id, role_id)
     )
     if completed:
         return "ready"
-    return saved_semantic_outcome(company_id, insight_id, role_id) or "pending"
+    outcome = saved_semantic_outcome(company_id, insight_id, role_id)
+    if outcome is not None:
+        return outcome
+    return "pending" if insight_for(company_id, role_id, insight_id) is not None else "preview"
 
 
 async def iter_card_review(
@@ -167,6 +168,7 @@ async def iter_card_review(
     direction_name: str,
     *,
     shared: bool = False,
+    manual: bool = False,
 ) -> AsyncIterator[dict[str, object] | None]:
     demo = get_insight(insight_id, direction_name)
     if demo is not None:
@@ -179,7 +181,7 @@ async def iter_card_review(
             return
     recommendation = (
         await asyncio.to_thread(catalog_item, insight_id, company_id)
-        if shared
+        if shared or manual
         else await asyncio.to_thread(recommendation_item, company_id, role_id, insight_id)
     )
     if recommendation is None:
@@ -189,7 +191,10 @@ async def iter_card_review(
         (section.body for section in recommendation.sections if section.id == "whatHappened"),
         None,
     )
-    buffer = await _start_review(company_id or "", role_id, insight_id, happened, shared=shared)
+    if manual:
+        buffer = await _start_review(company_id or "", role_id, insight_id, happened, manual=True)
+    else:
+        buffer = await _start_review(company_id or "", role_id, insight_id, happened, shared=shared)
     async for event in buffer.follow():
         yield event
 
@@ -205,6 +210,7 @@ async def _start_review(
     what_happened: str | None,
     *,
     shared: bool = False,
+    manual: bool = False,
 ) -> LiveBuffer:
     key = f"{company_id}:{role_id}:{event_id}"
     async with _guard:
@@ -214,7 +220,9 @@ async def _start_review(
         buffer = LiveBuffer()
         _runs[key] = buffer
         work = (
-            _produce(key, buffer, company_id, role_id, event_id, what_happened, shared=True)
+            _produce(key, buffer, company_id, role_id, event_id, what_happened, manual=True)
+            if manual
+            else _produce(key, buffer, company_id, role_id, event_id, what_happened, shared=True)
             if shared
             else _produce(key, buffer, company_id, role_id, event_id, what_happened)
         )
@@ -238,6 +246,7 @@ async def _produce(
     what_happened: str | None,
     *,
     shared: bool = False,
+    manual: bool = False,
 ) -> None:
     try:
         await buffer.add({"type": "phase", "phase": "preparing"})
@@ -247,7 +256,9 @@ async def _produce(
             await buffer.add({"type": "error", "message": "Разбор сейчас недоступен."})
             return
         result = (
-            await review_event(company_id, role, event_id, ReviewProgress(buffer), shared=True)
+            await review_event(company_id, role, event_id, ReviewProgress(buffer), manual=True)
+            if manual
+            else await review_event(company_id, role, event_id, ReviewProgress(buffer), shared=True)
             if shared
             else await review_event(company_id, role, event_id, ReviewProgress(buffer))
         )

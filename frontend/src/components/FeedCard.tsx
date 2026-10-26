@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
+import { copy } from "../copy";
 import type { InsightCard } from "../types";
 import { CardContent } from "./CardContent";
 import { useVisibleImpression } from "../useVisibleImpression";
@@ -87,6 +89,21 @@ export function FeedCard({
               },
             }}
           />
+          <Link
+            className="analysis-start card-analyze"
+            to={`/insights/${encodeURIComponent(card.id)}`}
+            state={{
+              ...(linkState && typeof linkState === "object" ? linkState : {}),
+              feedTracking: card.tracking,
+              analyze: true,
+            }}
+            onClick={() => {
+              trackView(card.tracking, "open");
+              void flushTelemetry();
+            }}
+          >
+            {copy.makeAnalysis}
+          </Link>
         </div>
       </CardMarks>
     </article>
