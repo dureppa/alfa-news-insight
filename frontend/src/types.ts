@@ -117,6 +117,8 @@ export type CardField = {
 
 /** Экземпляр карточки: id новости и значения полей. */
 export type InsightCard = {
+  sourceId?: string;
+  tracking?: import("./telemetry").FeedTracking;
   id: string;
   fields: CardField[];
 };

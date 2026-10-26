@@ -94,6 +94,9 @@ class FollowUp(ApiModel):
 
 
 class InsightCard(ApiModel):
+    source_id: str | None = Field(
+        default=None, alias="sourceId", exclude_if=lambda value: value is None
+    )
     id: str
     fields: tuple[CardField, ...]
 
@@ -102,6 +105,9 @@ class InsightFeed(ApiModel):
     """Порция ленты. nextCursor пустой, когда следующей порции нет."""
 
     cards: tuple[InsightCard, ...]
+    request_id: str | None = Field(
+        default=None, alias="requestId", exclude_if=lambda value: value is None
+    )
     next_cursor: str | None = Field(default=None, alias="nextCursor")
     notice: str | None = None
 

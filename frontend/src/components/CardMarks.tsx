@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api";
+import { flushBeforeAction } from "../telemetry";
 import { copy } from "../copy";
 import { GroupAdd } from "./GroupAdd";
 import { NewsTime } from "./NewsTime";
@@ -15,11 +16,13 @@ function isImpactKind(value: string): value is ImpactKind {
 export function CardMarks({
   insightId,
   fields,
+  requestId,
   children,
   dismissOnUseless = false,
   showRating = true,
 }: {
   insightId: string;
+  requestId?: string;
   fields?: CardField[];
   children?: ReactNode;
   dismissOnUseless?: boolean;
@@ -37,7 +40,8 @@ export function CardMarks({
   async function onFavorite() {
     setError(null);
     try {
-      await toggleFavorite(insightId);
+      await flushBeforeAction();
+      await toggleFavorite(insightId, requestId);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);
     }
@@ -47,7 +51,8 @@ export function CardMarks({
     if (usefulness.has(insightId)) return;
     setError(null);
     try {
-      await rateNews(insightId, useful, { dismiss: dismissOnUseless && !useful });
+      await flushBeforeAction();
+      await rateNews(insightId, useful, { dismiss: dismissOnUseless && !useful, requestId });
       showSideNotice(useful ? copy.cardUsefulThanks : copy.cardNotUsefulThanks);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);

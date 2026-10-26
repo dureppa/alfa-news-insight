@@ -83,9 +83,12 @@ services:
       NEWS_PIPELINE_PREPARATION_LIMIT: ${NEWS_PIPELINE_PREPARATION_LIMIT:-500}
       NEWS_PIPELINE_LISTING_PAGES: ${NEWS_PIPELINE_LISTING_PAGES:-3}
       NEWS_PIPELINE_SOURCES: ${NEWS_PIPELINE_SOURCES:-cbr interfax retail}
+      NEWS_QUALITY_MONITORING: ${NEWS_QUALITY_MONITORING:-true}
+      QUALITY_USAGE_DIR: /var/lib/alfa-agent/usage
       NEWS_HTTP_PROXY: ${NEWS_HTTP_PROXY:-}
     volumes:
       - news_models:/var/lib/alfa-news/models
+      - agent_state:/var/lib/alfa-agent:ro
     depends_on:
       postgres:
         condition: service_healthy

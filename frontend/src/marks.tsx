@@ -7,8 +7,12 @@ type MarksValue = {
   usefulness: ReadonlyMap<string, boolean>;
   marksReady: boolean;
   dismissing: ReadonlySet<string>;
-  toggleFavorite: (id: string) => Promise<void>;
-  rateNews: (id: string, useful: boolean, options?: { dismiss?: boolean }) => Promise<void>;
+  toggleFavorite: (id: string, requestId?: string) => Promise<void>;
+  rateNews: (
+    id: string,
+    useful: boolean,
+    options?: { dismiss?: boolean; requestId?: string },
+  ) => Promise<void>;
   finishDismiss: (id: string) => void;
 };
 
@@ -59,9 +63,9 @@ function MarksStore({ children }: { children: ReactNode }) {
           return next;
         });
       },
-      async toggleFavorite(id: string) {
+      async toggleFavorite(id: string, requestId?: string) {
         const saved = !favorites.has(id);
-        await saveFavorite(id, saved);
+        await saveFavorite(id, saved, requestId);
         const fresh = await fetchProfile().catch(() => null);
         if (fresh) replaceProfile(fresh);
         setFavorites((current) => {
@@ -71,8 +75,12 @@ function MarksStore({ children }: { children: ReactNode }) {
           return next;
         });
       },
-      async rateNews(id: string, useful: boolean, options?: { dismiss?: boolean }) {
-        await saveUsefulness(id, useful);
+      async rateNews(
+        id: string,
+        useful: boolean,
+        options?: { dismiss?: boolean; requestId?: string },
+      ) {
+        await saveUsefulness(id, useful, options?.requestId);
         setUsefulness((current) => {
           const next = new Map(current);
           next.set(id, useful);

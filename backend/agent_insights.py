@@ -264,6 +264,7 @@ def feed_page(company_id: str | None, direction_id: str, cursor: str = "") -> In
             raise InvalidCursorError("Invalid saved feed offset")
         end = offset + FEED_PAGE_SIZE
         return InsightPage(
+            ranking_version="saved-v1",
             items=snapshot.items[offset:end],
             next_cursor=f"{cursor.rsplit('.', 1)[0]}.{end}" if end < len(snapshot.items) else None,
         )
@@ -287,7 +288,9 @@ def feed_page(company_id: str | None, direction_id: str, cursor: str = "") -> In
             "saved1",
         )
         next_cursor = f"{key}.{FEED_PAGE_SIZE}"
-    return InsightPage(items=items[:FEED_PAGE_SIZE], next_cursor=next_cursor)
+    return InsightPage(
+        items=items[:FEED_PAGE_SIZE], next_cursor=next_cursor, ranking_version="saved-v1"
+    )
 
 
 def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> Insight | None:

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { InsightCard } from "../types";
 import { CardContent } from "./CardContent";
+import { useVisibleImpression } from "../useVisibleImpression";
+import { trackView, flushTelemetry } from "../telemetry";
 import { CardMarks } from "./CardMarks";
 
 export function FeedCard({
@@ -18,6 +20,8 @@ export function FeedCard({
   onLeft?: () => void;
   showRating?: boolean;
 }) {
+  const articleRef = useRef<HTMLElement>(null);
+  useVisibleImpression(articleRef, card.tracking);
   const slotRef = useRef<HTMLDivElement>(null);
   const onLeftRef = useRef(onLeft);
   useEffect(() => {
@@ -57,9 +61,10 @@ export function FeedCard({
   }, [leaving]);
 
   const article = (
-    <article className="card rise">
+    <article className="card rise" ref={articleRef}>
       <CardMarks
         insightId={card.id}
+        requestId={card.tracking?.requestId}
         fields={card.fields}
         dismissOnUseless={collapsible}
         showRating={showRating}
@@ -70,7 +75,17 @@ export function FeedCard({
             surface="feed"
             titleAs="h2"
             hideMeta
-            navigation={{ to: `/insights/${card.id}`, state: linkState }}
+            navigation={{
+              to: `/insights/${card.id}`,
+              state: {
+                ...(linkState && typeof linkState === "object" ? linkState : {}),
+                feedTracking: card.tracking,
+              },
+              onOpen: () => {
+                trackView(card.tracking, "open");
+                void flushTelemetry();
+              },
+            }}
           />
         </div>
       </CardMarks>

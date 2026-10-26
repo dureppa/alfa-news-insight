@@ -5,14 +5,18 @@
 """
 
 import json
+import logging
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
+from time import perf_counter
+from uuid import UUID
 
 import psycopg
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
+from starlette.responses import Response
 
 from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
@@ -67,6 +71,8 @@ from backend.stubs import (
     insight_page,
     placeholder_company,
 )
+from backend.telemetry import attribute_action, telemetry_store
+from backend.telemetry_models import ExposureCard, FeedRequest, ViewBatchIn
 from recommendations.pagination import InvalidCursorError
 
 app = FastAPI(title="Alfa News Insight")
@@ -100,10 +106,12 @@ class ActionIn(ApiModel):
 
 
 class FavoriteIn(ApiModel):
+    request_id: UUID | None = Field(default=None, alias="requestId")
     saved: bool
 
 
 class UsefulnessIn(ApiModel):
+    request_id: UUID | None = Field(default=None, alias="requestId")
     useful: bool
 
 
@@ -294,7 +302,7 @@ def profile_view(request: Request, stored_id: str) -> DemoProfile:
 
 
 def as_card(item: Insight) -> InsightCard:
-    return InsightCard(id=item.id, fields=item.fields)
+    return InsightCard(id=item.id, fields=item.fields, source_id=item.source_id)
 
 
 @app.get("/api/options")
@@ -454,6 +462,8 @@ def insights(
     cursor: str = "",
     feed: str = "relevant",
 ) -> InsightFeed | JSONResponse:
+    started = perf_counter()
+    request.state.feed_started = started
     mode = feed.strip() or "relevant"
     if mode not in {"relevant", "latest"}:
         return error("Выберите ленту из списка.", 400)
@@ -463,6 +473,7 @@ def insights(
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
     notice: str | None = None
+    ranking_version = "demo-v1"
     page: tuple[list[Insight], str | None] | None
     if database_url() is not None:
         try:
@@ -475,6 +486,9 @@ def insights(
             return error("Страница ленты недоступна. Обновите ленту.", 400)
         except psycopg.Error:
             return error("Лента временно недоступна. Попробуйте ещё раз.", 503)
+        ranking_version = personal.ranking_version or (
+            "chronological-v1" if mode == "latest" else "unranked"
+        )
         page = (list(personal.items), personal.next_cursor)
         if mode == "relevant" and not personal.items and not cursor.strip():
             notice = UNMATCHED_NOTICE
@@ -483,7 +497,11 @@ def insights(
     if page is None:
         return error("Такой страницы ленты нет.", 400)
     cards, next_cursor = page
+    request_id = measure_feed(
+        request, company_id, role_id, mode, ranking_version, tuple(cards), cursor, 200, started
+    )
     return InsightFeed(
+        request_id=str(request_id) if request_id else None,
         cards=tuple(as_card(item) for item in cards),
         next_cursor=next_cursor,
         notice=notice,
@@ -534,6 +552,9 @@ def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkO
     store.add_favorite(
         FavoriteRecord(insight_id=insight_id, user_id=mark_owner(request), saved=body.saved)
     )
+    attribute_action(
+        mark_owner(request), body.request_id, insight_id, "save" if body.saved else "unsave"
+    )
     return OkOut()
 
 
@@ -545,6 +566,9 @@ def insight_usefulness(
         return error("Такой карточки нет.", 404)
     store.add_usefulness(
         UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
+    )
+    attribute_action(
+        mark_owner(request), body.request_id, insight_id, "useful" if body.useful else "not_useful"
     )
     return OkOut()
 
@@ -788,3 +812,86 @@ async def insight_live(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def measure_feed(
+    request: Request,
+    company_id: str | None,
+    role: str,
+    feed: str,
+    ranking_version: str,
+    cards: tuple[Insight, ...],
+    cursor: str,
+    status: int,
+    started: float,
+) -> UUID | None:
+    try:
+        offset = int(cursor.rsplit(".", 1)[1]) if cursor else 0
+    except (IndexError, ValueError):
+        offset = 0
+    try:
+        owner = profile_id(request)
+        if owner is None:
+            return None
+        result = telemetry_store().issue(
+            FeedRequest(
+                owner=owner,
+                company_id=company_id,
+                role=role,
+                feed=feed,
+                ranking_version=ranking_version,
+                created_at=datetime.now(UTC),
+                elapsed_ms=(perf_counter() - started) * 1000,
+                status=status,
+                first_page=not bool(cursor),
+                cards=tuple(
+                    ExposureCard(card_id=c.id, source_id=c.source_id or c.id, position=offset + i)
+                    for i, c in enumerate(cards, 1)
+                ),
+            )
+        )
+        request.state.feed_measured = True
+        return result
+    except (psycopg.Error, ValueError) as failure:
+        logging.getLogger(__name__).warning(
+            "feed_measurement_unavailable error=%s", type(failure).__name__
+        )
+        return None
+
+
+@app.middleware("http")
+async def measure_failed_feed(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if request.url.path == "/api/insights" and response.status_code >= 400:
+        try:
+            company_id, role = profile_company(request)
+            measure_feed(
+                request,
+                company_id,
+                role,
+                "invalid" if response.status_code < 500 else "unavailable",
+                "unavailable",
+                (),
+                request.query_params.get("cursor", ""),
+                response.status_code,
+                getattr(request.state, "feed_started", perf_counter()),
+            )
+        except psycopg.Error:
+            logging.getLogger(__name__).warning("failed_feed_measurement_unavailable")
+    return response
+
+
+@app.post("/api/insights/events", response_model=OkOut)
+def feed_view_events(request: Request, body: ViewBatchIn) -> OkOut | JSONResponse:
+    owner = profile_id(request)
+    if owner is None:
+        return error("Нужно создать профиль.", 401)
+    try:
+        telemetry_store().accept(owner, body.events, datetime.now(UTC))
+    except ValueError:
+        return error("Контекст показа недоступен.", 400)
+    except psycopg.Error:
+        return error("Статистика временно недоступна.", 503)
+    return OkOut()
