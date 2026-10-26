@@ -261,7 +261,13 @@ export type FeedLoad = {
 
 export type InsightLoad =
   | { partial: true; card: InsightCard; pending: false }
-  | { partial: false; insight: Insight; pending: boolean; preview: boolean };
+  | {
+      partial: false;
+      insight: Insight;
+      pending: boolean;
+      preview: boolean;
+      unavailable?: AnalysisUnavailableStatus | null;
+    };
 
 export type LivePhase = "preparing" | "analyzing" | "verifying";
 
@@ -416,6 +422,11 @@ export async function fetchInsight(id: string, directionId: string): Promise<Ins
     insight: readFullInsight(card, record.sections, record.followups, record.similar),
     pending: response.headers.get("X-Analysis") === "pending",
     preview: response.headers.get("X-Analysis") === "preview",
+    unavailable: ["insufficient_data", "not_relevant"].includes(
+      response.headers.get("X-Analysis") ?? "",
+    )
+      ? (response.headers.get("X-Analysis") as AnalysisUnavailableStatus)
+      : null,
   };
 }
 

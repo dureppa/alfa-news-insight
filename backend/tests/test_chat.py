@@ -125,7 +125,7 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert len(records) == 1 and records[0].prompt_version == "insight-chat-1"
+    assert len(records) == 1 and records[0].prompt_version == "insight-chat-2"
     assert records[0].total_tokens == 16
 
 
@@ -145,7 +145,8 @@ def test_followup_receives_server_history_and_selected_block(client, chat_setup)
     assert calls[1]["selected_block"] == card.sections[0].body
     assert [item["role"] for item in calls[1]["history"]] == ["user", "assistant"]
     assert calls[1]["history"][0]["text"] == "Объясни вывод."
-    assert calls[1]["context"]["analysis_ready"] is True
+    assert "analysis_ready" not in calls[1]["context"]
+    assert calls[1]["context"]["analysis_note"] == "Проверенный персональный разбор готов."
 
 
 def test_chat_requires_owner_and_valid_question_and_selection(client, chat_setup):
@@ -343,3 +344,93 @@ def test_empty_group_cannot_start_generation_and_long_brief_is_not_completed(cli
     result = client.post(f"/api/groups/{group_id}/chat/messages", json=payload)
     assert events(result)[-1]["type"] == "error"
     assert client.get(f"/api/groups/{group_id}/chat").json()["turns"][0]["status"] == "failed"
+
+
+def test_unready_chat_explains_news_without_readiness_flag_or_private_sources(
+    client, chat_setup, monkeypatch
+):
+    calls, reply, card, _ = chat_setup
+    private = "CL_PRODUCT_RKO_MARK: 1.0; закрытая строка профиля"
+    old_card = card.model_copy(
+        update={
+            "sections": (
+                *card.sections,
+                Section(
+                    id="impact",
+                    body="Условный вывод.",
+                    evidence=Evidence(
+                        label="Сведения о компании", quote=private, url="/sources/private"
+                    ),
+                ),
+            )
+        }
+    )
+    monkeypatch.setattr("backend.app.known_insight", lambda *args: old_card)
+    monkeypatch.setattr("backend.app.analysis_status", lambda *args: "preview")
+    reply["answer"] = (
+        "Новость описывает проект закона. Применимость к компании пока не установлена."
+    )
+    result = send(client)
+    assert events(result)[-1]["turn"]["status"] == "completed"
+    payload = calls[0]["context"]
+    assert "analysis_ready" not in payload
+    assert "Подтверждённого персонального вывода нет" in payload["analysis_note"]
+    assert [s["id"] for s in payload["sections"]] == ["whatHappened"]
+    assert private not in json.dumps(calls, ensure_ascii=False)
+
+
+def test_chat_redacts_machine_fields_in_deltas_and_final_answer(client, chat_setup):
+    calls, reply, _, _ = chat_setup
+    reply["answer"] = (
+        "analysis_ready = false. В профиле CL_PRODUCT_RKO_MARK: 1.0. "
+        "Действующий договор это не подтверждает."
+    )
+    frames = events(send(client))
+    streamed = "".join(frame["text"] for frame in frames if frame["type"] == "delta")
+    answer = frames[-1]["turn"]["answer"]
+    assert frames[-1]["type"] == "done" and calls
+    for text in (streamed, answer):
+        assert "analysis_ready" not in text and "CL_PRODUCT" not in text and "1.0" not in text
+    assert "Действующий договор это не подтверждает." in answer
+    assert "проверенного персонального вывода пока нет" in answer
+
+
+def test_historical_chat_hides_private_evidence_without_rewriting_storage(
+    client, chat_setup, monkeypatch
+):
+    calls, _, card, _ = chat_setup
+    access = ChatAccess(
+        scope=ChatScope(profile_id="legacy-owner", direction_id="finance", insight_id="scoped"),
+        insight=card,
+        company_id=None,
+        analysis_ready=True,
+    )
+    monkeypatch.setattr("backend.app.chat_access", lambda *args: access)
+    now = datetime.now(UTC)
+    turn = ChatTurn(
+        id="legacy-turn",
+        client_message_id="legacy",
+        message="Поясни",
+        created_at=now,
+        updated_at=now,
+        review_id=access.review_id,
+    )
+    chat_store.reserve(access.scope, turn, False)
+    private = Evidence(
+        label="Сведения о компании", quote="CL_PRODUCT_RKO_MARK: 1.0", url="/sources/private"
+    )
+    public = Evidence(label="Источник события", quote="Публичная новость.")
+    stored = chat_store.finish(
+        access.scope, "legacy", "completed", "analysis_ready=false", (private, public)
+    )
+    assert stored is not None
+    original = stored.model_dump_json()
+    history = client.get("/api/insights/scoped/chat").json()["turns"]
+    assert len(history) == 1
+    assert [item["label"] for item in history[0]["evidence"]] == ["Источник события"]
+    assert "analysis_ready" not in history[0]["answer"]
+    assert "CL_PRODUCT" not in json.dumps(history, ensure_ascii=False)
+    replay = events(send(client, key="legacy", message="Поясни"))[-1]
+    assert replay["type"] == "done" and replay["turn"] == history[0]
+    assert calls == []
+    assert chat_store.get(access.scope, "legacy").model_dump_json() == original

@@ -34,6 +34,7 @@ from backend.chat import (
     prepare_chat,
     stop_chat,
 )
+from backend.chat_copy import public_chat_turn
 from backend.chat_store import ChatConflictError, chat_store
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
@@ -910,7 +911,7 @@ def insight_chat(request: Request, insight_id: str) -> ChatHistory | JSONRespons
     enabled = chat_enabled()
     try:
         return ChatHistory(
-            turns=tuple(chat_store.history(access.scope)),
+            turns=tuple(public_chat_turn(turn) for turn in chat_store.history(access.scope)),
             enabled=enabled,
             notice=None if enabled else "Чат агента сейчас недоступен.",
             context_id=access.review_id,
@@ -970,6 +971,8 @@ async def chat_message_response(
             if event is None:
                 yield b": ping\n\n"
             else:
+                if event.turn is not None:
+                    event = event.model_copy(update={"turn": public_chat_turn(event.turn)})
                 yield f"data: {event.model_dump_json(by_alias=True)}\n\n".encode()
 
     return StreamingResponse(
@@ -992,7 +995,7 @@ async def insight_chat_stop(
         turn = await stop_chat(access.scope, client_message_id)
     except psycopg.Error:
         return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
-    return turn if turn is not None else error("Такого сообщения нет.", 404)
+    return public_chat_turn(turn) if turn is not None else error("Такого сообщения нет.", 404)
 
 
 def group_chat_access(request: Request, group_id: str) -> ChatAccess | JSONResponse:
@@ -1075,7 +1078,7 @@ def group_chat(request: Request, group_id: str) -> ChatHistory | JSONResponse:
     )
     try:
         return ChatHistory(
-            turns=tuple(chat_store.history(access.scope)),
+            turns=tuple(public_chat_turn(turn) for turn in chat_store.history(access.scope)),
             enabled=enabled,
             notice=notice,
             context_id=access.review_id,
@@ -1105,7 +1108,7 @@ async def group_chat_stop(
         turn = await stop_chat(access.scope, client_message_id)
     except psycopg.Error:
         return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
-    return turn if turn is not None else error("Такого сообщения нет.", 404)
+    return public_chat_turn(turn) if turn is not None else error("Такого сообщения нет.", 404)
 
 
 def measure_feed(

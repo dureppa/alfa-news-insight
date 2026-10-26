@@ -83,6 +83,7 @@ it("centers the visible avatar in a snug black circle without the browser button
     const avatar = await screen.findByRole("button", { name: copy.profileMenu });
     const buttonStyle = getComputedStyle(avatar);
     const imageStyle = getComputedStyle(within(avatar).getByRole("presentation"));
+    expect(buttonStyle.width).toBe("40px");
     expect(buttonStyle.width).toBe(buttonStyle.height);
     expect(buttonStyle.borderTopWidth).toBe("0px");
     expect(buttonStyle.display).toBe("grid");

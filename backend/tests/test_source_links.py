@@ -89,8 +89,7 @@ def test_adapter_exports_actual_citation_and_public_metadata(
     company = next(
         section.evidence for section in bundle.insight.sections if section.id == "whyCompany"
     )
-    assert company is not None
-    assert company.quote is not None and company.original_url is None
+    assert company is None  # Internal company CSV must not become a public quotation/link.
     assert not any(
         document.original_url == "https://private.example/company" for document in bundle.sources
     )

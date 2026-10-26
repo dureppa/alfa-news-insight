@@ -123,3 +123,27 @@ def test_simultaneous_openings_share_one_active_review(monkeypatch: pytest.Monke
         _runs.pop("U_concurrency:finance:event-concurrency", None)
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("outcome", ["insufficient_data", "not_relevant"])
+def test_saved_semantic_outcome_is_not_reported_as_pending(client, monkeypatch, outcome):
+    from backend.live_review import analysis_pending, analysis_status
+    from backend.models import Insight
+
+    card = Insight(id="news:semantic", fields=(), sections=(), followups=())
+    monkeypatch.setattr("backend.live_review.get_insight", lambda *args: None)
+    monkeypatch.setattr("backend.live_review.insight_for", lambda *args: card)
+    monkeypatch.setattr("backend.live_review.published_insights", lambda *args: [])
+    calls = []
+
+    def saved(company_id, event_id, role_id):
+        calls.append((company_id, event_id, role_id))
+        return outcome
+
+    monkeypatch.setattr("backend.live_review.saved_semantic_outcome", saved)
+    monkeypatch.setattr("backend.app.known_insight", lambda *args: card)
+    assert analysis_status("U_test", "finance", card.id, "Финансы") == outcome
+    assert analysis_pending("U_test", "finance", card.id, "Финансы") is False
+    result = client.get("/api/insights/news:semantic", params={"directionId": "finance"})
+    assert result.status_code == 200 and result.headers["X-Analysis"] == outcome
+    assert calls[0] == ("U_test", "news:semantic", "finance")

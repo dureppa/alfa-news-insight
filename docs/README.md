@@ -26,6 +26,7 @@
 
 ## Сбор и подбор новостей
 
+- [Рекомендации для защиты](recommendations/submission.md) — сравнение методов, продуктовые данные и сценарий демо.
 - [Карта рекомендаций](recommendations/README.md) и [CLI](recommendations/guide.md).
 - [Контрольный набор качества](recommendations/quality-suite.md) — 120 авторских пар, хронология/v3 и слепой экспорт.
 - [Типы карточек](recommendations/impact.md) — риск, возможность и наблюдение для компании без LLM.

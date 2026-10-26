@@ -114,7 +114,7 @@ def project_snapshot(
         for claim in snapshot.result.draft.claims:
             for citation in claim.citations:
                 fragment = fragments.get(citation.evidence_id)
-                if fragment is not None:
+                if fragment is not None and fragment.kind != "company_fact":
                     cited.add(fragment.source_id)
     catalogue: dict[str, SourceMetadata] = {}
     try:

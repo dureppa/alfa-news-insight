@@ -1,4 +1,6 @@
 /** Best-effort, bounded exposure delivery; contains no company, role or profile data. */
+import { newClientId } from "./clientId";
+
 export type FeedTracking = { requestId: string; cardId: string };
 
 type ViewEvent = FeedTracking & {
@@ -17,8 +19,9 @@ export function trackView(
   kind: "impression" | "open",
   visible?: { visibleMs: number; visibleFraction: number },
 ) {
-  if (!tracking || typeof crypto.randomUUID !== "function") return;
-  pending.push({ ...tracking, eventId: crypto.randomUUID(), kind, ...visible });
+  if (!tracking || typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function")
+    return;
+  pending.push({ ...tracking, eventId: newClientId(), kind, ...visible });
   if (pending.length > 200) pending.shift();
   if (!timer) timer = setTimeout(() => void flushTelemetry(), 500);
 }

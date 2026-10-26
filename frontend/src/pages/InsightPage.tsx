@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { ApiError, fetchInsight, recordHistory } from "../api";
+import { ApiError, fetchInsight, recordHistory, type AnalysisUnavailableStatus } from "../api";
 import { useProfile } from "../profile";
 import { copy } from "../copy";
 import { BackLink } from "../components/BackLink";
@@ -22,7 +22,8 @@ import type { Insight, InsightCard } from "../types";
 
 type DetailSnapshot =
   | { key: string; status: "ready"; insight: Insight; preview: boolean }
-  | { key: string; status: "watching" | "unavailable"; insight: Insight }
+  | { key: string; status: "watching"; insight: Insight }
+  | { key: string; status: "unavailable"; insight: Insight; outcome: AnalysisUnavailableStatus }
   | { key: string; status: "partial"; card: InsightCard }
   | { key: string; status: "error"; message: string };
 
@@ -50,14 +51,21 @@ export function InsightPage() {
         setSnapshot(
           result.partial
             ? { key: requestKey, status: "partial", card: result.card }
-            : result.pending
-              ? { key: requestKey, status: "watching", insight: result.insight }
-              : {
+            : result.unavailable
+              ? {
                   key: requestKey,
-                  status: "ready",
+                  status: "unavailable",
                   insight: result.insight,
-                  preview: result.preview,
-                },
+                  outcome: result.unavailable,
+                }
+              : result.pending
+                ? { key: requestKey, status: "watching", insight: result.insight }
+                : {
+                    key: requestKey,
+                    status: "ready",
+                    insight: result.insight,
+                    preview: result.preview,
+                  },
         );
         void recordHistory(insightId)
           .then((next) => {
@@ -166,11 +174,17 @@ export function InsightPage() {
               <WatchInsight
                 insight={current.insight}
                 directionId={directionId}
+                initialUnavailable={current.status === "unavailable" ? current.outcome : null}
                 onReady={(insight) =>
                   setSnapshot({ key: requestKey, status: "ready", insight, preview: false })
                 }
-                onUnavailable={() =>
-                  setSnapshot({ key: requestKey, status: "unavailable", insight: current.insight })
+                onUnavailable={(outcome) =>
+                  setSnapshot({
+                    key: requestKey,
+                    status: "unavailable",
+                    insight: current.insight,
+                    outcome,
+                  })
                 }
               />
             </FragmentAsk>
