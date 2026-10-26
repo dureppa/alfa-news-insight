@@ -26,13 +26,22 @@ export function useInsightChat(): ChatValue {
   return context;
 }
 
+function preservePartial(turn: ViewTurn, previous?: ViewTurn): ViewTurn {
+  return previous &&
+    (turn.status === "generating" || turn.status === "cancelled") &&
+    previous.answer.length > turn.answer.length &&
+    previous.answer.startsWith(turn.answer)
+    ? { ...turn, answer: previous.answer }
+    : turn;
+}
+
 function mergeHistory(remote: ChatTurn[], local: ViewTurn[]): ViewTurn[] {
-  const merged: ViewTurn[] = remote.map((turn) => {
-    const previous = local.find((item) => item.clientMessageId === turn.clientMessageId);
-    return previous && turn.status === "generating" && previous.answer.length > turn.answer.length
-      ? { ...turn, answer: previous.answer }
-      : turn;
-  });
+  const merged = remote.map((turn) =>
+    preservePartial(
+      turn,
+      local.find((item) => item.clientMessageId === turn.clientMessageId),
+    ),
+  );
   return [
     ...merged,
     ...local.filter(
@@ -90,7 +99,9 @@ export function InsightChat({
     (turn: ViewTurn) =>
       update((current) =>
         current.some((item) => item.clientMessageId === turn.clientMessageId)
-          ? current.map((item) => (item.clientMessageId === turn.clientMessageId ? turn : item))
+          ? current.map((item) =>
+              item.clientMessageId === turn.clientMessageId ? preservePartial(turn, item) : item,
+            )
           : [...current, turn],
       ),
     [update],
@@ -191,6 +202,16 @@ export function InsightChat({
         setLoaded(true);
         setNotice(history.notice);
         setFailure(null);
+        if (!history.enabled) {
+          queue.current = [];
+          update((local) =>
+            local.map((turn) =>
+              turn.status === "queued"
+                ? { ...turn, status: "failed", error: history.notice ?? copy.chatUnavailable }
+                : turn,
+            ),
+          );
+        }
         pumpRef.current();
       })
       .catch((reason: unknown) => {

@@ -423,7 +423,7 @@ class PostgresStore:
         with connect() as connection:
             rows = connection.execute(
                 "SELECT name, company_id, company_name, direction_id, direction_name, "
-                "service_prompt_at FROM app.profiles ORDER BY id"
+                "service_prompt_at, avatar_id FROM app.profiles ORDER BY id"
             ).fetchall()
         return [_profile(row) for row in rows]
 
@@ -484,7 +484,7 @@ class PostgresStore:
         with connect() as connection:
             row = connection.execute(
                 "SELECT name, company_id, company_name, direction_id, direction_name, "
-                "service_prompt_at FROM app.profiles WHERE id = %s",
+                "service_prompt_at, avatar_id FROM app.profiles WHERE id = %s",
                 (profile_id,),
             ).fetchone()
         if row is None:
@@ -495,8 +495,8 @@ class PostgresStore:
         with connect() as connection:
             connection.execute(
                 "INSERT INTO app.profiles ("
-                "id, name, company_id, company_name, direction_id, direction_name, service_prompt_at"
-                ") VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                "id, name, company_id, company_name, direction_id, direction_name, service_prompt_at, avatar_id"
+                ") VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     profile_id,
                     profile.name,
@@ -505,6 +505,7 @@ class PostgresStore:
                     profile.direction_id,
                     profile.direction_name,
                     profile.service_prompt_at,
+                    profile.avatar_id,
                 ),
             )
 
@@ -824,6 +825,7 @@ def _profile(row: tuple[object, ...]) -> StoredProfile:
         direction_id=str(row[3]),
         direction_name=str(row[4]),
         service_prompt_at=int(str(row[5])),
+        avatar_id=int(str(row[6])),
     )
 
 

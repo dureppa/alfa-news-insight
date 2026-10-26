@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import cat from "../assets/alfa-cat.png";
+import { profileAvatar } from "../avatars";
 import { fetchProfile } from "../api";
 import { companyTitle } from "../companyName";
 import { copy } from "../copy";
@@ -77,7 +77,7 @@ export function Header() {
             aria-controls="profile-menu"
             onClick={() => void toggleMenu()}
           >
-            <img src={cat} alt="" />
+            <img src={profileAvatar(profile?.avatarId)} alt="" />
           </button>
           {open && profile ? (
             <div className="profile-menu" id="profile-menu">

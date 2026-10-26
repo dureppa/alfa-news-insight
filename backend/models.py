@@ -326,6 +326,7 @@ class StoredProfile(ApiModel):
     direction_id: str
     direction_name: str
     service_prompt_at: int = 0
+    avatar_id: int = Field(default=0, ge=0, le=9)
 
 
 class DemoProfile(ApiModel):
@@ -340,6 +341,7 @@ class DemoProfile(ApiModel):
     history: tuple[HistoryItem, ...] = ()
     favorites: tuple[HistoryItem, ...] = ()
     service_prompt_at: int = Field(default=0, alias="servicePromptAt")
+    avatar_id: int = Field(default=0, alias="avatarId", ge=0, le=9)
 
 
 class ActionRecord(ApiModel):

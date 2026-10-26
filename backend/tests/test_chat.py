@@ -183,12 +183,14 @@ def test_disabled_chat_keeps_history_and_never_calls_model(client, chat_setup, m
     assert calls == []
 
 
-def test_invalid_citation_is_failed_and_requires_explicit_retry(client, chat_setup):
+def test_invalid_citation_is_failed_and_requires_explicit_retry(client, chat_setup, caplog):
     calls, reply, _, _ = chat_setup
     reply["citations"][0]["quote"] = "Выдуманная цитата."
     first = events(send(client))[-1]
     assert first["type"] == "error" and first["turn"]["status"] == "failed"
     assert first["turn"]["evidence"] == []
+    assert "stage=citations category=ModelOutputError" in caplog.text
+    assert "Выдуманная цитата" not in caplog.text
     assert events(send(client))[-1]["type"] == "error" and len(calls) == 1
     reply["citations"][0]["quote"] = "Условия договора неизвестны."
     assert events(send(client, retry=True))[-1]["type"] == "done"

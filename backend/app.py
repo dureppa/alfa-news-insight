@@ -342,6 +342,7 @@ def profile_view(request: Request, stored_id: str) -> DemoProfile:
         history=tuple(store.history(stored_id)),
         favorites=favorite_visits(request, stored_id),
         service_prompt_at=stored.service_prompt_at,
+        avatar_id=stored.avatar_id,
     )
 
 
@@ -444,6 +445,7 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
         stored_id,
         StoredProfile(
             name=name,
+            avatar_id=secrets.randbelow(10),
             company_id=company_key or None,
             company_name=company_name,
             direction_id=option.id,

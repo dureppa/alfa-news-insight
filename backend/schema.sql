@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS app.profiles (
     service_prompt_at integer NOT NULL DEFAULT 0
 );
 
+ALTER TABLE app.profiles ADD COLUMN IF NOT EXISTS avatar_id integer NOT NULL DEFAULT 0
+    CHECK (avatar_id BETWEEN 0 AND 9);
+
 CREATE TABLE IF NOT EXISTS app.history (
     profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
     insight_id text NOT NULL,

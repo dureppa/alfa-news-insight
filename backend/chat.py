@@ -335,6 +335,7 @@ async def chat_events(
 
     async def produce() -> None:
         nonlocal answer
+        stage = "gateway"
         try:
             settings = GatewaySettings.from_env()
             history = chat_history_lines(await asyncio.to_thread(chat_store.history, access.scope))
@@ -359,10 +360,13 @@ async def chat_events(
                         max_output_tokens=min(settings.max_output_tokens, 4096),
                         on_text=on_text,
                     )
+            stage = "brief_length"
             if turn.brief and len(reply.answer) > 800:
                 raise ModelOutputError("Group brief exceeded the requested short format")
+            stage = "citations"
             sources = reply_evidence(reply, prepared)
             answer = reply.answer
+            stage = "persistence"
             saved = await persist("completed", sources)
             await queue.put(
                 ChatEvent(type="done" if saved.status == "completed" else "error", turn=saved)
@@ -378,8 +382,12 @@ async def chat_events(
             ValidationError,
             OpenAIError,
             psycopg.Error,
-        ):
-            logger.warning("Insight chat generation failed; no automatic retry", exc_info=False)
+        ) as exc:
+            logger.warning(
+                "Chat generation failed: stage=%s category=%s; no automatic retry",
+                stage,
+                type(exc).__name__,
+            )
             saved = await persist(
                 "failed", message="Не удалось завершить ответ. Можно повторить запрос."
             )

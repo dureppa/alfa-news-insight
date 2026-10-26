@@ -87,6 +87,9 @@ function setup(kind: ChatKind = "insights", immediate = false) {
   return {
     calls,
     streams,
+    persistedAnswer(index: number, text: string) {
+      streams[index].turn.answer = text;
+    },
     changeRevision: () => {
       revision = "v2";
     },
@@ -182,6 +185,7 @@ it("stops a partial response and retries the same question without duplicating i
   await actor.click(screen.getByRole("button", { name: copy.chatSend }));
   await waitFor(() => expect(api.calls).toHaveLength(1));
   act(() => api.delta(0, "Частичный ответ"));
+  api.persistedAnswer(0, "Частичный");
   await actor.click(screen.getByRole("button", { name: copy.chatStop }));
   expect(await screen.findByText(copy.chatCancelled)).toBeInTheDocument();
   expect(screen.getByText("Частичный ответ")).toBeInTheDocument();
@@ -194,6 +198,27 @@ it("stops a partial response and retries the same question without duplicating i
   act(() => api.finish(1, "Готовый ответ"));
   expect(await screen.findByText("Готовый ответ")).toBeInTheDocument();
   expect(screen.getAllByText("Вопрос")).toHaveLength(1);
+});
+
+it("settles a fragment queued before learning that generation is disabled", async () => {
+  let resolveHistory!: (response: Response) => void;
+  const fetcher = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveHistory = resolve;
+      }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  show(false);
+  fireEvent.click(screen.getByRole("button", { name: "Уточнение" }));
+  expect(screen.getByText(copy.chatQueued)).toBeInTheDocument();
+  await act(async () => {
+    resolveHistory(json({ turns: [], enabled: false, notice: copy.chatUnavailable }));
+  });
+  expect(screen.queryByText(copy.chatQueued)).not.toBeInTheDocument();
+  expect(screen.getAllByText(copy.chatUnavailable).length).toBeGreaterThan(0);
+  expect(screen.getByRole("textbox", { name: copy.chatInput })).toBeDisabled();
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
 it("does not regenerate a group brief on repeated clicks unless its context changes", async () => {

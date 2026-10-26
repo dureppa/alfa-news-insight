@@ -90,6 +90,7 @@ export type ChatEvent =
 
 /** Демонстрационный пользователь вкладки. Почты и пароля нет. */
 export type DemoProfile = {
+  avatarId: number;
   id: string;
   name: string;
   companyId: string | null;

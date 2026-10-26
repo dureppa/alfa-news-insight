@@ -71,6 +71,7 @@ function readProfile(value: unknown): DemoProfile {
     history?: unknown;
     favorites?: unknown;
     servicePromptAt?: unknown;
+    avatarId?: unknown;
   };
   if (
     typeof profile.name !== "string" ||
@@ -99,6 +100,13 @@ function readProfile(value: unknown): DemoProfile {
       return visit ? [visit] : [];
     }),
     servicePromptAt: typeof profile.servicePromptAt === "number" ? profile.servicePromptAt : 0,
+    avatarId:
+      typeof profile.avatarId === "number" &&
+      Number.isInteger(profile.avatarId) &&
+      profile.avatarId >= 0 &&
+      profile.avatarId < 10
+        ? profile.avatarId
+        : 0,
   };
 }
 
