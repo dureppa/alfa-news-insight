@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
 import { CardContent } from "../src/components/CardContent";
 
 const fields = [
@@ -12,6 +14,29 @@ const fields = [
 ];
 
 describe("CardContent", () => {
+  it("keeps the title and summary as separate working links to the insight", async () => {
+    const onOpen = vi.fn();
+    const actor = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CardContent
+          fields={fields}
+          surface="feed"
+          titleAs="h2"
+          navigation={{ to: "/insights/duty", onOpen }}
+        />
+      </MemoryRouter>,
+    );
+
+    const title = screen.getByRole("link", { name: "Пошлина" });
+    const summary = screen.getByRole("link", { name: "Коротко о пошлине" });
+    expect(title).toHaveAttribute("href", "/insights/duty");
+    expect(summary).toHaveAttribute("href", "/insights/duty");
+    await actor.click(title);
+    await actor.click(summary);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the feed lines with a Russian badge", () => {
     render(<CardContent fields={fields} surface="feed" titleAs="h2" />);
 
