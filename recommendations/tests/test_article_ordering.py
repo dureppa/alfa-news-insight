@@ -101,3 +101,22 @@ def test_first_five_use_other_applicable_topics_without_dropping_macro_from_the_
     assert sum(x.source_id in macro for x in result[:5]) == 2
     assert {x.source_id for x in result} == {x.source_id for x in rows}
     assert order_articles(rows[:4], {x.article.source.source_id: x for x in items}) == rows[:4]
+
+
+def test_hybrid_first_page_combines_rate_and_fx_into_one_macro_slot() -> None:
+    items = (
+        prepared("Прогноз ключевой ставки", "https://www.cbr.ru/press/rate"),
+        prepared("Курс рубля", "https://www.interfax.ru/business/fx"),
+        *(
+            prepared(f"Отраслевое изменение {i}", f"https://www.interfax.ru/business/sector{i}")
+            for i in range(4)
+        ),
+    )
+    rows = (
+        ranked(items[0]),
+        ranked(items[1], 2).model_copy(update={"matched_facets": ("валютные условия",)}),
+        *(ranked(item, 3) for item in items[2:]),
+    )
+    result = order_articles(rows, {i.article.source.source_id: i for i in items}, macro_limit=1)
+    assert result[:5] == (rows[0], *rows[2:])
+    assert result[-1] == rows[1]

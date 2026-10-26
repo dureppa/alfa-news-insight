@@ -155,7 +155,12 @@ def validate_corpus(suite: QualitySuite, corpus: FrozenCorpus) -> None:
 
 
 def run_baseline(
-    suite: QualitySuite, corpus: FrozenCorpus, encoder_dir: Path, split: str
+    suite: QualitySuite,
+    corpus: FrozenCorpus,
+    encoder_dir: Path,
+    split: str,
+    *,
+    include_hybrid: bool = False,
 ) -> dict[str, object]:
     from recommendations.article_recommendations import (
         ARTICLE_RANKING_VERSION,
@@ -164,6 +169,7 @@ def run_baseline(
         current_articles,
     )
     from recommendations.encoder import LocalE5Encoder
+    from recommendations.hybrid import HybridArticleService
     from recommendations.semantic import SemanticSearch, VectorRecord
 
     validate_corpus(suite, corpus)
@@ -200,6 +206,7 @@ def run_baseline(
     cache = Cache()
     encoder = LocalE5Encoder(encoder_dir)
     service = ArticleRecommendationService(cache, SemanticSearch(encoder, cache))
+    hybrid = HybridArticleService(cache, service.semantic)
     eligible = current_articles(cards, suite.as_of, 30, encoder.model_id)
     chronological = tuple(
         c.article.source.source_id
@@ -212,6 +219,8 @@ def run_baseline(
         )
     )
     runs: dict[str, list[dict[str, object]]] = {"chronological": [], ARTICLE_RANKING_VERSION: []}
+    if include_hybrid:
+        runs[hybrid.ranking_version] = []
     for company in corpus.companies:
         if company.company_id not in suite.profile_versions:
             continue
@@ -230,6 +239,21 @@ def run_baseline(
                     elapsed_ms=elapsed if method != "chronological" else 0,
                 )
                 runs[method].append(
+                    {
+                        "sample": sample.model_dump(mode="json"),
+                        "metrics": score_sample(suite, sample, split=split),
+                    }
+                )
+            if include_hybrid:
+                started = perf_counter()
+                found = hybrid._rank(company, role, cards, suite.as_of, 30, -1.0)
+                sample = RankingSample(
+                    company_id=company.company_id,
+                    role=role,
+                    source_ids=tuple(r.source_id for r in found),
+                    elapsed_ms=(perf_counter() - started) * 1000,
+                )
+                runs[hybrid.ranking_version].append(
                     {
                         "sample": sample.model_dump(mode="json"),
                         "metrics": score_sample(suite, sample, split=split),
@@ -343,7 +367,7 @@ def review_impacts(suite: QualitySuite, corpus: FrozenCorpus) -> dict[str, objec
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("baseline", "blind", "impacts"))
+    parser.add_argument("command", choices=("baseline", "compare", "blind", "impacts"))
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -358,12 +382,18 @@ def main() -> None:
     if args.command == "blind":
         export_blind(suite, corpus, args.out)
     else:
-        if args.command == "baseline" and args.encoder_dir is None:
+        if args.command in {"baseline", "compare"} and args.encoder_dir is None:
             parser.error("baseline requires --encoder-dir")
         result = (
             review_impacts(suite, corpus)
             if args.command == "impacts"
-            else run_baseline(suite, corpus, args.encoder_dir, args.split)
+            else run_baseline(
+                suite,
+                corpus,
+                args.encoder_dir,
+                args.split,
+                include_hybrid=args.command == "compare",
+            )
         )
         with args.out.open("x", encoding="utf-8") as stream:
             stream.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

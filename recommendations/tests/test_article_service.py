@@ -252,7 +252,12 @@ def test_source_outage_still_prepares_saved_backlog_without_model_calls() -> Non
                 repo, service.semantic, PipelineSettings(), NewsCollector(client)
             )
         assert report.state == "partial" and report.prepared == 1 and report.llm_calls == 0
-        assert len(report.errors) == 2 and len(repo.cards) == 1
+        assert set(report.errors) == {
+            "cbr: feed_unavailable",
+            "interfax: feed_unavailable",
+            "retail: feed_unavailable",
+        }
+        assert len(repo.cards) == 1
 
     asyncio.run(scenario())
 
