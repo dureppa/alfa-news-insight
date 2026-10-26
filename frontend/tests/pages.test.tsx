@@ -1892,6 +1892,74 @@ describe("pages", () => {
     expect(calls).not.toContain("/api/insights/rate/live");
   });
 
+  it.each(["card", "detail"])("starts an explicit analysis from the %s", async (entry) => {
+    const calls: string[] = [];
+    installFetch((path) => {
+      calls.push(path);
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights")
+        return json(feedPage([{ ...feed[0], id: "news:manual" }]));
+      if (route(path) === "/api/insights/news%3Amanual")
+        return new Response(JSON.stringify({ ...detail, id: "news:manual" }), {
+          headers: { "Content-Type": "application/json", "X-Analysis": "preview" },
+        });
+      if (route(path) === "/api/insights/news%3Amanual/live") {
+        expect(path).toContain("directionId=finance&manual=true");
+        return new Response(
+          `data: ${JSON.stringify({ type: "ready", insight: { ...detail, id: "saved-manual" } })}\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt(entry === "card" ? "/home?feed=latest" : "/insights/news:manual");
+    if (entry === "card") {
+      const start = await screen.findByRole("link", { name: copy.makeAnalysis });
+      expect(start).toHaveAttribute("href", "/insights/news%3Amanual");
+      expect(start.parentElement?.closest("a")).toBeNull();
+      expect(calls.some((path) => path.includes("/live"))).toBe(false);
+      await actor.click(start);
+    } else {
+      const start = await screen.findByRole("button", { name: copy.makeAnalysis });
+      expect(calls.some((path) => path.includes("/live"))).toBe(false);
+      await actor.click(start);
+    }
+    expect(await screen.findByText(copy.analysisCompleted)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Почему важно компании" })).toBeInTheDocument();
+    expect(calls.filter((path) => path.includes("/live"))).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: copy.makeAnalysis })).not.toBeInTheDocument();
+  });
+
+  it("retries a failed explicit analysis with the same manual selection", async () => {
+    let liveCalls = 0;
+    installFetch((path) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate")
+        return new Response(JSON.stringify(detail), {
+          headers: { "Content-Type": "application/json", "X-Analysis": "preview" },
+        });
+      if (route(path) === "/api/insights/rate/live") {
+        expect(path).toContain("manual=true");
+        liveCalls += 1;
+        return liveCalls === 1
+          ? json({ error: "Разбор сейчас недоступен." }, 503)
+          : new Response('data: {"type":"unavailable","status":"not_relevant"}\n\n', {
+              headers: { "Content-Type": "text/event-stream" },
+            });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+    await actor.click(await screen.findByRole("button", { name: copy.makeAnalysis }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Разбор сейчас недоступен.");
+    expect(screen.getByText("Регулятор повысил ставку.")).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: copy.retry }));
+    expect(await screen.findByText(copy.analysisNotRelevantTitle)).toBeInTheDocument();
+    expect(liveCalls).toBe(2);
+  });
+
   it("keeps the available excerpt and retries loading the full original text", async () => {
     let calls = 0;
     installFetch((path) => {

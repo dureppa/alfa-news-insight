@@ -102,7 +102,9 @@ def test_simultaneous_openings_share_one_active_review(monkeypatch: pytest.Monke
         gate = asyncio.Event()
         calls: list[str] = []
 
-        async def produce(key: str, buffer: LiveBuffer, *_args: object) -> None:
+        async def produce(
+            key: str, buffer: LiveBuffer, *_args: object, manual: bool = False
+        ) -> None:
             calls.append(key)
             await gate.wait()
             await buffer.add({"type": "error", "message": "Scripted terminal state"})

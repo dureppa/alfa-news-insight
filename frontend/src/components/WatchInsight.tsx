@@ -27,6 +27,7 @@ export function WatchInsight({
   onUnavailable,
   initialUnavailable = null,
   shared = false,
+  manual = false,
 }: {
   insight: Insight;
   directionId: string;
@@ -34,6 +35,7 @@ export function WatchInsight({
   onUnavailable: (status: AnalysisUnavailableStatus) => void;
   initialUnavailable?: AnalysisUnavailableStatus | null;
   shared?: boolean;
+  manual?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const fact = insight.sections.find((section) => section.id === "whatHappened");
@@ -50,6 +52,7 @@ export function WatchInsight({
       onReady={onReady}
       onUnavailable={onUnavailable}
       initialUnavailable={initialUnavailable}
+      manual={manual}
       onRetry={() => setAttempt((current) => current + 1)}
     />
   );
@@ -65,6 +68,7 @@ function LivePass({
   onReady,
   onUnavailable,
   initialUnavailable,
+  manual,
   onRetry,
 }: {
   shared: boolean;
@@ -76,6 +80,7 @@ function LivePass({
   onReady: (insight: Insight) => void;
   onUnavailable: (status: AnalysisUnavailableStatus) => void;
   initialUnavailable: AnalysisUnavailableStatus | null;
+  manual: boolean;
   onRetry: () => void;
 }) {
   const [cells, setCells] = useState<Cell[]>(() => initialCells(happened));
@@ -97,7 +102,7 @@ function LivePass({
     const controller = new AbortController();
     let active = true;
     let settled = false;
-    streamInsight(insightId, directionId, apply, controller.signal, shared)
+    streamInsight(insightId, directionId, apply, controller.signal, shared, manual)
       .then(() => {
         if (active && !settled) fail(copy.analysisMissing);
       })
@@ -153,7 +158,7 @@ function LivePass({
       active = false;
       controller.abort();
     };
-  }, [directionId, insightId, initialUnavailable, shared]);
+  }, [directionId, insightId, initialUnavailable, manual, shared]);
 
   return (
     <section className="blocks">

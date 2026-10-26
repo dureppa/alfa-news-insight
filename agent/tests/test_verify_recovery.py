@@ -225,9 +225,10 @@ def test_card_api_keeps_draft_and_finishes_after_verify_recovery(
         return response('{"action":"finalize","reason":"Scripted review","fetch":{}}')
 
     async def review(
-        _company: str, _role: str, _event: str, progress: AnalysisProgress
+        _company: str, _role: str, _event: str, progress: AnalysisProgress, *, manual: bool = False
     ) -> RunResult:
         nonlocal result
+        assert manual is False
         settings = GatewaySettings(
             api_key=SecretStr("sk-test-api-recovery"), usage_dir=tmp_path / "usage"
         )

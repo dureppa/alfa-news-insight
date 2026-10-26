@@ -3942,3 +3942,33 @@ button.chat-reopen {
     margin-right: 24px;
   }
 }
+
+.card-analyze {
+  display: inline-flex;
+  margin-top: 16px;
+  text-decoration: none;
+}
+
+.analysis-progress > .analysis-start {
+  margin-top: 12px;
+}
+
+.analysis-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--red-button);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.analysis-start:hover {
+  background: var(--red-dark);
+}

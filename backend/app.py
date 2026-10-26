@@ -891,6 +891,7 @@ async def insight_live(
     insight_id: str,
     direction_id: str = Query("", alias="directionId"),
     shared: bool = False,
+    manual: bool = False,
 ) -> StreamingResponse | JSONResponse:
     if shared:
         profile = require_profile(request)
@@ -908,12 +909,24 @@ async def insight_live(
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
 
+    if manual:
+        if not company_id or not profile_role:
+            return error("Создайте профиль и выберите компанию для разбора.", 401)
+        if role_id != profile_role:
+            return error("Направление разбора не совпадает с профилем.", 403)
+        if (
+            not insight_id.startswith(("news:", "pdf:"))
+            or catalog_item(insight_id, company_id) is None
+        ):
+            return error("Такой публичной статьи нет.", 404)
+
     async def events() -> AsyncIterator[bytes]:
-        stream = (
-            iter_card_review(company_id, role_id, insight_id, direction, shared=True)
-            if shared
-            else iter_card_review(company_id, role_id, insight_id, direction)
-        )
+        if manual:
+            stream = iter_card_review(company_id, role_id, insight_id, direction, manual=True)
+        elif shared:
+            stream = iter_card_review(company_id, role_id, insight_id, direction, shared=True)
+        else:
+            stream = iter_card_review(company_id, role_id, insight_id, direction)
         async for payload in stream:
             if payload is None:
                 yield b": ping\n\n"
