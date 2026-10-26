@@ -25,11 +25,13 @@ export function WatchInsight({
   directionId,
   onReady,
   onUnavailable,
+  initialUnavailable = null,
 }: {
   insight: Insight;
   directionId: string;
   onReady: (insight: Insight) => void;
-  onUnavailable: () => void;
+  onUnavailable: (status: AnalysisUnavailableStatus) => void;
+  initialUnavailable?: AnalysisUnavailableStatus | null;
 }) {
   const [attempt, setAttempt] = useState(0);
   const fact = insight.sections.find((section) => section.id === "whatHappened");
@@ -44,6 +46,7 @@ export function WatchInsight({
       evidence={fact?.evidence ?? null}
       onReady={onReady}
       onUnavailable={onUnavailable}
+      initialUnavailable={initialUnavailable}
       onRetry={() => setAttempt((current) => current + 1)}
     />
   );
@@ -57,6 +60,7 @@ function LivePass({
   evidence,
   onReady,
   onUnavailable,
+  initialUnavailable,
   onRetry,
 }: {
   insightId: string;
@@ -65,11 +69,14 @@ function LivePass({
   happened: string | null;
   evidence: Evidence | null;
   onReady: (insight: Insight) => void;
-  onUnavailable: () => void;
+  onUnavailable: (status: AnalysisUnavailableStatus) => void;
+  initialUnavailable: AnalysisUnavailableStatus | null;
   onRetry: () => void;
 }) {
   const [cells, setCells] = useState<Cell[]>(() => initialCells(happened));
-  const [unavailable, setUnavailable] = useState<AnalysisUnavailableStatus | null>(null);
+  const [unavailable, setUnavailable] = useState<AnalysisUnavailableStatus | null>(
+    initialUnavailable,
+  );
   const [failed, setFailed] = useState<string | null>(null);
   const [phase, setPhase] = useState<LivePhase>("preparing");
   const onReadyRef = useRef(onReady);
@@ -81,6 +88,7 @@ function LivePass({
   }, [onReady, onUnavailable]);
 
   useEffect(() => {
+    if (initialUnavailable) return;
     const controller = new AbortController();
     let active = true;
     let settled = false;
@@ -124,7 +132,7 @@ function LivePass({
         settled = true;
         setCells((current) => current.filter((cell) => cell.id === "whatHappened"));
         setUnavailable(event.status);
-        onUnavailableRef.current();
+        onUnavailableRef.current(event.status);
         return;
       }
       if (event.type === "error") {
@@ -140,7 +148,7 @@ function LivePass({
       active = false;
       controller.abort();
     };
-  }, [directionId, insightId]);
+  }, [directionId, insightId, initialUnavailable]);
 
   return (
     <section className="blocks">

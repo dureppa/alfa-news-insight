@@ -116,7 +116,7 @@ LLM. Пустая первая персональная порция содер�
 
 | Метод и путь | Результат |
 | --- | --- |
-| `GET /api/insights/{id}?directionId=` | `Insight`; `X-Analysis: pending` / `ready` / `preview` |
+| `GET /api/insights/{id}?directionId=` | `Insight`; `X-Analysis: pending` / `ready` / `preview` / `insufficient_data` / `not_relevant` |
 | `GET /api/insights/{id}/live?directionId=` | SSE: `phase`, `section`, `reset`, `ready`, `unavailable`, `error`, комментарии `: ping` |
 | `GET /api/sources/{id}` | `SourceDocument`: название, дата, страница, цитата, при наличии качество/геометрия |
 | `POST /api/insights/{id}/explain` | `{fragment}` → `{explanation}`; отдельный EXPLAIN |

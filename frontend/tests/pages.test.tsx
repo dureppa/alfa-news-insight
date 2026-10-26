@@ -2802,3 +2802,28 @@ it("preserves feed attribution in the detail page while guarding repeated marks"
   await actor.click(screen.getByRole("button", { name: copy.cardNotUsefulName }));
   expect(writes).toHaveLength(2);
 });
+
+it.each([
+  ["insufficient_data", "Недостаточно данных"],
+  ["not_relevant", "Связь с компанией не подтверждена"],
+])("opens cached semantic outcome %s without starting a new stream", async (status, title) => {
+  let streamCalls = 0;
+  installFetch(async (path: string) => {
+    if (route(path) === "/api/me") return json(user);
+    if (route(path) === "/api/insights/rate/live") {
+      streamCalls += 1;
+      return json({ error: "A completed outcome must not start a stream" }, 500);
+    }
+    if (route(path) === "/api/insights/rate")
+      return new Response(JSON.stringify(detail), {
+        headers: { "Content-Type": "application/json", "X-Analysis": status },
+      });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  renderAt("/insights/rate");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(title));
+  expect(screen.getByRole("heading", { name: copy.newsText })).toBeInTheDocument();
+  expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Попробовать снова" })).not.toBeInTheDocument();
+  expect(streamCalls).toBe(0);
+});

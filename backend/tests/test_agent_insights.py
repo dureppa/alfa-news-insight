@@ -208,3 +208,27 @@ def test_event_link_keeps_recommendation_when_no_ready_analysis(client, monkeypa
     monkeypatch.setattr("backend.agent_insights.recommendation_item", lambda *args: raw)
     response = client.get("/api/insights/unreviewed-event", params={"directionId": "finance"})
     assert response.status_code == 200 and response.json()["id"] == raw.id
+
+
+def test_finalized_projection_does_not_read_or_export_private_company_source(snapshot):
+    saved = _with_role(snapshot, "finance")
+    original = saved.model_dump_json()
+    calls = []
+
+    def read_source(source_id):
+        calls.append(source_id)
+        if source_id != "unit-test-event":
+            raise AssertionError("Private company CSV must not be read for public projection")
+        return _source(source_id, "news")
+
+    item = project_snapshot(saved, "finance", read_source)
+    assert item is not None
+    assert calls and set(calls) == {"unit-test-event"}
+    assert all(
+        s.excerpt not in {f.text for f in saved.result.context.company.facts} for s in item.sources
+    )
+    assert all(
+        s.evidence is None or s.evidence.label != "Сведения о компании"
+        for s in item.insight.sections
+    )
+    assert saved.model_dump_json() == original
