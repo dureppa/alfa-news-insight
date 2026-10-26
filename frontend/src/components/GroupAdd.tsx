@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addGroupItem, ApiError, createGroup, fetchGroups, removeGroupItem } from "../api";
 import { copy } from "../copy";
+import { groupFormFields } from "../protocol";
 import type { GroupItem, NewsGroup } from "../types";
 import { showSideNotice } from "./SideNotice";
 import { GroupCreateDialog } from "./GroupCreateDialog";
@@ -217,7 +218,6 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
         : null}
       {creating ? (
         <GroupCreateDialog
-          placement="right"
           title={copy.groupCreate}
           pending={pending}
           onClose={() => {
@@ -233,10 +233,10 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
             }}
           >
             <label>
-              {copy.groupName}
+              {groupFormFields.name.label}
               <input
                 value={name}
-                placeholder={copy.groupName}
+                placeholder={groupFormFields.name.placeholder}
                 required
                 maxLength={80}
                 disabled={pending}
@@ -244,10 +244,11 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
               />
             </label>
             <label>
-              {copy.groupPurpose}
+              {groupFormFields.purpose.label}
               <textarea
                 value={purpose}
-                placeholder={copy.groupPurpose}
+                rows={3}
+                placeholder={groupFormFields.purpose.placeholder}
                 maxLength={400}
                 disabled={pending}
                 onChange={(event) => setPurpose(event.target.value)}
@@ -258,9 +259,22 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
                 {error}
               </p>
             ) : null}
-            <button type="submit" disabled={pending || !name.trim()}>
-              {copy.groupCreate}
-            </button>
+            <div className="group-create-actions">
+              <button
+                className="ghost"
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setCreating(false);
+                  setError(null);
+                }}
+              >
+                {copy.groupCancel}
+              </button>
+              <button type="submit" disabled={pending || !name.trim()}>
+                {copy.groupSubmit}
+              </button>
+            </div>
           </form>
         </GroupCreateDialog>
       ) : null}

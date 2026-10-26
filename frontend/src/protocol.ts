@@ -1,5 +1,13 @@
 import type { CardField, Evidence, ImpactKind, InsightSection } from "./types";
 
+export const groupFormFields = {
+  name: { label: "Название", placeholder: "Например, Валютные риски" },
+  purpose: {
+    label: "Зачем нужна группа",
+    placeholder: "Какие новости хотите собирать и для чего",
+  },
+} as const;
+
 export const impactLabels: Record<ImpactKind, string> = {
   risk: "Риск",
   opportunity: "Возможность",

@@ -8,15 +8,14 @@ export function GroupCreateDialog({
   pending,
   title = copy.groupNew,
   closeLabel = copy.groupClose,
-  placement = "center",
 }: {
   children: ReactNode;
   onClose: () => void;
   pending: boolean;
   title?: string;
   closeLabel?: string;
-  placement?: "center" | "right";
 }) {
+  const layerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const pendingRef = useRef(pending);
@@ -28,6 +27,15 @@ export function GroupCreateDialog({
   }, [onClose, pending]);
 
   useEffect(() => {
+    const viewport = window.visualViewport;
+    function fitViewport() {
+      if (!viewport || !layerRef.current) return;
+      layerRef.current.style.setProperty("--group-viewport-height", `${viewport.height}px`);
+      layerRef.current.style.setProperty("--group-viewport-top", `${viewport.offsetTop}px`);
+    }
+    fitViewport();
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     const root = document.getElementById("root");
@@ -62,6 +70,8 @@ export function GroupCreateDialog({
     }
     document.addEventListener("keydown", onKey, true);
     return () => {
+      viewport?.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("scroll", fitViewport);
       document.body.style.overflow = previousOverflow;
       if (root) root.inert = previousInert;
       document.removeEventListener("keydown", onKey, true);
@@ -71,7 +81,8 @@ export function GroupCreateDialog({
 
   return createPortal(
     <div
-      className={placement === "right" ? "group-create-layer is-right" : "group-create-layer"}
+      ref={layerRef}
+      className="group-create-layer"
       onClick={(event) => {
         if (event.target === event.currentTarget && !pending) onClose();
       }}
