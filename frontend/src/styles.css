@@ -3972,3 +3972,32 @@ button.chat-reopen {
 .analysis-start:hover {
   background: var(--red-dark);
 }
+
+.evidence-details {
+  margin-top: 6px;
+}
+
+.evidence-details summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.evidence-details summary:hover {
+  color: var(--red-dark);
+}
+
+.evidence-details > div {
+  margin-top: 10px;
+}
+
+.chat-reference a {
+  color: var(--red-dark);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.chat-reference a:hover {
+  text-decoration: underline;
+}

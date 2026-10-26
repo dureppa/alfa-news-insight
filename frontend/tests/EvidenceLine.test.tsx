@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -32,7 +33,7 @@ describe("EvidenceLine", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("shows a verified quote and opens the original anchor while preserving the saved fragment", () => {
+  it("shows a verified quote and opens the original anchor while preserving the saved fragment", async () => {
     const quote = "Регулятор сохранил ставку.\nСледующее заседание — в декабре.";
     render(
       <MemoryRouter>
@@ -54,6 +55,13 @@ describe("EvidenceLine", () => {
     expect(link).toHaveAttribute("href", "https://www.interfax.ru/business/123#details");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(document.querySelector("blockquote")).toBeNull();
+    expect(screen.queryByText(/Следующее заседание/)).not.toBeInTheDocument();
+    const actor = userEvent.setup();
+    await actor.click(screen.getByText(copy.sourceShowEvidence));
+    expect(await screen.findByText(/Следующее заседание/)).toHaveTextContent(
+      "Регулятор сохранил ставку.",
+    );
     expect(document.querySelector("blockquote")?.textContent).toBe(quote);
     expect(screen.getByRole("link", { name: copy.sourceSavedFragment })).toHaveAttribute(
       "href",

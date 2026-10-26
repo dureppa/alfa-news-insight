@@ -35,6 +35,7 @@ from agent.execution import (
     Stage,
     TraceEvent,
 )
+from agent.failures import model_failure_code
 from agent.ports import (
     AnalysisModel,
     BankTools,
@@ -325,7 +326,9 @@ async def _invoke[T](
         raise _RunError("invalid_response", truncated=True) from None
     except (ValidationError, ModelOutputError):
         raise _RunError("invalid_response") from None
-    except Exception:
+    except Exception as error:
+        if kind == "model" and (code := model_failure_code(error)) is not None:
+            raise _RunError(code) from None
         # Do not expose adapter exceptions: they may contain credentials/URLs.
         # asyncio.CancelledError derives from BaseException and propagates.
         raise _RunError("model_error" if kind == "model" else "tool_error") from None
@@ -383,6 +386,8 @@ def _failed(state: _State, code: ErrorCode) -> RunResult:
     logger.warning("[%s] %s failed code=%s", state.stage, state.operation, code)
     messages: dict[ErrorCode, str] = {
         "model_error": "The model adapter failed",
+        "model_access": "Model service authentication or authorization failed",
+        "model_unavailable": "The model service is temporarily unavailable",
         "tool_error": "The tool adapter failed",
         "invalid_response": "An adapter response violated the execution contract",
         "limit_exceeded": "An execution limit was reached",

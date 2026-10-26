@@ -10,10 +10,11 @@ from collections.abc import AsyncIterator
 from typing import Literal
 
 from agent.contracts import AgentContext, AnalysisDraft
-from agent.ports import ModelBudgetExceededError
+from agent.failures import model_failure_code
 from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_block, client_limitations
+from backend.agent_errors import model_failure_message
 from backend.agent_insights import insight_for, published_insights
 from backend.feed import as_role, catalog_item, recommendation_item
 from backend.live_prepare import review_event, saved_semantic_outcome
@@ -267,6 +268,10 @@ async def _produce(
             outcome = AnalysisUnavailableEvent(status=status)
             await buffer.add(outcome.model_dump(mode="json"))
             return
+        if result is not None and result.status == "failed":
+            message = model_failure_message(result.error.code if result.error else None)
+            await buffer.add({"type": "error", "message": message or "Разбор не загрузился."})
+            return
         loaded = await asyncio.to_thread(insight_for, company_id, role_id, event_id)
         if loaded is None or loaded.id == event_id:
             await buffer.add({"type": "error", "message": "Разбор не загрузился."})
@@ -284,8 +289,8 @@ async def _produce(
 
 
 def _public_error(error: Exception) -> str:
-    if isinstance(error, ModelBudgetExceededError):
-        return "Общий бюджет ключа исчерпан. Разбор остановлен."
+    if message := model_failure_message(model_failure_code(error)):
+        return message
     if isinstance(error, RuntimeError) and str(error) == "review_unconfigured":
         return "Разбор сейчас недоступен."
     if isinstance(error, ValueError):

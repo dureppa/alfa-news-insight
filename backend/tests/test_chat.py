@@ -132,7 +132,7 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert len(records) == 1 and records[0].prompt_version == "insight-chat-5"
+    assert len(records) == 1 and records[0].prompt_version == "insight-chat-6"
     assert records[0].total_tokens == 16
 
 
@@ -292,7 +292,7 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
     calls, reply, _, directory = chat_setup
     reply["citation_ids"] = ["g1"]
     reply["answer"] = (
-        "1. Условия финансирования требуют уточнения.\n2. Проверьте действующий договор."
+        "1. Условия финансирования требуют уточнения [1].\n2. Проверьте действующий договор [1]."
     )
     group = client.post(
         "/api/groups", json={"name": "Рабочие новости", "purpose": "Следить за изменениями"}
@@ -320,6 +320,8 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
     assert calls[0]["context"]["news"][0]["text"].startswith("Стоимость финансирования")
     assert calls[0]["context"]["covered_news"] == calls[0]["context"]["total_news"] == 1
     assert calls[0]["brief"] is True
+    assert "не выдумывай общий тренд" in calls[0]["system_instruction"]
+    assert "дословные основания открываются отдельно" in calls[0]["system_instruction"]
     repeated = client.post(f"/api/groups/{group_id}/chat/messages", json=payload)
     assert events(repeated)[-1]["type"] == "done" and len(calls) == 1
     assert client.get("/api/insights/scoped/chat").json()["turns"] == []
@@ -328,7 +330,7 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert records[0].prompt_version == "group-chat-4"
+    assert records[0].prompt_version == "group-chat-5"
     original_revision = history["contextId"]
     client.put(
         f"/api/groups/{group_id}", json={"name": "Рабочие новости", "purpose": "Другая задача"}
@@ -524,3 +526,51 @@ def test_concise_style_is_sent_without_truncating_a_requested_detailed_reply(
     assert frames[-1]["turn"]["answer"] == answer
     assert len(frames[-1]["turn"]["evidence"]) == 1
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "status, message, expected",
+    [
+        (401, "OpenrouterException 401 Unauthorized", "отклонил доступ"),
+        (403, "Forbidden", "отклонил доступ"),
+        (402, "Insufficient credits", "Лимит расходов"),
+        (429, "all_deployments_in_cooldown", "временно недоступна"),
+        (429, "Budget has been exceeded", "Лимит расходов"),
+        (503, "Service unavailable", "временно недоступна"),
+    ],
+)
+def test_chat_explains_service_failure_without_leaking_provider_details(
+    client, chat_setup, monkeypatch, status, message, expected
+):
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx2.Response(status, json={"error": {"message": message + " sk-secret-body"}})
+
+    monkeypatch.setattr(
+        "backend.chat.LangChainGatewayModel",
+        lambda settings: LangChainGatewayModel(settings, transport=httpx2.MockTransport(handle)),
+    )
+    terminal = events(send(client))[-1]
+    assert terminal["type"] == "error" and terminal["turn"]["status"] == "failed"
+    assert expected in terminal["turn"]["error"]
+    assert "sk-secret-body" not in json.dumps(terminal)
+    assert "OpenrouterException" not in json.dumps(terminal)
+    assert len(requests) == 1
+    assert client.get("/api/insights/scoped/chat").json()["turns"][0] == terminal["turn"]
+
+
+def test_reference_markers_use_selected_evidence_order_and_unknown_markers_fail(client, chat_setup):
+    calls, reply, _, _ = chat_setup
+    reply["answer"] = "Проверьте условия [1]."
+    first = events(send(client))[-1]
+    assert first["type"] == "done"
+    assert first["turn"]["answer"] == reply["answer"]
+    assert len(first["turn"]["evidence"]) == 1
+    reply["answer"] = "Необоснованная ссылка [2]."
+    second = events(send(client, key="unknown-reference"))[-1]
+    assert second["type"] == "error"
+    assert "проверить источники" in second["turn"]["error"]
+    assert second["turn"]["evidence"] == []
+    assert len(calls) == 2
