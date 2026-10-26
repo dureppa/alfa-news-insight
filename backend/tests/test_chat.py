@@ -68,6 +68,7 @@ def chat_setup(client, monkeypatch, tmp_path):
     def handle(request):
         payload = json.loads(request.content)
         calls.append(json.loads(payload["messages"][1]["content"]))
+        calls[-1]["system_instruction"] = payload["messages"][0]["content"]
         assert payload["stream"] is True
         assert payload["n"] == 1 and "tools" not in payload
         assert payload["stream_options"] == {"include_usage": True}
@@ -131,7 +132,7 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert len(records) == 1 and records[0].prompt_version == "insight-chat-3"
+    assert len(records) == 1 and records[0].prompt_version == "insight-chat-4"
     assert records[0].total_tokens == 16
 
 
@@ -327,7 +328,7 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert records[0].prompt_version == "group-chat-2"
+    assert records[0].prompt_version == "group-chat-3"
     original_revision = history["contextId"]
     client.put(
         f"/api/groups/{group_id}", json={"name": "Рабочие новости", "purpose": "Другая задача"}
@@ -502,3 +503,24 @@ def test_long_public_sources_are_bounded_exact_passages_and_resolve_by_id():
     )
     assert len(result) == 1 and result[0].quote == source.text and result[0].quote in raw
     assert result[0].original_url == doc.original_url
+
+
+@pytest.mark.parametrize("detailed", [False, True])
+def test_concise_style_is_sent_without_truncating_a_requested_detailed_reply(
+    client, chat_setup, detailed
+):
+    calls, reply, _, _ = chat_setup
+    answer = "Уточните условия договора: по новости нельзя определить вашу ставку."
+    if detailed:
+        answer = "\n\n".join([answer] * 15)
+    reply["answer"] = answer
+    question = "Объясни подробно по шагам." if detailed else "Что это значит коротко?"
+    frames = events(send(client, message=question))
+    instruction = calls[0]["system_instruction"]
+    assert "3–5 коротких предложений" in instruction and "400–700 знаков" in instruction
+    assert "можно\nответить длиннее" in instruction
+    assert "2–5 абзацев" not in instruction
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["turn"]["answer"] == answer
+    assert len(frames[-1]["turn"]["evidence"]) == 1
+    assert len(calls) == 1
