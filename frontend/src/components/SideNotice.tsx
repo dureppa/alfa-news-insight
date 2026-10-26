@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { copy } from "../copy";
 
-const DISMISS_MS = 5000;
+export const SIDE_NOTICE_VISIBLE_MS = 5000;
+export const SIDE_NOTICE_EXIT_MS = 680;
 
-type Notice = { id: number; text: string };
+type Notice = { id: number; text: string; leaving: boolean };
 
 let current: Notice | null = null;
 let nextId = 0;
@@ -14,26 +15,46 @@ function publish() {
   listeners.forEach((listener) => listener());
 }
 
-export function showSideNotice(text: string) {
-  window.clearTimeout(timer);
-  nextId += 1;
-  current = { id: nextId, text };
-  publish();
-  timer = window.setTimeout(() => {
-    current = null;
-    publish();
-  }, DISMISS_MS);
+export function sideNoticeExitMs() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+  return SIDE_NOTICE_EXIT_MS;
 }
 
-export function hideSideNotice() {
-  window.clearTimeout(timer);
-  if (current === null) return;
+function clearNotice() {
   current = null;
   publish();
 }
 
+function startLeave() {
+  if (!current || current.leaving) return;
+  current = { ...current, leaving: true };
+  publish();
+  timer = window.setTimeout(clearNotice, sideNoticeExitMs());
+}
+
+function scheduleLeave() {
+  timer = window.setTimeout(startLeave, SIDE_NOTICE_VISIBLE_MS);
+}
+
+export function showSideNotice(text: string) {
+  window.clearTimeout(timer);
+  nextId += 1;
+  current = { id: nextId, text, leaving: false };
+  publish();
+  scheduleLeave();
+}
+
+export function hideSideNotice() {
+  if (!current || current.leaving) return;
+  window.clearTimeout(timer);
+  startLeave();
+}
+
 export function resetSideNotice() {
-  hideSideNotice();
+  window.clearTimeout(timer);
+  if (current === null) return;
+  current = null;
+  publish();
 }
 
 function subscribe(listener: () => void) {
@@ -49,7 +70,11 @@ export function SideNotice() {
   );
   if (!notice) return null;
   return (
-    <aside className="side-notice" role="status">
+    <aside
+      key={notice.id}
+      className={notice.leaving ? "side-notice is-leaving" : "side-notice"}
+      role="status"
+    >
       <div className="side-notice-head">
         <p>{notice.text}</p>
         <button

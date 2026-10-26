@@ -683,14 +683,31 @@ describe("pages", () => {
     const actor = userEvent.setup();
     renderAt("/");
 
-    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Знаем больше о важном" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/хакатоне Альфа-Банка/)).toBeInTheDocument();
     expect(screen.getByText(/Команда «Без негатива»/)).toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: "Начать" }));
-    expect(scroll).toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Рекомендательная система" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI-агент" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Платформа" })).toBeInTheDocument();
+    expect(screen.getByText(/не заменяет решение банка/)).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Давайте познакомимся" });
     expect(
-      screen.getByRole("heading", { name: "Чтобы увидеть работу сервиса" }),
-    ).toBeInTheDocument();
+      within(form)
+        .getByLabelText("ФИО")
+        .compareDocumentPosition(within(form).getByRole("combobox", { name: "Компания" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(form)
+        .getByRole("combobox", { name: "Компания" })
+        .compareDocumentPosition(within(form).getByRole("button", { name: "Направление" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await actor.click(screen.getByRole("button", { name: "Начать" }));
+    expect(scroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    expect(screen.getByRole("heading", { name: "Давайте познакомимся" })).toBeInTheDocument();
     expect(screen.queryByText(/Список компаний ещё не подключён/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Создать аккаунт" })).toBeDisabled();
     expect(screen.getByText("Необходимо выбрать направление")).toBeInTheDocument();
@@ -723,6 +740,54 @@ describe("pages", () => {
     expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
   });
 
+  it("scrolls to the same profile form without motion when reduced motion is requested", async () => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...matchMedia(query),
+      matches: query === "(prefers-reduced-motion: reduce)",
+    }));
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    installFetch(() => json({ ready: false, companies: [], directions: [] }));
+    const actor = userEvent.setup();
+    renderAt("/");
+
+    await actor.click(screen.getByRole("button", { name: "Начать" }));
+
+    expect(scroll).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
+    expect(screen.getByRole("form", { name: "Давайте познакомимся" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Создать аккаунт" })).toBeDisabled();
+  });
+
+  it("keeps profile values and allows retry when creation fails", async () => {
+    installFetch((path, init) => {
+      if (route(path) === "/api/options") {
+        return json({ directions: [{ id: "finance", name: "Финансы" }] });
+      }
+      if (path.startsWith("/api/companies?")) return json({ ready: false, companies: [] });
+      if (route(path) === "/api/profile" && init?.method === "POST") {
+        return json({ error: "Не удалось сохранить профиль." }, 503);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/");
+    await actor.type(screen.getByLabelText("ФИО"), "Оля");
+    await actor.click(screen.getByRole("combobox", { name: "Компания" }));
+    await actor.click(screen.getByRole("option", { name: "company-1 · Компания 1" }));
+    expect(screen.getByRole("button", { name: "Создать аккаунт" })).toBeDisabled();
+    await actor.click(screen.getByRole("button", { name: "Направление" }));
+    await actor.click(await screen.findByRole("option", { name: "Финансы" }));
+    await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось сохранить профиль.");
+    expect(screen.getByLabelText("ФИО")).toHaveValue("Оля");
+    expect(screen.getByRole("combobox", { name: "Компания" })).toHaveValue("Компания 1");
+    expect(screen.getByRole("button", { name: "Направление" })).toHaveTextContent("Финансы");
+    expect(screen.getByRole("button", { name: "Создать аккаунт" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "Давайте познакомимся" })).toBeInTheDocument();
+  });
+
   it("asks for a service rating after five opened cards", async () => {
     const history = ["rate", "duty", "esg", "liquidity", "fx"].map((insightId) => ({
       insightId,
@@ -746,7 +811,8 @@ describe("pages", () => {
         return json({ error: "Нет такого запроса." }, 404);
       }),
     );
-    const actor = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderAt("/home");
 
     const prompt = await screen.findByRole("complementary", { name: "Оцените работу сервиса" });
@@ -756,7 +822,19 @@ describe("pages", () => {
     expect(prompt).toBeInTheDocument();
     await actor.click(send);
 
+    expect(await screen.findByText(copy.serviceRatingThanks)).toBeInTheDocument();
     expect(screen.queryByText("Оцените работу сервиса")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "4 звезды" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status").closest("aside")).not.toHaveClass("is-leaving");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByText(copy.serviceRatingThanks).closest("aside")).toHaveClass("is-leaving");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(680);
+    });
+    expect(screen.queryByText(copy.serviceRatingThanks)).not.toBeInTheDocument();
   });
 
   it("does not ask for a service rating before five opened cards", async () => {
@@ -836,7 +914,9 @@ describe("pages", () => {
     });
     renderAt("/");
 
-    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Знаем больше о важном" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Трек: «Новостная аналитика для принятия бизнес-решений»/),
     ).toBeInTheDocument();
@@ -862,7 +942,9 @@ describe("pages", () => {
     );
     renderAt("/home");
 
-    expect(await screen.findByRole("heading", { name: /Это сервис новостей/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Знаем больше о важном" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Что важно сейчас" })).not.toBeInTheDocument();
   });
 
@@ -1852,7 +1934,7 @@ describe("pages", () => {
     );
     expect(screen.getByRole("article")).not.toHaveTextContent("Новость в группе");
     await actor.click(screen.getByRole("button", { name: "Закрыть" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
     await actor.click(screen.getByRole("button", { name: "Добавить в группу" }));
     await actor.click((await screen.findAllByRole("button", { name: "Группа 1" }))[0]);
     expect(await screen.findByRole("status")).toHaveTextContent(

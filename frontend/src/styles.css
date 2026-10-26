@@ -351,6 +351,37 @@ time,
   border-radius: 22px;
   background: var(--surface);
   box-shadow: 0 12px 40px rgb(22 22 22 / 10%);
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.5s ease;
+}
+
+.service-prompt.is-thanks {
+  width: min(280px, calc(100vw - 32px));
+  padding: 16px 16px 18px;
+  border-radius: 16px;
+}
+
+.service-prompt.is-leaving {
+  animation: side-float-out 0.64s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.service-prompt-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.service-prompt-collapse.is-closed {
+  grid-template-rows: 0fr;
+}
+
+.service-prompt-collapse > div {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .service-prompt-head {
@@ -448,6 +479,42 @@ button.service-prompt-send:disabled {
   border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow);
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.side-notice.is-leaving {
+  animation: side-float-out 0.64s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.is-arriving {
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes side-float-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(46px, 16px, 0);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-3px, -1px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes side-float-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(46px, 16px, 0);
+  }
 }
 
 body:has(.service-prompt) .side-notice {
@@ -475,7 +542,12 @@ body:has(.service-prompt) .side-notice {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side-notice {
+  .side-notice,
+  .side-notice.is-leaving,
+  .service-prompt,
+  .service-prompt.is-leaving,
+  .service-prompt-collapse,
+  .is-arriving {
     animation: none;
     transition: none;
   }
@@ -487,23 +559,30 @@ body:has(.service-prompt) .side-notice {
 }
 
 button.avatar {
+  display: grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: transparent;
+  background: #0d0710;
+  line-height: 0;
+  flex-shrink: 0;
   overflow: hidden;
 }
 
 button.avatar:hover {
-  background: transparent;
+  background: #0d0710;
 }
 
 button.avatar img {
-  width: 40px;
-  height: 40px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   display: block;
+  /* The SVG's glass disk fills 220 of its 256 units; trim its transparent padding. */
+  transform: scale(1.16);
 }
 
 .profile-menu {
@@ -652,100 +731,6 @@ button.avatar img {
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
-}
-
-.welcome-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(180px, 0.8fr);
-  align-items: center;
-  gap: 32px;
-  min-height: 100vh;
-  width: min(1080px, calc(100% - 48px));
-  margin: 0 auto;
-  color: white;
-}
-
-.welcome {
-  background: #141414;
-}
-
-.welcome-hero h1 {
-  max-width: 14ch;
-  color: white;
-  font-size: 48px;
-}
-
-.welcome-hero .lede {
-  max-width: 42ch;
-  color: #d0d5dd;
-}
-
-.welcome-cat {
-  width: min(280px, 100%);
-  height: auto;
-  justify-self: center;
-}
-
-.welcome-settings {
-  background: var(--bg);
-  color: var(--ink);
-  padding: 48px 0 80px;
-  scroll-margin-top: 24px;
-}
-
-.welcome-panel {
-  display: grid;
-  gap: 16px;
-  width: min(720px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 28px;
-  border-radius: 28px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.welcome-panel .lede,
-.welcome-panel .hint {
-  color: var(--muted);
-}
-
-.welcome-panel .hint {
-  margin: 0;
-  font-size: 14px;
-}
-
-.welcome-panel label,
-.company-picker > span {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.welcome-panel input,
-button.direction-picker {
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.welcome-panel input::placeholder,
-.picker-placeholder {
-  color: #98a2b3;
-  font-weight: 500;
-}
-
-.picker-field {
-  position: relative;
-  display: block;
-}
-
-.picker-field input {
-  padding-right: 46px;
-}
-
-.welcome-panel button[type="submit"]:disabled,
-.welcome-panel button[type="submit"]:disabled:hover {
-  background: #c8cdd6;
-  color: white;
-  cursor: default;
 }
 
 .jury-controls {
@@ -2375,14 +2360,6 @@ figure.cited-evidence {
     width: min(840px, calc(100% - 16px));
   }
 
-  .welcome-hero {
-    grid-template-columns: 1fr;
-    min-height: auto;
-    padding: 48px 0;
-  }
-  .welcome-hero h1 {
-    font-size: 36px;
-  }
   .topbar {
     align-items: center;
   }
@@ -2408,7 +2385,11 @@ figure.cited-evidence {
   .card,
   .followup-body,
   .cat-spinner-mark,
-  .agent-dots span {
+  .agent-dots span,
+  .side-notice,
+  .service-prompt,
+  .service-prompt-collapse,
+  .is-arriving {
     animation: none;
     transition: none;
   }
