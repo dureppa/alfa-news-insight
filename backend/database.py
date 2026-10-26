@@ -1,9 +1,10 @@
 """Подключение API к PostgreSQL. Без APP_DATABASE_URL экраны остаются на памяти процесса."""
 
 import os
-from pathlib import Path
 
 import psycopg
+
+from backend.migrations import apply_migrations
 
 
 def database_url() -> str | None:
@@ -28,7 +29,5 @@ def connect() -> psycopg.Connection:
 
 
 def initialize() -> None:
-    schema = Path(__file__).with_name("schema.sql").read_text()
     with connect() as connection:
-        connection.execute(schema)
-        connection.execute(Path(__file__).with_name("telemetry_schema.sql").read_text())
+        apply_migrations(connection, ("app",))

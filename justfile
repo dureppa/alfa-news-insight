@@ -40,6 +40,13 @@ test-db-down:
 project-check-sql:
     .venv/bin/python ops/devtools.py check-sql
 
+# APP_DATABASE_URL должен быть задан явно; status не меняет схему.
+migration-status:
+    .venv/bin/python -m backend.migrations status
+
+migrate:
+    .venv/bin/python -m backend.migrations apply
+
 # Ruff и ESLint: стиль и импорты. Ruff format и Prettier: оформление.
 lint:
     .venv/bin/ruff check .

@@ -533,6 +533,11 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+Версии пяти схем БД учитываются командой `python -m backend.migrations apply`.
+В Compose она выполняется сервисом `schema-migrate` до подготовки данных.
+Состояние: `just migration-status`, применение вне Compose: `just migrate`
+с явно заданным `APP_DATABASE_URL`. [Переход существующей БД](docs/backend/migrations.md).
+
 GitHub Actions запускает проверки PR и `main`: итоговый статус `repository-check`
 объединяет документацию, полный `project-check` с PostgreSQL и сборку двух образов.
 Для изменений только Markdown выполняются проверки diff и локальных ссылок.

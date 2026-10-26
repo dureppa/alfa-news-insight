@@ -66,6 +66,21 @@ services:
     ports:
       - "127.0.0.1:${APP_API_PORT:-8000}:8000"
 
+  schema-migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_DATABASE_URL: host=postgres port=5432 dbname=alfa_pdf user=pdf_ingestion connect_timeout=5
+      PGPASSWORD: ${PDF_DB_PASSWORD:?Set PDF_DB_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "backend.migrations", "apply"]
+    restart: "no"
+    healthcheck:
+      disable: true
+
   mvp-init:
     build:
       context: .
@@ -80,6 +95,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      schema-migrate:
+        condition: service_completed_successfully
     command: ["python", "-m", "backend.bootstrap"]
     restart: "no"
     healthcheck:
