@@ -35,14 +35,19 @@ export function GroupAdd({ insightId, title = "" }: { insightId: string; title?:
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const width = Math.min(300, window.innerWidth - 16);
-      const below = window.innerHeight - rect.bottom - 16;
-      const above = rect.top - 16;
+      const beside = rect.right + width + 16 <= window.innerWidth;
+      const top = beside ? rect.top : rect.bottom + 8;
+      const bottom = beside ? rect.bottom : rect.top - 8;
+      const below = window.innerHeight - top - 8;
+      const above = bottom - 8;
       const upward = below < 260 && above > below;
       const maxHeight = Math.max(80, Math.min(480, upward ? above : below));
       const height = Math.min(menuRef.current?.scrollHeight ?? maxHeight, maxHeight);
       setPosition({
-        left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
-        top: Math.max(8, upward ? rect.top - height - 8 : rect.bottom + 8),
+        left: beside
+          ? rect.right + 8
+          : Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+        top: Math.max(8, upward ? bottom - height : top),
         maxHeight,
       });
     }
