@@ -51,9 +51,9 @@ def test_real_ui_contract_and_fragment_only_sources(snapshot: RunSnapshot) -> No
     assert not bundle.insight.followups
     assert sections["whatHappened"].evidence is not None
     assert sections["whatHappened"].evidence.published_at == "2026-10-21"
-    assert len(bundle.sources) == 2
+    assert len(bundle.sources) == 1
     assert {source.excerpt for source in bundle.sources} == {
-        f.text for f in (*snapshot.input_context.company.facts, *snapshot.input_context.event.facts)
+        f.text for f in snapshot.input_context.event.facts
     }
     ids = {source.id for source in bundle.sources}
     assert all(binding.document_id in ids for binding in bundle.bindings)
@@ -103,14 +103,14 @@ def test_unknown_metadata_is_not_invented(snapshot: RunSnapshot) -> None:
         )
     sources = catalogue(snapshot)
     del sources[snapshot.input_context.company.facts[0].source_id]
-    with pytest.raises(ValueError, match="Metadata"):
-        completed_run_to_insight(
-            snapshot,
-            company_id="test-company",
-            audience_role=None,
-            news_source_id=snapshot.input_context.event.facts[0].source_id,
-            sources=sources,
-        )
+    bundle = completed_run_to_insight(
+        snapshot,
+        company_id="test-company",
+        audience_role=None,
+        news_source_id=snapshot.input_context.event.facts[0].source_id,
+        sources=sources,
+    )
+    assert bundle.sources == export(snapshot).sources
 
 
 def test_unrelated_bank_context_is_not_exposed(snapshot: RunSnapshot) -> None:
@@ -332,9 +332,10 @@ def test_evidence_labels_are_readable_while_source_documents_stay_unchanged(
     sections = {s.id: s for s in bundle.insight.sections}
     assert sections["whatHappened"].evidence is not None
     assert sections["whatHappened"].evidence.label == "Источник события"
-    assert sections["whyCompany"].evidence is not None
-    assert sections["whyCompany"].evidence.label == "Сведения о компании"
-    assert {s.title for s in bundle.sources} == {s.title for s in catalogue(snapshot).values()}
+    assert sections["whyCompany"].evidence is None
+    assert {s.title for s in bundle.sources} == {
+        s.title for s in catalogue(snapshot).values() if s.kind != "company_csv"
+    }
 
 
 @pytest.mark.parametrize("date_in_metadata", [True, False])

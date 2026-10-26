@@ -16,7 +16,7 @@ from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_block, client_limitations
 from backend.agent_insights import insight_for, published_insights
 from backend.feed import as_role, recommendation_item
-from backend.live_prepare import review_event
+from backend.live_prepare import review_event, saved_semantic_outcome
 from backend.models import AnalysisUnavailableEvent, Insight
 from backend.partial_json import completed_top_level_strings
 from backend.stubs import get_insight
@@ -146,7 +146,7 @@ def analysis_pending(company_id: str | None, role_id: str, insight_id: str, dire
 
 def analysis_status(
     company_id: str | None, role_id: str, insight_id: str, direction: str
-) -> Literal["ready", "pending", "preview"]:
+) -> Literal["ready", "pending", "preview", "insufficient_data", "not_relevant"]:
     if get_insight(insight_id, direction) is not None:
         return "ready"
     if insight_for(company_id, role_id, insight_id) is None:
@@ -155,7 +155,9 @@ def analysis_status(
         insight_id in (item.insight.id, item.event_id, item.news_source_id)
         for item in published_insights(company_id, role_id)
     )
-    return "ready" if completed else "pending"
+    if completed:
+        return "ready"
+    return saved_semantic_outcome(company_id, insight_id, role_id) or "pending"
 
 
 async def iter_card_review(

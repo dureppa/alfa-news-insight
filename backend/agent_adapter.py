@@ -90,16 +90,13 @@ def completed_run_to_insight(
     for claim in draft.claims:
         for citation in claim.citations:
             fragment = fragments[citation.evidence_id]
-            if fragment.id in documents:
+            if fragment.id in documents or fragment.kind == "company_fact":
+                # Private facts remain in the run audit; public projection needs no CSV read.
                 continue
             metadata = sources.get(fragment.source_id)
             if metadata is None or metadata.source_id != fragment.source_id:
                 raise ValueError("Metadata is missing for a cited source")
-            expected = (
-                "company_csv"
-                if fragment.kind == "company_fact"
-                else ("news" if fragment.kind == "event_fact" else "bank_document")
-            )
+            expected = "news" if fragment.kind == "event_fact" else "bank_document"
             if metadata.kind != expected:
                 raise ValueError("Source metadata kind conflicts with cited evidence")
             key = "agent-" + hashlib.sha256(f"{snapshot.run_id}:{fragment.id}".encode()).hexdigest()
@@ -145,8 +142,10 @@ def completed_run_to_insight(
         title = documents[fragment_id].title
         return "Банковский обзор" if title.casefold().endswith(".pdf") else title
 
-    def citation_evidence(citation: Citation) -> Evidence:
+    def citation_evidence(citation: Citation) -> Evidence | None:
         fragment = fragments[citation.evidence_id]
+        if fragment.kind == "company_fact":
+            return None
         metadata = sources[fragment.source_id]
         document = documents[citation.evidence_id]
         pdf = (
@@ -170,12 +169,17 @@ def completed_run_to_insight(
         claim = next((claim for claim in draft.claims if claim.kind == kind), None)
         if claim is None:
             return None
-        citation = claim.citations[0]
+        public_citations = tuple(
+            c for c in claim.citations if fragments[c.evidence_id].kind != "company_fact"
+        )
+        if not public_citations:
+            return None
+        citation = public_citations[0]
         if prefer_bank:
             citation = next(
                 (
                     c
-                    for c in claim.citations
+                    for c in public_citations
                     if fragments[c.evidence_id].kind in {"bank_context", "bank_position"}
                 ),
                 citation,

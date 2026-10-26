@@ -9,6 +9,7 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import httpx2
 import psycopg
@@ -117,6 +118,22 @@ def _saved_review(company_id: str, event_id: str, role: AudienceRole) -> RunResu
     ):
         return None
     return saved.result
+
+
+def saved_semantic_outcome(
+    company_id: str | None, event_id: str, role_id: str
+) -> Literal["insufficient_data", "not_relevant"] | None:
+    role = as_role(role_id)
+    if not company_id or role is None or database_url() is None:
+        return None
+    ensure_password()
+    saved = _saved_review(company_id, event_id, role)
+    if saved is not None:
+        if saved.status == "insufficient_data":
+            return "insufficient_data"
+        if saved.status == "not_relevant":
+            return "not_relevant"
+    return None
 
 
 async def _prepare(company_id: str, role: AudienceRole) -> None:

@@ -61,7 +61,7 @@ def client_analysis_text(text: str) -> str:
         for verbose, plain in _PLAIN_PHRASES.items():
             rendered = rendered.replace(verbose, plain)
         rendered = _CONDITIONAL_BREAK.sub(lambda match: ". " + match[1].capitalize(), rendered)
-    return rendered
+    return _TECHNICAL_CODE.sub("параметр компании", rendered)
 
 
 def client_analysis_block(text: str) -> tuple[str, tuple[str, ...]]:

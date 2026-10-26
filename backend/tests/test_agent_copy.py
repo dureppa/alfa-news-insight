@@ -21,7 +21,8 @@ def test_product_flags_do_not_become_contracts_or_absence_in_other_banks() -> No
 def test_unrecognized_values_and_financial_claims_are_not_repaired() -> None:
     text = "CL_PRODUCT_LEA_MARK: 0.5; неизвестный код OTHER_MARK. Сумма 1.0 млн, ставка 0.0%."
     result = client_analysis_text(text)
-    assert "0.5" in result and "OTHER_MARK" in result
+    assert "0.5" in result and "OTHER_MARK" not in result
+    assert "параметр компании" in result
     assert "Сумма 1.0 млн, ставка 0.0%" in result
     assert "отмечено в данных" not in result
     plain = "При продлении договора условия могут измениться. Их нужно проверить."
@@ -152,3 +153,12 @@ def test_archived_readability_cases_keep_numbers_conditions_and_full_aside() -> 
         if case["id"] == "equipment_prices":
             assert "если компания закупает напрямую" in impact
             assert "Ранее заключённые договоры объявление не меняет" in impact
+
+
+def test_unknown_internal_field_names_do_not_leak_into_customer_analysis():
+    from backend.agent_copy import client_analysis_text
+
+    text = "Если CUSTOM_INTERNAL_FIELD подтвердится, проверьте договор."
+    rendered = client_analysis_text(text)
+    assert "CUSTOM_INTERNAL_FIELD" not in rendered
+    assert "Если" in rendered and "проверьте договор" in rendered
