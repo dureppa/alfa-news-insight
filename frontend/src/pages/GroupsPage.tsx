@@ -7,6 +7,7 @@ import { GroupCreateDialog } from "../components/GroupCreateDialog";
 import { InsightChat, useInsightChat } from "../components/InsightChat";
 import { RetryNotice } from "../components/RetryNotice";
 import { copy } from "../copy";
+import { groupFormFields } from "../protocol";
 import { useProfile } from "../profile";
 import type { InsightCard, NewsGroup } from "../types";
 
@@ -20,6 +21,7 @@ export function GroupsPage() {
   const [attempt, setAttempt] = useState(0);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [createdGroupId, setCreatedGroupId] = useState<string | null>(null);
   const [editing, setEditing] = useState<NewsGroup | null>(null);
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -96,6 +98,7 @@ export function GroupsPage() {
           ? (current ?? []).map((item) => (item.id === group.id ? group : item))
           : [...(current ?? []), group],
       );
+      if (!editing) setCreatedGroupId(group.id);
       setName("");
       setPurpose("");
       setCreating(false);
@@ -154,6 +157,7 @@ export function GroupsPage() {
                   <GroupFlip
                     key={group.id}
                     group={group}
+                    justCreated={group.id === createdGroupId}
                     onEdit={() => openForm(group)}
                     flipped={flippedId === group.id}
                     onFlip={() =>
@@ -169,14 +173,15 @@ export function GroupsPage() {
           <GroupCreateDialog
             onClose={() => setCreating(false)}
             pending={pending}
-            title={editing ? copy.groupEditTitle : copy.groupNew}
+            title={editing ? copy.groupEditTitle : copy.groupCreate}
             closeLabel={editing ? copy.groupEditClose : copy.groupClose}
           >
             <form className="group-create-form" onSubmit={(event) => void onSubmit(event)}>
               <label>
-                {editing ? copy.groupEditName : copy.groupName}
+                {groupFormFields.name.label}
                 <input
                   value={name}
+                  placeholder={groupFormFields.name.placeholder}
                   maxLength={80}
                   required
                   disabled={pending}
@@ -184,9 +189,11 @@ export function GroupsPage() {
                 />
               </label>
               <label>
-                {copy.groupPurpose}
+                {groupFormFields.purpose.label}
                 <textarea
                   value={purpose}
+                  placeholder={groupFormFields.purpose.placeholder}
+                  rows={3}
                   maxLength={400}
                   disabled={pending}
                   onChange={(event) => setPurpose(event.target.value)}
@@ -197,9 +204,19 @@ export function GroupsPage() {
                   {createError}
                 </p>
               ) : null}
-              <button type="submit" disabled={pending || name.trim().length === 0}>
-                {editing ? copy.groupSave : copy.groupCreate}
-              </button>
+              <div className="group-create-actions">
+                <button
+                  className="ghost"
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setCreating(false)}
+                >
+                  {copy.groupCancel}
+                </button>
+                <button type="submit" disabled={pending || name.trim().length === 0}>
+                  {editing ? copy.groupSave : copy.groupSubmit}
+                </button>
+              </div>
             </form>
           </GroupCreateDialog>
         ) : null}
@@ -269,17 +286,19 @@ function GroupDetail({
 
 function GroupFlip({
   group,
+  justCreated,
   flipped,
   onFlip,
   onEdit,
 }: {
   group: NewsGroup;
+  justCreated: boolean;
   flipped: boolean;
   onFlip: () => void;
   onEdit: () => void;
 }) {
   return (
-    <article className={flipped ? "group-flip is-flipped" : "group-flip"}>
+    <article className={`group-flip${flipped ? " is-flipped" : ""}${justCreated ? " is-new" : ""}`}>
       <div className="group-flip-inner">
         <div className="group-face group-face-front" inert={flipped} aria-hidden={flipped}>
           <GroupEditButton group={group} onEdit={onEdit} />

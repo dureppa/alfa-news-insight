@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { resetSideNotice } from "../src/components/SideNotice";
 import { copy } from "../src/copy";
+import { groupFormFields } from "../src/protocol";
 
 const user = {
   id: "u1",
@@ -2123,7 +2124,7 @@ describe("pages", () => {
     );
   });
 
-  it("opens a right-hand group form from the news picker and adds the news after creation", async () => {
+  it("opens a compact group form from the news picker and adds the news after creation", async () => {
     const groups: Array<{
       id: string;
       name: string;
@@ -2162,22 +2163,25 @@ describe("pages", () => {
     await actor.click(create);
     let form = screen.getByRole("dialog", { name: copy.groupCreate });
     expect(form).toHaveAttribute("aria-modal", "true");
-    const name = within(form).getByRole("textbox", { name: copy.groupName });
+    const name = within(form).getByRole("textbox", { name: groupFormFields.name.label });
     expect(name).toHaveFocus();
-    expect(within(form).getByRole("button", { name: copy.groupCreate })).toBeDisabled();
+    expect(within(form).getByRole("button", { name: copy.groupSubmit })).toBeDisabled();
     await actor.type(name, "Встреча");
-    await actor.keyboard("{Escape}");
+    await actor.click(within(form).getByRole("button", { name: copy.groupCancel }));
+    expect(createdCount).toBe(0);
     expect(screen.queryByRole("dialog", { name: copy.groupCreate })).not.toBeInTheDocument();
     expect(picker).toBeInTheDocument();
     expect(create).toHaveFocus();
     await actor.click(create);
     form = screen.getByRole("dialog", { name: copy.groupCreate });
-    expect(within(form).getByRole("textbox", { name: copy.groupName })).toHaveValue("Встреча");
+    expect(within(form).getByRole("textbox", { name: groupFormFields.name.label })).toHaveValue(
+      "Встреча",
+    );
     await actor.type(
-      within(form).getByRole("textbox", { name: copy.groupPurpose }),
+      within(form).getByRole("textbox", { name: groupFormFields.purpose.label }),
       "Обсудить новости",
     );
-    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    await actor.click(within(form).getByRole("button", { name: copy.groupSubmit }));
     expect(await within(picker).findByRole("button", { name: "Встреча" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -2218,11 +2222,11 @@ describe("pages", () => {
     const picker = screen.getByRole("dialog", { name: copy.groupAdd });
     await actor.click(within(picker).getByRole("button", { name: copy.groupCreate }));
     const form = screen.getByRole("dialog", { name: copy.groupCreate });
-    await actor.type(within(form).getByLabelText(copy.groupName), "Встреча");
-    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    await actor.type(within(form).getByLabelText(groupFormFields.name.label), "Встреча");
+    await actor.click(within(form).getByRole("button", { name: copy.groupSubmit }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("Нет соединения.");
-    expect(within(form).getByLabelText(copy.groupName)).toHaveValue("Встреча");
-    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    expect(within(form).getByLabelText(groupFormFields.name.label)).toHaveValue("Встреча");
+    await actor.click(within(form).getByRole("button", { name: copy.groupSubmit }));
     expect(await within(picker).findByRole("alert")).toHaveTextContent(
       copy.groupCreatedWithoutNews,
     );
@@ -2265,16 +2269,27 @@ describe("pages", () => {
 
     expect(await screen.findByText("Групп пока нет.")).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Новая группа" }));
-    const dialog = screen.getByRole("dialog", { name: copy.groupNew });
+    const dialog = screen.getByRole("dialog", { name: copy.groupCreate });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog.closest("main")).toBeNull();
-    expect(screen.getByLabelText(copy.groupName)).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Название" })).toHaveAttribute(
+      "placeholder",
+      "Например, Валютные риски",
+    );
+    expect(screen.getByRole("textbox", { name: "Зачем нужна группа" })).toHaveAttribute(
+      "rows",
+      "3",
+    );
+    expect(screen.getByLabelText(groupFormFields.name.label)).toHaveFocus();
     expect(document.body.style.overflow).toBe("hidden");
-    await actor.type(screen.getByLabelText("Название новой группы"), "Совещание");
+    await actor.type(screen.getByLabelText("Название"), "Совещание");
     await actor.type(screen.getByLabelText("Зачем нужна группа"), "Собрать вопросы");
-    await actor.click(screen.getByRole("button", { name: "Создать группу" }));
+    await actor.click(screen.getByRole("button", { name: "Создать" }));
     expect(await screen.findByRole("heading", { name: "Совещание" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: copy.groupNew })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Совещание" }).closest("article")).toHaveClass(
+      "is-new",
+    );
+    expect(screen.queryByRole("dialog", { name: copy.groupCreate })).not.toBeInTheDocument();
     expect(document.body.style.overflow).not.toBe("hidden");
     expect(screen.getByRole("button", { name: copy.groupNew })).toHaveFocus();
     await actor.click(screen.getByRole("button", { name: "Совещание, 0 новостей" }));
@@ -2312,8 +2327,8 @@ describe("pages", () => {
     expect(pencil.closest(".group-flip-inner")).not.toBeNull();
     await actor.click(pencil);
     const dialog = screen.getByRole("dialog", { name: copy.groupEditTitle });
-    const name = within(dialog).getByRole("textbox", { name: copy.groupEditName });
-    const purpose = within(dialog).getByRole("textbox", { name: copy.groupPurpose });
+    const name = within(dialog).getByRole("textbox", { name: groupFormFields.name.label });
+    const purpose = within(dialog).getByRole("textbox", { name: groupFormFields.purpose.label });
     expect(name).toHaveValue("Совещание");
     expect(purpose).toHaveValue("Старое описание");
     await actor.clear(name);
@@ -2346,15 +2361,17 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Редактировать группу: Риски" }));
     const second = screen.getByRole("dialog", { name: copy.groupEditTitle });
-    expect(within(second).getByLabelText(copy.groupPurpose)).toHaveValue("Вопросы по рискам");
-    await actor.clear(within(second).getByLabelText(copy.groupPurpose));
+    expect(within(second).getByLabelText(groupFormFields.purpose.label)).toHaveValue(
+      "Вопросы по рискам",
+    );
+    await actor.clear(within(second).getByLabelText(groupFormFields.purpose.label));
     await actor.click(within(second).getByRole("button", { name: copy.groupSave }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(group.purpose).toBe("");
     expect(screen.queryByText("Вопросы по рискам")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ставка" })).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Редактировать группу: Риски" }));
-    await actor.type(screen.getByLabelText(copy.groupEditName), " — отменить");
+    await actor.type(screen.getByLabelText(groupFormFields.name.label), " — отменить");
     await actor.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(group.name).toBe("Риски");
@@ -2377,23 +2394,28 @@ describe("pages", () => {
     await screen.findByText(copy.groupsEmpty);
     const trigger = screen.getByRole("button", { name: copy.groupNew });
     await actor.click(trigger);
-    const name = screen.getByLabelText(copy.groupName);
+    const name = screen.getByLabelText(groupFormFields.name.label);
     const close = screen.getByRole("button", { name: copy.groupClose });
-    expect(screen.getByRole("button", { name: copy.groupCreate })).toBeDisabled();
+    expect(screen.getByRole("button", { name: copy.groupSubmit })).toBeDisabled();
     await actor.tab({ shift: true });
     expect(close).toHaveFocus();
     await actor.tab({ shift: true });
-    expect(screen.getByLabelText(copy.groupPurpose)).toHaveFocus();
+    expect(screen.getByRole("button", { name: copy.groupCancel })).toHaveFocus();
+    await actor.tab({ shift: true });
+    expect(screen.getByLabelText(groupFormFields.purpose.label)).toHaveFocus();
     await actor.type(name, "Финансы");
-    await actor.type(screen.getByLabelText(copy.groupPurpose), "Подготовиться к встрече");
-    const submit = screen.getByRole("button", { name: copy.groupCreate });
+    await actor.type(
+      screen.getByLabelText(groupFormFields.purpose.label),
+      "Подготовиться к встрече",
+    );
+    const submit = screen.getByRole("button", { name: copy.groupSubmit });
     submit.focus();
     expect(submit).toHaveFocus();
     await actor.tab();
     expect(close).toHaveFocus();
     await actor.click(submit);
     expect(await screen.findByRole("alert")).toHaveTextContent("Попробуйте позже.");
-    expect(screen.getByRole("dialog", { name: copy.groupNew })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: copy.groupCreate })).toBeInTheDocument();
     expect(name).toHaveValue("Финансы");
     await actor.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -2405,6 +2427,11 @@ describe("pages", () => {
     await actor.click(trigger);
     await actor.click(screen.getByRole("button", { name: copy.groupClose }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await actor.click(trigger);
+    await actor.type(screen.getByLabelText(groupFormFields.name.label), "Не сохранять");
+    await actor.click(screen.getByRole("button", { name: copy.groupCancel }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
     expect(submissions).toBe(1);
   });
 
