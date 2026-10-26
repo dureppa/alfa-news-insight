@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS app.profiles (
     service_prompt_at integer NOT NULL DEFAULT 0
 );
 
+ALTER TABLE app.profiles ADD COLUMN IF NOT EXISTS avatar_id integer NOT NULL DEFAULT 0
+    CHECK (avatar_id BETWEEN 0 AND 9);
+
 CREATE TABLE IF NOT EXISTS app.history (
     profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
     insight_id text NOT NULL,
@@ -100,6 +103,16 @@ CREATE TABLE IF NOT EXISTS app.service_ratings (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     profile_id text NOT NULL,
     stars integer NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app.insight_chat_turns (
+    profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
+    direction_id text NOT NULL,
+    insight_id text NOT NULL,
+    client_message_id text NOT NULL,
+    position bigint GENERATED ALWAYS AS IDENTITY,
+    payload jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+    PRIMARY KEY (profile_id, direction_id, insight_id, client_message_id)
 );
 
 CREATE TABLE IF NOT EXISTS app.payments (
