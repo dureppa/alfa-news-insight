@@ -1,6 +1,11 @@
 import { copy } from "./copy";
 import type {
   CardField,
+  ChatEvent,
+  ChatHistory,
+  ChatKind,
+  ChatSend,
+  ChatTurn,
   CompanyHit,
   CompanySearch,
   DemoProfile,
@@ -11,9 +16,9 @@ import type {
   InsightCard,
   InsightNote,
   InsightSection,
-  MeetingNews,
   NewsGroup,
   Option,
+  PersonalNote,
   SourceDocument,
 } from "./types";
 
@@ -66,6 +71,7 @@ function readProfile(value: unknown): DemoProfile {
     history?: unknown;
     favorites?: unknown;
     servicePromptAt?: unknown;
+    avatarId?: unknown;
   };
   if (
     typeof profile.name !== "string" ||
@@ -94,6 +100,13 @@ function readProfile(value: unknown): DemoProfile {
       return visit ? [visit] : [];
     }),
     servicePromptAt: typeof profile.servicePromptAt === "number" ? profile.servicePromptAt : 0,
+    avatarId:
+      typeof profile.avatarId === "number" &&
+      Number.isInteger(profile.avatarId) &&
+      profile.avatarId >= 0 &&
+      profile.avatarId < 10
+        ? profile.avatarId
+        : 0,
   };
 }
 
@@ -188,6 +201,7 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt?: unknown;
     page?: unknown;
     excerpt?: unknown;
+    originalUrl?: unknown;
     qualityWarnings?: unknown;
     region?: unknown;
   };
@@ -200,6 +214,7 @@ export async function fetchSource(id: string): Promise<SourceDocument> {
     publishedAt: typeof source.publishedAt === "string" ? source.publishedAt : null,
     page: typeof source.page === "number" ? source.page : null,
     excerpt: typeof source.excerpt === "string" && source.excerpt ? source.excerpt : null,
+    originalUrl: typeof source.originalUrl === "string" ? source.originalUrl : null,
     region: readSourceRegion(source.region),
     qualityWarnings: Array.isArray(source.qualityWarnings)
       ? source.qualityWarnings.filter((warning): warning is string => typeof warning === "string")
@@ -246,7 +261,7 @@ export type FeedLoad = {
 
 export type InsightLoad =
   | { partial: true; card: InsightCard; pending: false }
-  | { partial: false; insight: Insight; pending: boolean };
+  | { partial: false; insight: Insight; pending: boolean; preview: boolean };
 
 export type LivePhase = "preparing" | "analyzing" | "verifying";
 
@@ -262,17 +277,22 @@ export type LiveEvent =
 
 function readField(value: unknown): CardField | null {
   if (!value || typeof value !== "object") return null;
-  const field = value as { id?: unknown; value?: unknown };
+  const field = value as { id?: unknown; value?: unknown; href?: unknown };
   if (typeof field.id !== "string" || typeof field.value !== "string") return null;
-  return { id: field.id, value: field.value };
+  return {
+    id: field.id,
+    value: field.value,
+    ...(field.id === "sourceName" && typeof field.href === "string" ? { href: field.href } : {}),
+  };
 }
 
 function readCard(value: unknown): InsightCard | null {
   if (!value || typeof value !== "object") return null;
-  const card = value as { id?: unknown; fields?: unknown };
+  const card = value as { id?: unknown; fields?: unknown; sourceId?: unknown };
   if (typeof card.id !== "string" || !Array.isArray(card.fields)) return null;
   return {
     id: card.id,
+    ...(typeof card.sourceId === "string" ? { sourceId: card.sourceId } : {}),
     fields: card.fields.flatMap((item) => {
       const field = readField(item);
       return field ? [field] : [];
@@ -287,6 +307,9 @@ function readEvidence(value: unknown): Evidence | null {
     publishedAt?: unknown;
     page?: unknown;
     url?: unknown;
+    originalUrl?: unknown;
+    sourceName?: unknown;
+    quote?: unknown;
   };
   if (typeof evidence.label !== "string") return null;
   return {
@@ -294,6 +317,9 @@ function readEvidence(value: unknown): Evidence | null {
     publishedAt: typeof evidence.publishedAt === "string" ? evidence.publishedAt : null,
     page: typeof evidence.page === "number" ? evidence.page : null,
     url: typeof evidence.url === "string" ? evidence.url : null,
+    originalUrl: typeof evidence.originalUrl === "string" ? evidence.originalUrl : null,
+    sourceName: typeof evidence.sourceName === "string" ? evidence.sourceName : null,
+    quote: typeof evidence.quote === "string" ? evidence.quote : null,
   };
 }
 
@@ -334,7 +360,12 @@ export async function fetchInsights(
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new ApiError(copy.cardsMissing);
   }
-  const record = data as { cards?: unknown; nextCursor?: unknown; notice?: unknown };
+  const record = data as {
+    cards?: unknown;
+    nextCursor?: unknown;
+    notice?: unknown;
+    requestId?: unknown;
+  };
   if (!Array.isArray(record.cards)) {
     throw new ApiError(copy.cardsMissing);
   }
@@ -349,7 +380,12 @@ export async function fetchInsights(
   let skipped = 0;
   for (const item of record.cards) {
     const card = readCard(item);
-    if (card) cards.push(card);
+    if (card)
+      cards.push(
+        typeof record.requestId === "string"
+          ? { ...card, tracking: { requestId: record.requestId, cardId: card.id } }
+          : card,
+      );
     else skipped += 1;
   }
   const nextCursor =
@@ -379,6 +415,7 @@ export async function fetchInsight(id: string, directionId: string): Promise<Ins
     partial: false,
     insight: readFullInsight(card, record.sections, record.followups, record.similar),
     pending: response.headers.get("X-Analysis") === "pending",
+    preview: response.headers.get("X-Analysis") === "preview",
   };
 }
 
@@ -517,6 +554,7 @@ function readLiveEvent(part: string): LiveEvent | null {
 export type InsightMarks = {
   favorites: string[];
   usefulness: Array<{ insightId: string; useful: boolean }>;
+  aliases: Array<{ insightId: string; canonicalId: string }>;
 };
 
 export async function fetchMarks(): Promise<InsightMarks> {
@@ -524,12 +562,21 @@ export async function fetchMarks(): Promise<InsightMarks> {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new ApiError(copy.cardsMissing);
   }
-  const record = data as { favorites?: unknown; usefulness?: unknown };
+  const record = data as { favorites?: unknown; usefulness?: unknown; aliases?: unknown };
   if (!Array.isArray(record.favorites) || !Array.isArray(record.usefulness)) {
     throw new ApiError(copy.cardsMissing);
   }
   return {
     favorites: record.favorites.filter((item): item is string => typeof item === "string"),
+    aliases: Array.isArray(record.aliases)
+      ? record.aliases.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const alias = item as { insightId?: unknown; canonicalId?: unknown };
+          return typeof alias.insightId === "string" && typeof alias.canonicalId === "string"
+            ? [{ insightId: alias.insightId, canonicalId: alias.canonicalId }]
+            : [];
+        })
+      : [],
     usefulness: record.usefulness.flatMap((item) => {
       if (!item || typeof item !== "object") return [];
       const mark = item as { insightId?: unknown; useful?: unknown };
@@ -539,10 +586,14 @@ export async function fetchMarks(): Promise<InsightMarks> {
   };
 }
 
-export function saveFavorite(id: string, saved: boolean): Promise<{ ok: boolean }> {
+export function saveFavorite(
+  id: string,
+  saved: boolean,
+  requestId?: string,
+): Promise<{ ok: boolean }> {
   return request(`/api/insights/${encodeURIComponent(id)}/favorite`, {
     method: "POST",
-    body: JSON.stringify({ saved }),
+    body: JSON.stringify({ saved, ...(requestId ? { requestId } : {}) }),
   });
 }
 
@@ -561,10 +612,14 @@ export async function explainFragment(id: string, fragment: string): Promise<str
   return explanation;
 }
 
-export function saveUsefulness(id: string, useful: boolean): Promise<{ ok: boolean }> {
+export function saveUsefulness(
+  id: string,
+  useful: boolean,
+  requestId?: string,
+): Promise<{ ok: boolean }> {
   return request(`/api/insights/${encodeURIComponent(id)}/usefulness`, {
     method: "POST",
-    body: JSON.stringify({ useful }),
+    body: JSON.stringify({ useful, ...(requestId ? { requestId } : {}) }),
   });
 }
 
@@ -593,21 +648,25 @@ export function sendInsightAction(
 function readNote(value: unknown): InsightNote | null {
   if (!value || typeof value !== "object") return null;
   const note = value as {
+    id?: unknown;
     insightId?: unknown;
     title?: unknown;
     fragments?: unknown;
     body?: unknown;
   };
-  if (typeof note.insightId !== "string" || typeof note.title !== "string") return null;
+  if (typeof note.title !== "string") return null;
   const fragments = Array.isArray(note.fragments)
     ? note.fragments.filter((item): item is string => typeof item === "string")
     : [];
-  return {
-    insightId: note.insightId,
+  const content = {
     title: note.title,
     fragments,
     body: typeof note.body === "string" ? note.body : "",
   };
+  if (note.insightId === null && typeof note.id === "string" && note.id) {
+    return { ...content, id: note.id, insightId: null };
+  }
+  return typeof note.insightId === "string" ? { ...content, insightId: note.insightId } : null;
 }
 
 export async function fetchNotes(): Promise<InsightNote[]> {
@@ -618,6 +677,32 @@ export async function fetchNotes(): Promise<InsightNote[]> {
     const note = readNote(item);
     return note ? [note] : [];
   });
+}
+
+export async function createPersonalNote(title: string): Promise<PersonalNote> {
+  const note = readNote(
+    await request("/api/notes", {
+      method: "POST",
+      body: JSON.stringify({ title, body: "" }),
+    }),
+  );
+  if (!note || note.insightId !== null) throw new ApiError(copy.noteFailed);
+  return note;
+}
+
+export async function savePersonalNote(
+  id: string,
+  title: string,
+  body: string,
+): Promise<PersonalNote> {
+  const note = readNote(
+    await request(`/api/notes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ title, body }),
+    }),
+  );
+  if (!note || note.insightId !== null) throw new ApiError(copy.noteFailed);
+  return note;
 }
 
 export async function addNoteFragment(id: string, fragment: string): Promise<InsightNote> {
@@ -708,6 +793,17 @@ export async function createGroup(name: string, purpose = ""): Promise<NewsGroup
   return group;
 }
 
+export async function updateGroup(id: string, name: string, purpose: string): Promise<NewsGroup> {
+  const group = readGroup(
+    await request(`/api/groups/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ name, purpose }),
+    }),
+  );
+  if (!group) throw new ApiError(copy.groupUpdateFailed);
+  return group;
+}
+
 export async function addGroupItem(groupId: string, insightId: string): Promise<NewsGroup> {
   const group = readGroup(
     await request(`/api/groups/${encodeURIComponent(groupId)}/items`, {
@@ -730,16 +826,139 @@ export async function removeGroupItem(groupId: string, insightId: string): Promi
   return group;
 }
 
-export async function requestMeeting(
-  groupId: string,
-  message: string,
-  news: MeetingNews[],
-): Promise<string> {
-  const data = await request<unknown>(`/api/groups/${encodeURIComponent(groupId)}/meeting`, {
+function readChatTurn(value: unknown): ChatTurn | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.id !== "string" ||
+    typeof data.clientMessageId !== "string" ||
+    typeof data.message !== "string" ||
+    typeof data.answer !== "string" ||
+    !["generating", "completed", "failed", "cancelled"].includes(String(data.status))
+  )
+    return null;
+  return {
+    id: data.id,
+    clientMessageId: data.clientMessageId,
+    message: data.message,
+    answer: data.answer,
+    fragment: typeof data.fragment === "string" ? data.fragment : null,
+    sectionId: typeof data.sectionId === "string" ? data.sectionId : null,
+    status: data.status as ChatTurn["status"],
+    evidence: Array.isArray(data.evidence)
+      ? data.evidence.flatMap((item) => {
+          const evidence = readEvidence(item);
+          return evidence ? [evidence] : [];
+        })
+      : [],
+    error: typeof data.error === "string" ? data.error : null,
+    createdAt: typeof data.createdAt === "string" ? data.createdAt : "",
+    updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
+    reviewId: typeof data.reviewId === "string" ? data.reviewId : "",
+    brief: data.brief === true,
+  };
+}
+
+export async function fetchChatHistory(
+  id: string,
+  signal?: AbortSignal,
+  kind: ChatKind = "insights",
+): Promise<ChatHistory> {
+  const data = await request<{
+    turns?: unknown;
+    enabled?: unknown;
+    notice?: unknown;
+    contextId?: unknown;
+  }>(`/api/${kind}/${encodeURIComponent(id)}/chat`, { signal });
+  if (!Array.isArray(data.turns)) throw new ApiError(copy.chatHistoryFailed);
+  const turns = data.turns.map(readChatTurn);
+  if (turns.some((turn) => turn === null)) throw new ApiError(copy.chatHistoryFailed);
+  return {
+    turns: turns.filter((turn): turn is ChatTurn => turn !== null),
+    enabled: data.enabled === true,
+    notice: typeof data.notice === "string" ? data.notice : null,
+    contextId: typeof data.contextId === "string" ? data.contextId : null,
+  };
+}
+
+export async function stopChat(
+  id: string,
+  clientId: string,
+  kind: ChatKind = "insights",
+): Promise<ChatTurn> {
+  const turn = readChatTurn(
+    await request(
+      `/api/${kind}/${encodeURIComponent(id)}/chat/messages/${encodeURIComponent(clientId)}/stop`,
+      { method: "POST" },
+    ),
+  );
+  if (!turn) throw new ApiError(copy.chatFailed);
+  return turn;
+}
+
+function readChatEvent(part: string): ChatEvent | null {
+  const text = part
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .join("\n");
+  if (!text) return null;
+  const data = JSON.parse(text) as Record<string, unknown>;
+  if (data.type === "delta" && typeof data.text === "string")
+    return { type: "delta", text: data.text };
+  if (["accepted", "done", "error"].includes(String(data.type))) {
+    const turn = readChatTurn(data.turn);
+    if (turn) return { type: data.type as "accepted" | "done" | "error", turn };
+  }
+  throw new ApiError(copy.chatFailed);
+}
+
+export async function streamChat(
+  id: string,
+  message: ChatSend,
+  onEvent: (event: ChatEvent) => void,
+  signal: AbortSignal,
+  kind: ChatKind = "insights",
+): Promise<void> {
+  const response = await fetch(`/api/${kind}/${encodeURIComponent(id)}/chat/messages`, {
     method: "POST",
-    body: JSON.stringify({ message, news }),
+    body: JSON.stringify(message),
+    credentials: "include",
+    signal,
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
   });
-  const reply = (data as { reply?: unknown }).reply;
-  if (typeof reply !== "string" || !reply.trim()) throw new ApiError(copy.meetingFailed);
-  return reply;
+  if (!response.ok || !response.body) {
+    const error = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(error.error ?? copy.chatFailed);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let ended = false;
+  function consume(part: string) {
+    const event = readChatEvent(part);
+    if (!event) return;
+    onEvent(event);
+    if (event.type === "done" || event.type === "error") ended = true;
+  }
+  try {
+    while (!ended) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        consume(part);
+        if (ended) break;
+      }
+      if (done) {
+        if (buffer.trim() && !ended) consume(buffer);
+        break;
+      }
+    }
+    if (!ended) throw new ApiError(copy.chatFailed);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }

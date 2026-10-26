@@ -1,0 +1,1749 @@
+{
+  "version": "company-articles-20261026-v1",
+  "as_of": "2026-10-25T19:11:33.914500+00:00",
+  "reviewer": "author",
+  "annotation_note": "Author diagnostic labels before implementation; not independent validation. Utility: 0 unrelated, 1 weak context, 2 useful conditional channel, 3 priority actionable check. Event groups fixed before tuning; holdout must not be used for tuning.",
+  "profile_versions": {
+    "U_100000": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_100000",
+    "U_264": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_264",
+    "U_92": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_92",
+    "U_67": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_67",
+    "U_158": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_158",
+    "U_103": "company:cb48983806ce7ca0ae045a40c9627ccbe47cc72bfb54058db04df2386da4a983:U_103"
+  },
+  "articles": [
+    {
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "content_sha256": "bf1dea7de3ae20b7ae5104539c37a62fbd93b27ad37a383db11e10873e5508b9",
+      "title": "Комитет Госдумы одобрил отвязку МРОТ от медианной зарплаты",
+      "url": "https://www.interfax.ru/business/1124613",
+      "event_group": "event-00",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "content_sha256": "bb3e1853577fd6d62ef7ebdc49074c6124bd87dc481c0c1d2d945f5e4d0b091f",
+      "title": "Минфин готов включить проекты об обелении экономики в налоговые поправки в рамках бюджетного пакета",
+      "url": "https://www.interfax.ru/business/1124642",
+      "event_group": "event-01",
+      "split": "development"
+    },
+    {
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "content_sha256": "a310bc8c40ee48565fa649c9394bf7ddacbc420a70ea1f7fd522bbf72bdd73a7",
+      "title": "Средняя максимальная ставка по вкладам топ-10 банков РФ осталась на уровне 13,06%",
+      "url": "https://www.interfax.ru/business/1124000",
+      "event_group": "event-02",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "content_sha256": "58dc6ff13658a5ac294556d5b20df7c2e1fa7f29d40275e333db0eeaae2e9f76",
+      "title": "Банк России повысил прогноз по средней ставке на 2027 и 2028 год",
+      "url": "https://www.interfax.ru/business/1124523",
+      "event_group": "key-rate-20261023",
+      "split": "development"
+    },
+    {
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "content_sha256": "f1c4cf75e33d589c83d83fa015ff3c17255de4349b56a3a79c6a3672f7fb4212",
+      "title": "Банк России принял решение сохранить ключевую ставку на уровне 14,00% годовых",
+      "url": "https://www.cbr.ru/press/PR/?file=23102026_133000key.htm",
+      "event_group": "key-rate-20261023",
+      "split": "development"
+    },
+    {
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "content_sha256": "0b05363941811c94995b70a5f58b428d7a6cd39224a2b4960dd487d35e8413d7",
+      "title": "Утилизационную программу в ж/д-машиностроении запустят в 2027 году",
+      "url": "https://www.interfax.ru/business/1124029",
+      "event_group": "event-05",
+      "split": "development"
+    },
+    {
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "content_sha256": "bde738f1c57db5347dc0052c401201d0094db6335e322bd72908c2cacbf8db67",
+      "title": "Россия за 8 месяцев увеличила экспорт безалкогольного пива в Сирию почти в 16 раз",
+      "url": "https://www.interfax.ru/business/1123622",
+      "event_group": "event-06",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "content_sha256": "1021f2c25d3e4d265d9009f3bc5a7a26faafeb4a68ff6364c84ddfcc35653c12",
+      "title": "NRF прогнозирует рост розничных продаж в США в праздники выше $1 трлн",
+      "url": "https://www.interfax.ru/business/1123967",
+      "event_group": "event-07",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "content_sha256": "32cc56bd2cf0be1d57cff90036305e0f4c720810da2a0a1ecbf31ec03b2a3373",
+      "title": "Программу льготной ИТ-ипотеки могут завершить досрочно",
+      "url": "https://www.interfax.ru/business/1124550",
+      "event_group": "event-08",
+      "split": "development"
+    },
+    {
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "content_sha256": "de083421c30eb3be92554a2deb9da20c5064fd7e05430714d29c604ea34a0b35",
+      "title": "Ozon в 2026 году инвестирует более 10 млрд рублей в финансовую поддержку владельцев ПВЗ",
+      "url": "https://www.interfax.ru/business/1123735",
+      "event_group": "event-09",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "content_sha256": "3b56c89759f89372361617ae5c9a33897a7734cfd87996462daf5bfd33875166",
+      "title": "Цены промпроизводителей в РФ в сентябре выросли на 2,5%",
+      "url": "https://www.interfax.ru/business/1124064",
+      "event_group": "event-10",
+      "split": "development"
+    },
+    {
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "content_sha256": "f6e20a32d33b1568dbf1f08dec15d0c18e6abecd34876e3816671b4b4f37a176",
+      "title": "Долги по зарплате в РФ в сентябре выросли на 4,7%, до 2,54 млрд руб.",
+      "url": "https://www.interfax.ru/business/1124060",
+      "event_group": "event-11",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "content_sha256": "d74ff8a32807767b9ed31541d545103c6ecb700f3605d087a3bc307d2f2d30be",
+      "title": "Законопроект о валютных операциях с цифровыми рублями принят в первом чтении",
+      "url": "https://www.interfax.ru/business/1123713",
+      "event_group": "event-12",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "content_sha256": "a61b3e575a99c0ad8bfbaec80343a3ffc95517727752f64f5db0233dee4d1dcb",
+      "title": "ЦБ протестирует офлайн-платежи цифровыми рублями в 2027 году",
+      "url": "https://www.interfax.ru/business/1124596",
+      "event_group": "event-13",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "content_sha256": "b93a66507fb7c8a2c7f851c5663068cef228426b1e542729a398c8e5d0e250ee",
+      "title": "ФАС запросила у производителей коксующегося угля данные о причинах роста цен с октября",
+      "url": "https://www.interfax.ru/business/1124514",
+      "event_group": "event-14",
+      "split": "development"
+    },
+    {
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "content_sha256": "25d0178aac896dfd03115a6918b3896ec93e738c31483a9636c41d975339d3e2",
+      "title": "В кабмине сообщили о положительной динамике на топливном рынке по бензину и ДТ",
+      "url": "https://www.interfax.ru/business/1124356",
+      "event_group": "event-15",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "content_sha256": "a11a4bde1c4bf332e49f477fe74d1762edf6c7cfefcf14e9df6cba5c1a33b4ba",
+      "title": "Поправки о новых правилах зарубежных инвестиций для российских банков прошли I чтение",
+      "url": "https://www.interfax.ru/business/1123723",
+      "event_group": "event-16",
+      "split": "development"
+    },
+    {
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "content_sha256": "63d834e0dc73f931ce1cb8c41774da6a62957b21ccf26fd90dd62d5c9c6114c4",
+      "title": "Индексы МосБиржи и РТС начали основную сессию ростом на 0,5%",
+      "url": "https://www.interfax.ru/business/1124435",
+      "event_group": "event-17",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "content_sha256": "11e846e76de0b23be3b89cca74206e3a77e1b4f5bb902b430d676857697c9d8f",
+      "title": "Производители продовольствия России в сентябре сохранили цены на уровне августа",
+      "url": "https://www.interfax.ru/business/1124065",
+      "event_group": "event-18",
+      "split": "holdout"
+    },
+    {
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "content_sha256": "21ec0baa778cc64446a3a02eb91cf73331dc3c91729e79d0ead77a632648b05d",
+      "title": "Включение в ССВ банков, работающих только с юрлицами и ИП, одобрено в I чтении",
+      "url": "https://www.interfax.ru/business/1123714",
+      "event_group": "event-19",
+      "split": "holdout"
+    }
+  ],
+  "judgments": [
+    {
+      "company_id": "U_100000",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 2,
+      "utility": {
+        "management": 2,
+        "finance": 3,
+        "risk": 3
+      },
+      "impact_kind": "risk",
+      "reason": "Отмечен зарплатный продукт; в тексте предложена индексация МРОТ на 6,8%. Текущие оклады неизвестны.",
+      "conditions": [
+        "Если законопроект будет принят и часть выплат зависит от МРОТ."
+      ]
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Общие условия работодателей; наличие работников и привязка выплат к МРОТ не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 2,
+      "utility": {
+        "management": 2,
+        "finance": 3,
+        "risk": 3
+      },
+      "impact_kind": "risk",
+      "reason": "Отмечен зарплатный продукт; в тексте предложена индексация МРОТ на 6,8%. Текущие оклады неизвестны.",
+      "conditions": [
+        "Если законопроект будет принят и часть выплат зависит от МРОТ."
+      ]
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Общие условия работодателей; наличие работников и привязка выплат к МРОТ не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 2,
+      "utility": {
+        "management": 2,
+        "finance": 3,
+        "risk": 3
+      },
+      "impact_kind": "risk",
+      "reason": "Отмечен зарплатный продукт; в тексте предложена индексация МРОТ на 6,8%. Текущие оклады неизвестны.",
+      "conditions": [
+        "Если законопроект будет принят и часть выплат зависит от МРОТ."
+      ]
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:ab29c37821f34b607e34c3106e9a31371308be39914dbc69dd1c74c22e9818fe",
+      "applicability": 2,
+      "utility": {
+        "management": 2,
+        "finance": 3,
+        "risk": 3
+      },
+      "impact_kind": "risk",
+      "reason": "Отмечен зарплатный продукт; в тексте предложена индексация МРОТ на 6,8%. Текущие оклады неизвестны.",
+      "conditions": [
+        "Если законопроект будет принят и часть выплат зависит от МРОТ."
+      ]
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Обсуждение налоговых поправок для бизнеса; налоговый режим, обороты и применимость конкретных мер неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:c893cf3c80596c83adf6020fb6cdc84c37ef3a9f17745eecbf4ebec54f13437c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Розничный индикатор максимальных ставок по вкладам не является предложением корпоративного депозита.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Известен кредитный, лизинговый или депозитный продукт. Повышен прогноз либо сохранена ставка; это не состоявшееся повышение стоимости договора.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Лизинг или торговля промышленным оборудованием дают условную тему для проверки; работа с рельсовой техникой и право участия не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Лизинг или торговля промышленным оборудованием дают условную тему для проверки; работа с рельсовой техникой и право участия не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+      "applicability": 1,
+      "utility": {
+        "management": 2,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Лизинг или торговля промышленным оборудованием дают условную тему для проверки; работа с рельсовой техникой и право участия не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:ac1f9a93564338d634e76a58db979795856a79428e45a36e96d0eb8b0cb618ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Экспорт пива в Сирию; экспорт компании, соответствующий товар и направление торговли не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:f2bf2aeee8ff69390c4aafc6450b35ae5c7e6ebc85b54f8527c9aa2a4c1401e0",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Продажи розницы США; работа компании на американском рынке не подтверждена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Ипотека ИТ-специалистов: торговля компьютерами не подтверждает аккредитацию ИТ-компании или участие работников в программе.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:f25370a52fc2b300135ed090228639ac92c019fb9aa9b521901f7accb1fb0055",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поддержка владельцев ПВЗ Ozon; действующий ПВЗ или намерение его открыть не подтверждены.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Оптовая торговля промышленными материалами или оборудованием: агрегатный индекс закупочных цен, без установленного состава закупок.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 2,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Оптовая торговля промышленными материалами или оборудованием: агрегатный индекс закупочных цен, без установленного состава закупок.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Агрегатная статистика зарплат при известном зарплатном продукте; задолженность самой компании не установлена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Агрегатная статистика зарплат при известном зарплатном продукте; задолженность самой компании не установлена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Агрегатная статистика зарплат при известном зарплатном продукте; задолженность самой компании не установлена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:fe1fd4613bf489d8e0bb9cce5b37b317252b9aec874eda13f9893b4dff368af2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "Агрегатная статистика зарплат при известном зарплатном продукте; задолженность самой компании не установлена.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Внешнеторговый контекст; использование цифрового рубля неизвестно, мера только в первом чтении.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:a9eec8777700b450c1e47d683a7b1349d9308e460a8cb785798779b02b3512c1",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Внешнеторговый контекст; использование цифрового рубля неизвестно, мера только в первом чтении.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "План тестирования платёжной инфраструктуры при известном РКО; участие в цифровом рубле не подтверждено.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "План тестирования платёжной инфраструктуры при известном РКО; участие в цифровом рубле не подтверждено.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "План тестирования платёжной инфраструктуры при известном РКО; участие в цифровом рубле не подтверждено.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:a886f1fa0554891cc00af97fa64eafc810ede8457ed1613e010645e1c65fcca2",
+      "applicability": 1,
+      "utility": {
+        "management": 1,
+        "finance": 1,
+        "risk": 1
+      },
+      "impact_kind": "watch",
+      "reason": "План тестирования платёжной инфраструктуры при известном РКО; участие в цифровом рубле не подтверждено.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:c0ae63d5f703aa4e07818c14c307ca55738504314c4d0861e4d15f4377529831",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Поправки адресованы кредитным организациям; финансовый лизинг не подтверждает банковскую лицензию.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:f94210b057a21d2cafe40b2b3406d97ffa80a7885b0d13bc429a200d767ac8ab",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 2,
+      "utility": {
+        "management": 2,
+        "finance": 3,
+        "risk": 2
+      },
+      "impact_kind": "watch",
+      "reason": "Статистика производителей напитков связана с потенциальными закупочными ценами розницы напитков; реальные цены поставщиков и маржа неизвестны.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:7a761614abbc80115317557ad08fbb4a26b8b4b9815a86f556c1b81442dd73b8",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_100000",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_264",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_92",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 2,
+      "utility": {
+        "management": 1,
+        "finance": 3,
+        "risk": 2
+      },
+      "impact_kind": "opportunity",
+      "reason": "Отмечен депозитный продукт; обсуждается расширение страховой защиты. Категория вкладчика и банк неизвестны.",
+      "conditions": [
+        "Если закон будет принят, компания относится к защищаемой категории вкладчиков, а средства размещены в затронутом банке."
+      ]
+    },
+    {
+      "company_id": "U_67",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_158",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    },
+    {
+      "company_id": "U_103",
+      "source_id": "news:0a72ad940b05d5991ee304b8d2ea11e5e57e73b50815e0117df653ca8671d2b9",
+      "applicability": 0,
+      "utility": {
+        "management": 0,
+        "finance": 0,
+        "risk": 0
+      },
+      "impact_kind": "watch",
+      "reason": "Не подтверждён канал влияния по известным деятельности и банковским продуктам. Сходства общей темы недостаточно.",
+      "conditions": []
+    }
+  ],
+  "inputs_sha256": "0c3edc1407189b108cdc73e8109c59e860cad2b866b511526fa0d1a0b3d768b5"
+}

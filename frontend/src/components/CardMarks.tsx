@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api";
+import { flushBeforeAction } from "../telemetry";
 import { copy } from "../copy";
 import { GroupAdd } from "./GroupAdd";
 import { NewsTime } from "./NewsTime";
@@ -15,17 +16,27 @@ function isImpactKind(value: string): value is ImpactKind {
 export function CardMarks({
   insightId,
   fields,
+  requestId,
   children,
   dismissOnUseless = false,
   showRating = true,
 }: {
   insightId: string;
+  requestId?: string;
   fields?: CardField[];
   children?: ReactNode;
   dismissOnUseless?: boolean;
   showRating?: boolean;
 }) {
-  const { favorites, usefulness, toggleFavorite, rateNews } = useMarks();
+  const {
+    favorites,
+    usefulness,
+    toggleFavorite,
+    rateNews,
+    favoritePending,
+    ratingPending,
+    marksReady,
+  } = useMarks();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const saved = favorites.has(insightId);
@@ -37,7 +48,8 @@ export function CardMarks({
   async function onFavorite() {
     setError(null);
     try {
-      await toggleFavorite(insightId);
+      await flushBeforeAction();
+      await toggleFavorite(insightId, requestId);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);
     }
@@ -47,7 +59,12 @@ export function CardMarks({
     if (usefulness.has(insightId)) return;
     setError(null);
     try {
-      await rateNews(insightId, useful, { dismiss: dismissOnUseless && !useful });
+      await flushBeforeAction();
+      const recorded = await rateNews(insightId, useful, {
+        dismiss: dismissOnUseless && !useful,
+        requestId,
+      });
+      if (!recorded) return;
       showSideNotice(useful ? copy.cardUsefulThanks : copy.cardNotUsefulThanks);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);
@@ -88,6 +105,8 @@ export function CardMarks({
             className="card-icon-button"
             type="button"
             aria-pressed={saved}
+            disabled={!marksReady || favoritePending.has(insightId)}
+            aria-busy={favoritePending.has(insightId)}
             aria-label={saved ? copy.cardFavoriteOn : copy.cardFavorite}
             onClick={() => void onFavorite()}
           >
@@ -104,7 +123,7 @@ export function CardMarks({
         {showRating ? (
           <IconButton
             pressed={vote === true}
-            locked={vote !== undefined}
+            locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardUsefulName}
             tip={copy.cardUseful}
             onClick={() => void onRate(true)}
@@ -115,7 +134,7 @@ export function CardMarks({
         {showRating ? (
           <IconButton
             pressed={vote === false}
-            locked={vote !== undefined}
+            locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardNotUsefulName}
             tip={copy.cardNotUseful}
             onClick={() => void onRate(false)}

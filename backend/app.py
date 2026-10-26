@@ -4,29 +4,48 @@
 подключаются здесь, без изменения страниц.
 """
 
+import asyncio
+import hashlib
 import json
+import logging
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
+from time import perf_counter
+from uuid import UUID
 
 import psycopg
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
+from starlette.responses import Response
 
 from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
 from backend.agent_bridge import ExplanationUnavailableError, explain_selection
-from backend.agent_insights import feed_page, insight_for, source_for
+from backend.agent_insights import feed_page, insight_for, published_insights, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
+from backend.chat import (
+    ChatAccess,
+    GroupChatEntry,
+    chat_enabled,
+    chat_events,
+    prepare_chat,
+    stop_chat,
+)
+from backend.chat_store import ChatConflictError, chat_store
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
 from backend.live_prepare import prepare_company
-from backend.live_review import analysis_pending, iter_card_review
+from backend.live_review import analysis_status, iter_card_review
 from backend.models import (
     ActionRecord,
     ApiModel,
+    ChatHistory,
+    ChatScope,
+    ChatSendIn,
+    ChatTurn,
     CompanySearchOut,
     DemoProfile,
     FavoriteRecord,
@@ -38,6 +57,7 @@ from backend.models import (
     GroupsOut,
     HistoryItem,
     Insight,
+    InsightAlias,
     InsightCard,
     InsightFeed,
     InsightMarks,
@@ -49,8 +69,11 @@ from backend.models import (
     NotesOut,
     OkOut,
     OptionsOut,
+    PersonalNote,
+    PersonalNoteIn,
     SourceDocument,
     StoredProfile,
+    UsefulnessMark,
     UsefulnessRecord,
     User,
 )
@@ -65,6 +88,8 @@ from backend.stubs import (
     insight_page,
     placeholder_company,
 )
+from backend.telemetry import attribute_action, telemetry_store
+from backend.telemetry_models import ExposureCard, FeedRequest, ViewBatchIn
 from recommendations.pagination import InvalidCursorError
 
 app = FastAPI(title="Alfa News Insight")
@@ -98,10 +123,12 @@ class ActionIn(ApiModel):
 
 
 class FavoriteIn(ApiModel):
+    request_id: UUID | None = Field(default=None, alias="requestId")
     saved: bool
 
 
 class UsefulnessIn(ApiModel):
+    request_id: UUID | None = Field(default=None, alias="requestId")
     useful: bool
 
 
@@ -248,7 +275,7 @@ def known_insight(
     item = insight_for(company_id, role_id or _profile_role, insight_id)
     if item is not None:
         return item
-    return catalog_item(insight_id)
+    return catalog_item(insight_id, company_id)
 
 
 def insight_title(request: Request, insight_id: str) -> str | None:
@@ -259,9 +286,44 @@ def insight_title(request: Request, insight_id: str) -> str | None:
     return card_title(item)
 
 
+def mark_aliases(request: Request) -> dict[str, str]:
+    company_id, role = profile_company(request)
+    if not company_id:
+        return {}
+    aliases: dict[str, str] = {}
+    for published in published_insights(company_id, role):
+        canonical = published.news_source_id or published.event_id
+        for key in (published.insight.id, published.event_id, published.news_source_id):
+            if key:
+                aliases[key] = canonical
+    return aliases
+
+
+def marks_for_view(request: Request) -> InsightMarks:
+    aliases = mark_aliases(request)
+    marks = store.marks(mark_owner(request), aliases)
+    favorites = list(marks.favorites)
+    useful = {mark.insight_id: mark.useful for mark in marks.usefulness}
+    for alias, canonical in aliases.items():
+        if canonical in favorites and alias not in favorites:
+            favorites.append(alias)
+        if canonical in useful:
+            useful[alias] = useful[canonical]
+    return InsightMarks(
+        favorites=tuple(favorites),
+        aliases=tuple(
+            InsightAlias(insight_id=alias, canonical_id=canonical)
+            for alias, canonical in aliases.items()
+        ),
+        usefulness=tuple(
+            UsefulnessMark(insight_id=key, useful=value) for key, value in useful.items()
+        ),
+    )
+
+
 def favorite_visits(request: Request, owner: str) -> tuple[HistoryItem, ...]:
     visits: list[HistoryItem] = []
-    for insight_id in current_marks(owner).favorites:
+    for insight_id in store.marks(owner, mark_aliases(request)).favorites:
         title = insight_title(request, insight_id)
         visits.append(HistoryItem(insight_id=insight_id, title=title or ""))
     return tuple(visits)
@@ -288,11 +350,12 @@ def profile_view(request: Request, stored_id: str) -> DemoProfile:
         history=tuple(store.history(stored_id)),
         favorites=favorite_visits(request, stored_id),
         service_prompt_at=stored.service_prompt_at,
+        avatar_id=stored.avatar_id,
     )
 
 
 def as_card(item: Insight) -> InsightCard:
-    return InsightCard(id=item.id, fields=item.fields)
+    return InsightCard(id=item.id, fields=item.fields, source_id=item.source_id)
 
 
 @app.get("/api/options")
@@ -390,6 +453,7 @@ def save_profile(request: Request, body: DemoProfileIn) -> DemoProfile | JSONRes
         stored_id,
         StoredProfile(
             name=name,
+            avatar_id=secrets.randbelow(10),
             company_id=company_key or None,
             company_name=company_name,
             direction_id=option.id,
@@ -409,12 +473,9 @@ def save_history(request: Request, body: HistoryIn) -> DemoProfile | JSONRespons
     title = insight_title(request, body.insight_id)
     if title is None:
         return error("Такой карточки нет.", 404)
-    visits = [item for item in store.history(stored_id) if item.insight_id != body.insight_id]
-    visits.insert(
-        0,
-        HistoryItem(insight_id=body.insight_id, title=title, opened_at=datetime.now(UTC)),
+    store.record_history(
+        stored_id, HistoryItem(insight_id=body.insight_id, title=title, opened_at=datetime.now(UTC))
     )
-    store.save_history(stored_id, visits)
     return profile_view(request, stored_id)
 
 
@@ -452,6 +513,8 @@ def insights(
     cursor: str = "",
     feed: str = "relevant",
 ) -> InsightFeed | JSONResponse:
+    started = perf_counter()
+    request.state.feed_started = started
     mode = feed.strip() or "relevant"
     if mode not in {"relevant", "latest"}:
         return error("Выберите ленту из списка.", 400)
@@ -461,11 +524,12 @@ def insights(
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
     notice: str | None = None
+    ranking_version = "demo-v1"
     page: tuple[list[Insight], str | None] | None
     if database_url() is not None:
         try:
             personal = (
-                chronological_page(cursor.strip())
+                chronological_page(cursor.strip(), company_id)
                 if mode == "latest"
                 else feed_page(company_id, role_id, cursor.strip())
             )
@@ -473,6 +537,9 @@ def insights(
             return error("Страница ленты недоступна. Обновите ленту.", 400)
         except psycopg.Error:
             return error("Лента временно недоступна. Попробуйте ещё раз.", 503)
+        ranking_version = personal.ranking_version or (
+            "chronological-v1" if mode == "latest" else "unranked"
+        )
         page = (list(personal.items), personal.next_cursor)
         if mode == "relevant" and not personal.items and not cursor.strip():
             notice = UNMATCHED_NOTICE
@@ -481,7 +548,11 @@ def insights(
     if page is None:
         return error("Такой страницы ленты нет.", 400)
     cards, next_cursor = page
+    request_id = measure_feed(
+        request, company_id, role_id, mode, ranking_version, tuple(cards), cursor, 200, started
+    )
     return InsightFeed(
+        request_id=str(request_id) if request_id else None,
         cards=tuple(as_card(item) for item in cards),
         next_cursor=next_cursor,
         notice=notice,
@@ -522,7 +593,7 @@ def insight_action(request: Request, insight_id: str, body: ActionIn) -> OkOut |
 
 @app.get("/api/insights/marks", response_model=InsightMarks)
 def insight_marks(request: Request) -> InsightMarks:
-    return current_marks(mark_owner(request))
+    return marks_for_view(request)
 
 
 @app.post("/api/insights/{insight_id}/favorite", response_model=OkOut)
@@ -530,7 +601,14 @@ def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkO
     if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
     store.add_favorite(
-        FavoriteRecord(insight_id=insight_id, user_id=mark_owner(request), saved=body.saved)
+        FavoriteRecord(
+            insight_id=mark_aliases(request).get(insight_id, insight_id),
+            user_id=mark_owner(request),
+            saved=body.saved,
+        )
+    )
+    attribute_action(
+        mark_owner(request), body.request_id, insight_id, "save" if body.saved else "unsave"
     )
     return OkOut()
 
@@ -542,7 +620,14 @@ def insight_usefulness(
     if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
     store.add_usefulness(
-        UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
+        UsefulnessRecord(
+            insight_id=mark_aliases(request).get(insight_id, insight_id),
+            user_id=mark_owner(request),
+            useful=body.useful,
+        )
+    )
+    attribute_action(
+        mark_owner(request), body.request_id, insight_id, "useful" if body.useful else "not_useful"
     )
     return OkOut()
 
@@ -553,6 +638,43 @@ def read_notes(request: Request) -> NotesOut | JSONResponse:
     if isinstance(stored_id, JSONResponse):
         return stored_id
     return NotesOut(notes=tuple(store.notes(stored_id)))
+
+
+def personal_note_details(body: PersonalNoteIn) -> PersonalNoteIn | JSONResponse:
+    title = " ".join(body.title.split())
+    text = body.body.strip()
+    if not title:
+        return error("Введите название заметки.", 400)
+    if len(title) > 120:
+        return error("Название заметки слишком длинное. Максимум — 120 знаков.", 400)
+    if len(text) > 4000:
+        return error("Заметка слишком длинная. Максимум — 4000 знаков.", 400)
+    return PersonalNoteIn(title=title, body=text)
+
+
+@app.post("/api/notes", response_model=PersonalNote)
+def create_personal_note(request: Request, body: PersonalNoteIn) -> PersonalNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = personal_note_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    return store.create_personal_note(stored_id, secrets.token_hex(16), details.title, details.body)
+
+
+@app.put("/api/notes/{note_id}", response_model=PersonalNote)
+def update_personal_note(
+    request: Request, note_id: str, body: PersonalNoteIn
+) -> PersonalNote | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = personal_note_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    note = store.update_personal_note(stored_id, note_id, details.title, details.body)
+    return note if note is not None else error("Такой заметки нет.", 404)
 
 
 @app.post("/api/insights/{insight_id}/notes", response_model=InsightNote)
@@ -600,11 +722,7 @@ def read_groups(request: Request) -> GroupsOut | JSONResponse:
     return GroupsOut(groups=tuple(store.groups(stored_id)))
 
 
-@app.post("/api/groups", response_model=NewsGroup)
-def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONResponse:
-    stored_id = profile_key(request)
-    if isinstance(stored_id, JSONResponse):
-        return stored_id
+def group_details(body: GroupCreateIn) -> GroupCreateIn | JSONResponse:
     name = " ".join(body.name.split())
     purpose = " ".join(body.purpose.split())
     if not name:
@@ -613,7 +731,32 @@ def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONRespo
         return error("Название группы слишком длинное.", 400)
     if len(purpose) > 400:
         return error("Описание группы слишком длинное.", 400)
-    return store.create_group(stored_id, secrets.token_hex(8), name, purpose)
+    return GroupCreateIn(name=name, purpose=purpose)
+
+
+@app.post("/api/groups", response_model=NewsGroup)
+def create_group(request: Request, body: GroupCreateIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = group_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    return store.create_group(stored_id, secrets.token_hex(8), details.name, details.purpose)
+
+
+@app.put("/api/groups/{group_id}", response_model=NewsGroup)
+def update_group(request: Request, group_id: str, body: GroupCreateIn) -> NewsGroup | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    details = group_details(body)
+    if isinstance(details, JSONResponse):
+        return details
+    group = store.update_group(stored_id, group_id, details.name, details.purpose)
+    if group is None:
+        return error("Такой группы нет.", 404)
+    return group
 
 
 @app.post("/api/groups/{group_id}/items", response_model=NewsGroup)
@@ -700,9 +843,7 @@ def insight(
         return error("Такой карточки нет.", 404)
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
-    headers = {}
-    if analysis_pending(company_id, role_id, insight_id, direction):
-        headers["X-Analysis"] = "pending"
+    headers = {"X-Analysis": analysis_status(company_id, role_id, insight_id, direction)}
     return JSONResponse(item.model_dump(mode="json", by_alias=True), headers=headers)
 
 
@@ -730,3 +871,321 @@ async def insight_live(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def chat_access(request: Request, insight_id: str) -> ChatAccess | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    profile = store.get_profile(stored_id)
+    if profile is None:
+        return error("Пользователь ещё не создан.", 404)
+    item = known_insight(request, insight_id, profile.direction_name, profile.direction_id)
+    if item is None:
+        return error("Такой карточки нет.", 404)
+    subject = insight_id
+    if profile.company_id:
+        for published in published_insights(profile.company_id, profile.direction_id):
+            if insight_id in (published.insight.id, published.event_id, published.news_source_id):
+                subject = published.news_source_id or published.event_id
+                break
+    return ChatAccess(
+        scope=ChatScope(
+            profile_id=stored_id, direction_id=profile.direction_id, insight_id=subject
+        ),
+        insight=item,
+        company_id=profile.company_id,
+        analysis_ready=analysis_status(
+            profile.company_id, profile.direction_id, insight_id, profile.direction_name
+        )
+        == "ready",
+    )
+
+
+@app.get("/api/insights/{insight_id}/chat", response_model=ChatHistory)
+def insight_chat(request: Request, insight_id: str) -> ChatHistory | JSONResponse:
+    access = chat_access(request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    enabled = chat_enabled()
+    try:
+        return ChatHistory(
+            turns=tuple(chat_store.history(access.scope)),
+            enabled=enabled,
+            notice=None if enabled else "Чат агента сейчас недоступен.",
+            context_id=access.review_id,
+        )
+    except (psycopg.Error, ValueError):
+        return error("История чата временно недоступна.", 503)
+
+
+@app.post("/api/insights/{insight_id}/chat/messages", response_model=None)
+async def insight_chat_message(
+    request: Request, insight_id: str, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
+    access = await asyncio.to_thread(chat_access, request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    return await chat_message_response(access, body)
+
+
+async def chat_message_response(
+    access: ChatAccess, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
+    if not body.message.strip() or not body.client_message_id.strip():
+        return error("Введите вопрос.", 400)
+    if not chat_enabled():
+        return error("Чат агента сейчас недоступен.", 503)
+    authorized = access
+
+    def read_chat_source(source_id: str) -> SourceDocument | None:
+        return get_source(source_id) or source_for(
+            authorized.company_id, authorized.scope.direction_id, source_id
+        )
+
+    try:
+        prepared = await asyncio.to_thread(prepare_chat, access, body, read_chat_source)
+        now = datetime.now(UTC)
+        turn = ChatTurn(
+            id=secrets.token_hex(16),
+            client_message_id=body.client_message_id,
+            message=body.message.strip(),
+            fragment=body.fragment,
+            section_id=body.section_id,
+            created_at=now,
+            updated_at=now,
+            review_id=access.review_id,
+            brief=body.brief,
+        )
+        reservation = await asyncio.to_thread(chat_store.reserve, access.scope, turn, body.retry)
+    except ChatConflictError as exc:
+        return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 400)
+    except psycopg.Error:
+        return error("Не удалось сохранить вопрос. Попробуйте позже.", 503)
+
+    async def events() -> AsyncIterator[bytes]:
+        async for event in chat_events(authorized, reservation.turn, prepared, reservation.fresh):
+            if event is None:
+                yield b": ping\n\n"
+            else:
+                yield f"data: {event.model_dump_json(by_alias=True)}\n\n".encode()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post(
+    "/api/insights/{insight_id}/chat/messages/{client_message_id}/stop", response_model=ChatTurn
+)
+async def insight_chat_stop(
+    request: Request, insight_id: str, client_message_id: str
+) -> ChatTurn | JSONResponse:
+    access = await asyncio.to_thread(chat_access, request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    try:
+        turn = await stop_chat(access.scope, client_message_id)
+    except psycopg.Error:
+        return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
+    return turn if turn is not None else error("Такого сообщения нет.", 404)
+
+
+def group_chat_access(request: Request, group_id: str) -> ChatAccess | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    profile = store.get_profile(stored_id)
+    group = store.get_group(stored_id, group_id)
+    if profile is None or group is None:
+        return error("Такой группы нет.", 404)
+    notes = [note for note in store.notes(stored_id) if isinstance(note, InsightNote)]
+    entries = []
+    for item in group.items:
+        insight = known_insight(
+            request, item.insight_id, profile.direction_name, profile.direction_id
+        )
+        note = next(
+            (
+                note
+                for note in notes
+                if note.insight_id == item.insight_id
+                or " ".join(note.title.casefold().split())
+                == " ".join(item.title.casefold().split())
+            ),
+            None,
+        )
+        entries.append(
+            GroupChatEntry(
+                insight_id=item.insight_id,
+                title=item.title,
+                insight=insight,
+                note=note.body if note else "",
+                analysis_ready=insight is not None
+                and analysis_status(
+                    profile.company_id,
+                    profile.direction_id,
+                    item.insight_id,
+                    profile.direction_name,
+                )
+                == "ready",
+            )
+        )
+    revision = hashlib.sha256(
+        json.dumps(
+            {
+                "group": group.model_dump(mode="json"),
+                "entries": [entry.model_dump(mode="json") for entry in entries],
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    return ChatAccess(
+        scope=ChatScope(
+            profile_id=stored_id, direction_id=profile.direction_id, insight_id="group:" + group_id
+        ),
+        company_id=profile.company_id,
+        analysis_ready=False,
+        group=group,
+        entries=tuple(entries),
+        context_id="group:" + revision,
+    )
+
+
+@app.get("/api/groups/{group_id}/chat", response_model=ChatHistory)
+def group_chat(request: Request, group_id: str) -> ChatHistory | JSONResponse:
+    access = group_chat_access(request, group_id)
+    if isinstance(access, JSONResponse):
+        return access
+    has_texts = any(entry.insight is not None for entry in access.entries)
+    enabled = chat_enabled() and has_texts
+    notice = (
+        None
+        if enabled
+        else (
+            "Чат агента сейчас недоступен."
+            if has_texts
+            else "Добавьте доступные новости в группу для анализа."
+        )
+    )
+    try:
+        return ChatHistory(
+            turns=tuple(chat_store.history(access.scope)),
+            enabled=enabled,
+            notice=notice,
+            context_id=access.review_id,
+        )
+    except (psycopg.Error, ValueError):
+        return error("История чата временно недоступна.", 503)
+
+
+@app.post("/api/groups/{group_id}/chat/messages", response_model=None)
+async def group_chat_message(
+    request: Request, group_id: str, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
+    access = await asyncio.to_thread(group_chat_access, request, group_id)
+    if isinstance(access, JSONResponse):
+        return access
+    return await chat_message_response(access, body)
+
+
+@app.post("/api/groups/{group_id}/chat/messages/{client_message_id}/stop", response_model=ChatTurn)
+async def group_chat_stop(
+    request: Request, group_id: str, client_message_id: str
+) -> ChatTurn | JSONResponse:
+    access = await asyncio.to_thread(group_chat_access, request, group_id)
+    if isinstance(access, JSONResponse):
+        return access
+    try:
+        turn = await stop_chat(access.scope, client_message_id)
+    except psycopg.Error:
+        return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
+    return turn if turn is not None else error("Такого сообщения нет.", 404)
+
+
+def measure_feed(
+    request: Request,
+    company_id: str | None,
+    role: str,
+    feed: str,
+    ranking_version: str,
+    cards: tuple[Insight, ...],
+    cursor: str,
+    status: int,
+    started: float,
+) -> UUID | None:
+    try:
+        offset = int(cursor.rsplit(".", 1)[1]) if cursor else 0
+    except (IndexError, ValueError):
+        offset = 0
+    try:
+        owner = profile_id(request)
+        if owner is None:
+            return None
+        result = telemetry_store().issue(
+            FeedRequest(
+                owner=owner,
+                company_id=company_id,
+                role=role,
+                feed=feed,
+                ranking_version=ranking_version,
+                created_at=datetime.now(UTC),
+                elapsed_ms=(perf_counter() - started) * 1000,
+                status=status,
+                first_page=not bool(cursor),
+                cards=tuple(
+                    ExposureCard(card_id=c.id, source_id=c.source_id or c.id, position=offset + i)
+                    for i, c in enumerate(cards, 1)
+                ),
+            )
+        )
+        request.state.feed_measured = True
+        return result
+    except (psycopg.Error, ValueError) as failure:
+        logging.getLogger(__name__).warning(
+            "feed_measurement_unavailable error=%s", type(failure).__name__
+        )
+        return None
+
+
+@app.middleware("http")
+async def measure_failed_feed(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if request.url.path == "/api/insights" and response.status_code >= 400:
+        try:
+            company_id, role = profile_company(request)
+            measure_feed(
+                request,
+                company_id,
+                role,
+                "invalid" if response.status_code < 500 else "unavailable",
+                "unavailable",
+                (),
+                request.query_params.get("cursor", ""),
+                response.status_code,
+                getattr(request.state, "feed_started", perf_counter()),
+            )
+        except psycopg.Error:
+            logging.getLogger(__name__).warning("failed_feed_measurement_unavailable")
+    return response
+
+
+@app.post("/api/insights/events", response_model=OkOut)
+def feed_view_events(request: Request, body: ViewBatchIn) -> OkOut | JSONResponse:
+    owner = profile_id(request)
+    if owner is None:
+        return error("Нужно создать профиль.", 401)
+    try:
+        telemetry_store().accept(owner, body.events, datetime.now(UTC))
+    except ValueError:
+        return error("Контекст показа недоступен.", 400)
+    except psycopg.Error:
+        return error("Статистика временно недоступна.", 503)
+    return OkOut()

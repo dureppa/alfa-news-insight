@@ -53,11 +53,44 @@ def test_prepared_articles_render_preview_and_paginate_without_events(client, mo
         assert fields["summary"] != fields["title"]
         detail = client.get("/api/insights/" + card["id"], params={"directionId": "finance"})
         assert detail.status_code == 200
+        assert detail.headers["X-Analysis"] == "pending"
         section = next(s for s in detail.json()["sections"] if s["id"] == "whatHappened")
         assert section["evidence"]["url"] == "/sources/" + card["id"]
+        assert section["evidence"]["originalUrl"] == repo.articles[card["id"]].source.url
+        assert section["evidence"]["sourceName"] == "Банк России"
         source = client.get("/api/sources/" + card["id"])
         assert source.status_code == 200
         assert section["body"] in source.json()["excerpt"]
+        assert source.json()["originalUrl"] == repo.articles[card["id"]].source.url
+
+
+def test_personal_type_matches_latest_detail_and_all_roles_without_llm(client, monkeypatch):
+    repo, _, service = setup_articles(monkeypatch, count=0)
+    item = article("Банк России повысил ключевую ставку до 15%. Подробности решения.")
+    item = item.model_copy(
+        update={
+            "source": item.source.model_copy(
+                update={"title": "Банк России повысил ключевую ставку до 15%."}
+            )
+        }
+    )
+    repo.save_article(item)
+    asyncio.run(prepare_cycle(repo, service.semantic, PipelineSettings()))
+    for role in ("finance", "management", "risk"):
+        for feed in ("relevant", "latest"):
+            response = client.get("/api/insights", params={"directionId": role, "feed": feed})
+            assert response.status_code == 200
+            fields = {f["id"]: f["value"] for f in response.json()["cards"][0]["fields"]}
+            assert (
+                fields["impactKind"] == "risk"
+                and "При новом заимствовании" in fields["impactReason"]
+            )
+        detail = client.get("/api/insights/" + item.source.source_id, params={"directionId": role})
+        assert detail.status_code == 200
+        assert (
+            next(f["value"] for f in detail.json()["fields"] if f["id"] == "impactKind") == "risk"
+        )
+    assert len(repo.assessments) == 1 and len(repo.features) == 1
 
 
 def test_personal_cursor_keeps_scope_and_public_source_is_readable(client, monkeypatch):
@@ -176,7 +209,7 @@ def test_general_article_outside_personal_selection_opens_with_source_and_action
     assert public_id in {card["id"] for card in latest_page(client)["cards"]}
     detail = client.get("/api/insights/" + public_id, params={"directionId": "finance"})
     assert detail.status_code == 200
-    assert "X-Analysis" not in detail.headers
+    assert detail.headers["X-Analysis"] == "preview"
     why = next(section for section in detail.json()["sections"] if section["id"] == "whyCompany")
     assert "значимость для вашей компании не подтверждена" in why["body"]
     source = client.get("/api/sources/" + public_id)
@@ -291,3 +324,33 @@ def test_latest_continuation_fills_the_page_after_a_deleted_article_and_reports_
     response = client.get("/api/insights", params={"directionId": "finance", "feed": "latest"})
     assert response.status_code == 503
     assert response.json()["error"] == "Лента временно недоступна. Попробуйте ещё раз."
+
+
+def test_external_origin_comes_from_article_metadata_while_pdf_stays_internal(client, monkeypatch):
+    repo, _, _ = setup_articles(monkeypatch, 1)
+    source_id = next(iter(repo.cards))
+    article = repo.articles[source_id]
+    for stored_url, external_url in [
+        (
+            "https://www.interfax.ru/business/123#paragraph-2",
+            "https://www.interfax.ru/business/123#paragraph-2",
+        ),
+        (None, None),
+        ("javascript:alert(1)", None),
+        ("https://cbr.ru/document.PDF?page=2", None),
+    ]:
+        repo.articles[source_id] = article.model_copy(
+            update={
+                "source": article.source.model_copy(update={"url": stored_url}),
+            }
+        )
+        response = client.get("/api/insights/" + source_id, params={"directionId": "finance"})
+        assert response.status_code == 200
+        evidence = next(
+            section["evidence"]
+            for section in response.json()["sections"]
+            if section["id"] == "whatHappened"
+        )
+        assert evidence["url"] == "/sources/" + source_id
+        assert evidence.get("originalUrl") == external_url
+        assert "quote" not in evidence  # An unreviewed excerpt is not a verified model citation.

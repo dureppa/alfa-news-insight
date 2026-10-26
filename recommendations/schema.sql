@@ -63,3 +63,48 @@ CREATE TABLE IF NOT EXISTS recommendations.fetch_states (
 );
 CREATE INDEX IF NOT EXISTS recommendation_fetch_due ON recommendations.fetch_states(kind, next_check_at);
 CREATE INDEX IF NOT EXISTS recommendation_article_url ON recommendations.articles ((payload #>> '{source,url}'));
+CREATE TABLE IF NOT EXISTS recommendations.article_features (
+    source_id text NOT NULL REFERENCES recommendations.articles(source_id),
+    version text NOT NULL,
+    payload jsonb NOT NULL,
+    PRIMARY KEY (source_id, version)
+);
+CREATE TABLE IF NOT EXISTS recommendations.company_article_assessments (
+    key text PRIMARY KEY,
+    company_id text NOT NULL,
+    source_id text NOT NULL REFERENCES recommendations.articles(source_id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.pair_scores (
+    key text PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payload jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendations.active_audiences (
+    company_id text NOT NULL,
+    role text NOT NULL CHECK (role IN ('management','finance','risk')),
+    last_seen timestamptz NOT NULL,
+    PRIMARY KEY (company_id, role)
+);
+CREATE TABLE IF NOT EXISTS recommendations.refresh_jobs (
+    company_id text NOT NULL,
+    role text NOT NULL CHECK (role IN ('management','finance','risk')),
+    revision text NOT NULL,
+    state text NOT NULL CHECK (state IN ('pending','running','completed','failed')),
+    lease text,
+    started_at timestamptz,
+    retry_after timestamptz,
+    PRIMARY KEY (company_id, role)
+);
+CREATE TABLE IF NOT EXISTS recommendations.feed_cache (
+    company_id text NOT NULL,
+    role text NOT NULL,
+    payload jsonb NOT NULL,
+    PRIMARY KEY (company_id, role)
+);
+CREATE TABLE IF NOT EXISTS recommendations.ranking_runs (
+    run_id text PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payload jsonb NOT NULL
+);

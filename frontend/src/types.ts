@@ -25,12 +25,22 @@ export type SimilarLink = {
   title: string;
 };
 
-export type InsightNote = {
+export type NewsNote = {
   insightId: string;
   title: string;
   fragments: string[];
   body: string;
 };
+
+export type PersonalNote = {
+  id: string;
+  insightId: null;
+  title: string;
+  fragments: string[];
+  body: string;
+};
+
+export type InsightNote = NewsNote | PersonalNote;
 
 export type GroupItem = {
   insightId: string;
@@ -44,14 +54,43 @@ export type NewsGroup = {
   items: GroupItem[];
 };
 
-export type MeetingNews = {
-  insightId: string;
-  title: string;
-  notes: { fragments: string[]; body: string };
+export type ChatTurn = {
+  id: string;
+  clientMessageId: string;
+  message: string;
+  fragment: string | null;
+  sectionId: string | null;
+  answer: string;
+  status: "generating" | "completed" | "failed" | "cancelled";
+  evidence: Evidence[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reviewId: string;
+  brief: boolean;
 };
+
+export type ChatHistory = {
+  turns: ChatTurn[];
+  enabled: boolean;
+  notice: string | null;
+  contextId: string | null;
+};
+export type ChatKind = "insights" | "groups";
+export type ChatSend = {
+  clientMessageId: string;
+  message: string;
+  fragment?: string;
+  sectionId?: string;
+  retry?: boolean;
+  brief?: boolean;
+};
+export type ChatEvent =
+  { type: "accepted" | "done" | "error"; turn: ChatTurn } | { type: "delta"; text: string };
 
 /** Демонстрационный пользователь вкладки. Почты и пароля нет. */
 export type DemoProfile = {
+  avatarId: number;
   id: string;
   name: string;
   companyId: string | null;
@@ -75,6 +114,7 @@ export type SourceDocument = {
   publishedAt: string | null;
   page: number | null;
   excerpt: string | null;
+  originalUrl?: string | null;
   qualityWarnings?: string[];
   region?: SourceRegion;
 };
@@ -86,6 +126,9 @@ export type Evidence = {
   publishedAt: string | null;
   page: number | null;
   url?: string | null;
+  originalUrl?: string | null;
+  sourceName?: string | null;
+  quote?: string | null;
 };
 
 export type FollowUp = {
@@ -98,10 +141,13 @@ export type FollowUp = {
 export type CardField = {
   id: string;
   value: string;
+  href?: string;
 };
 
 /** Экземпляр карточки: id новости и значения полей. */
 export type InsightCard = {
+  sourceId?: string;
+  tracking?: import("./telemetry").FeedTracking;
   id: string;
   fields: CardField[];
 };

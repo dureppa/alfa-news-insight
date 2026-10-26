@@ -17,19 +17,23 @@ from pydantic import ValidationError
 from agent.bank_rag import bank_database_url
 from agent.bank_rag.models import BankDocument, SearchUnavailableError
 from agent.bank_rag.storage import BankRepository
-from agent.contracts import AudienceRole
+from agent.contracts import AudienceRole, CompanyProfile
 from agent.run_records import RunSnapshot
 from backend.agent_adapter import SourceMetadata, completed_run_to_insight
 from backend.database import database_url, ensure_password
 from backend.feed import (
     article_source_for,
     as_role,
+    current_company_profile,
     recommendation_item,
     recommendation_items,
     recommendation_page,
 )
+from backend.impact import with_company_impact
 from backend.models import Insight, InsightPage, SourceDocument
+from backend.source_links import public_source_url
 from backend.stubs import FEED_PAGE_SIZE
+from recommendations.impact import ImpactCache
 from recommendations.models import SourceRecord
 from recommendations.pagination import (
     SNAPSHOT_TTL,
@@ -84,9 +88,15 @@ def merge_feed(recommended: list[Insight], published: list[PublishedInsight]) ->
 
 
 def project_snapshot(
-    snapshot: RunSnapshot, role: AudienceRole, read_source: SourceReader
+    snapshot: RunSnapshot,
+    role: AudienceRole,
+    read_source: SourceReader,
+    profile: CompanyProfile | None = None,
+    impact_cache: ImpactCache | None = None,
 ) -> PublishedInsight | None:
     context = snapshot.result.context
+    if profile is not None and profile.company_id != context.company.company_id:
+        return None
     if snapshot.input_context.audience_role != role or context.event.event_id == "":
         return None
     news_source_id = next(
@@ -115,13 +125,14 @@ def project_snapshot(
                 if isinstance(record.published_at, datetime)
                 else record.published_at
             )
-            url = record.url if record.url and record.url.startswith("https://") else None
+            url = public_source_url(record.url)
             catalogue[source_id] = SourceMetadata(
                 source_id=record.source_id,
                 title=record.title,
                 kind=record.kind,
                 published_at=published,
                 url=url,
+                is_pdf=not isinstance(record, SourceRecord) or record.pdf is not None,
             )
         bundle = completed_run_to_insight(
             snapshot,
@@ -137,9 +148,38 @@ def project_snapshot(
             type(error).__name__,
         )
         return None
+    insight = bundle.insight
+    try:
+        article = read_source(news_source_id)
+        if isinstance(article, SourceRecord):
+            insight = with_company_impact(
+                insight, profile or context.company, article, impact_cache
+            )
+            if profile is not None and {f.text for f in profile.facts} != {
+                f.text for f in context.company.facts
+            }:
+                insight = insight.model_copy(
+                    update={
+                        "sections": tuple(
+                            section.model_copy(
+                                update={
+                                    "body": (
+                                        (section.body or "")
+                                        + "\nТекущие сведения о компании отличаются от использованных в сохранённом разборе. Метка карточки учитывает текущие сведения; содержание разбора не пересчитано."
+                                    ).strip()
+                                }
+                            )
+                            if section.id == "limitations"
+                            else section
+                            for section in insight.sections
+                        )
+                    }
+                )
+    except (KeyError, ValueError, SearchUnavailableError):
+        pass
     return PublishedInsight(
         event_id=context.event.event_id,
-        insight=bundle.insight,
+        insight=insight,
         sources=bundle.sources,
         news_source_id=news_source_id,
     )
@@ -193,9 +233,11 @@ def published_insights(company_id: str | None, direction_id: str) -> list[Publis
     reader = _reader()
     if role is None or reader is None or not company_id:
         return []
+    repository = PostgresRepository(database_url() or "")
+    profile = current_company_profile(repository, company_id)
     published: list[PublishedInsight] = []
     for snapshot in _snapshots(company_id):
-        item = project_snapshot(snapshot, role, reader)
+        item = project_snapshot(snapshot, role, reader, profile, repository)
         if item is not None:
             published.append(item)
     return published
@@ -222,6 +264,7 @@ def feed_page(company_id: str | None, direction_id: str, cursor: str = "") -> In
             raise InvalidCursorError("Invalid saved feed offset")
         end = offset + FEED_PAGE_SIZE
         return InsightPage(
+            ranking_version="saved-v1",
             items=snapshot.items[offset:end],
             next_cursor=f"{cursor.rsplit('.', 1)[0]}.{end}" if end < len(snapshot.items) else None,
         )
@@ -245,7 +288,9 @@ def feed_page(company_id: str | None, direction_id: str, cursor: str = "") -> In
             "saved1",
         )
         next_cursor = f"{key}.{FEED_PAGE_SIZE}"
-    return InsightPage(items=items[:FEED_PAGE_SIZE], next_cursor=next_cursor)
+    return InsightPage(
+        items=items[:FEED_PAGE_SIZE], next_cursor=next_cursor, ranking_version="saved-v1"
+    )
 
 
 def insight_for(company_id: str | None, direction_id: str, insight_id: str) -> Insight | None:

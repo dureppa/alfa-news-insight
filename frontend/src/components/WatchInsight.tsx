@@ -10,6 +10,8 @@ import { copy } from "../copy";
 import { claimLabels, insightSlots } from "../protocol";
 import type { Evidence, Insight } from "../types";
 import { EvidenceLine } from "./EvidenceLine";
+import { InsightContents } from "./InsightContents";
+import { OriginalNews } from "./OriginalNews";
 import { RetryNotice } from "./RetryNotice";
 
 type Cell = {
@@ -36,6 +38,7 @@ export function WatchInsight({
     <LivePass
       key={attempt}
       insightId={insight.id}
+      title={insight.fields.find((field) => field.id === "title")?.value ?? ""}
       directionId={directionId}
       happened={happened}
       evidence={fact?.evidence ?? null}
@@ -48,6 +51,7 @@ export function WatchInsight({
 
 function LivePass({
   insightId,
+  title,
   directionId,
   happened,
   evidence,
@@ -56,6 +60,7 @@ function LivePass({
   onRetry,
 }: {
   insightId: string;
+  title: string;
   directionId: string;
   happened: string | null;
   evidence: Evidence | null;
@@ -163,33 +168,58 @@ function LivePass({
           <p>{copy.analysisDraftNotice}</p>
         ) : null}
       </div>
-      {cells.map((cell) => {
-        const slot = insightSlots.find((item) => item.id === cell.id);
-        if (!slot) return null;
-        const hideEmpty = "hideWhenEmpty" in slot && slot.hideWhenEmpty;
-        if (cell.phase === "filled" && !cell.body && hideEmpty) return null;
-        return (
-          <article id={slot.id} key={slot.id}>
-            <p className={`claim claim-${slot.claim}`}>{claimLabels[slot.claim]}</p>
-            <h2>{slot.title}</h2>
-            {cell.phase === "thinking" ? (
-              <p className="agent-thinking" aria-busy="true">
-                <span>{copy.agentThinking}</span>
-                <span className="agent-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              </p>
-            ) : cell.body ? (
-              <TypedBody key={cell.body} text={cell.body} instant={slot.id === "whatHappened"} />
-            ) : null}
-            {slot.id === "whatHappened" && evidence ? (
-              <EvidenceLine evidence={evidence} insightId={insightId} />
-            ) : null}
-          </article>
-        );
-      })}
+      {unavailable || failed ? (
+        <OriginalNews insightId={insightId} title={title} body={happened} evidence={evidence} />
+      ) : (
+        <>
+          <InsightContents
+            insightId={insightId}
+            sections={cells.flatMap((cell) => {
+              const slot = insightSlots.find((item) => item.id === cell.id);
+              if (
+                !slot ||
+                (cell.phase === "filled" &&
+                  !cell.body &&
+                  "hideWhenEmpty" in slot &&
+                  slot.hideWhenEmpty)
+              )
+                return [];
+              return [{ id: slot.id, title: slot.title }];
+            })}
+          />
+          {cells.map((cell) => {
+            const slot = insightSlots.find((item) => item.id === cell.id);
+            if (!slot) return null;
+            const hideEmpty = "hideWhenEmpty" in slot && slot.hideWhenEmpty;
+            if (cell.phase === "filled" && !cell.body && hideEmpty) return null;
+            return (
+              <article id={slot.id} key={slot.id}>
+                <p className={`claim claim-${slot.claim}`}>{claimLabels[slot.claim]}</p>
+                <h2>{slot.title}</h2>
+                {cell.phase === "thinking" ? (
+                  <p className="agent-thinking" aria-busy="true">
+                    <span>{copy.agentThinking}</span>
+                    <span className="agent-dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  </p>
+                ) : cell.body ? (
+                  <TypedBody
+                    key={cell.body}
+                    text={cell.body}
+                    instant={slot.id === "whatHappened"}
+                  />
+                ) : null}
+                {slot.id === "whatHappened" && evidence ? (
+                  <EvidenceLine evidence={evidence} insightId={insightId} />
+                ) : null}
+              </article>
+            );
+          })}
+        </>
+      )}
       {failed ? <RetryNotice message={failed} onRetry={onRetry} /> : null}
     </section>
   );

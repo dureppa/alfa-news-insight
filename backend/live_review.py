@@ -7,6 +7,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from typing import Literal
 
 from agent.contracts import AgentContext, AnalysisDraft
 from agent.ports import ModelBudgetExceededError
@@ -140,14 +141,21 @@ def sections_from_draft(context: AgentContext, draft: AnalysisDraft) -> dict[str
 
 
 def analysis_pending(company_id: str | None, role_id: str, insight_id: str, direction: str) -> bool:
+    return analysis_status(company_id, role_id, insight_id, direction) == "pending"
+
+
+def analysis_status(
+    company_id: str | None, role_id: str, insight_id: str, direction: str
+) -> Literal["ready", "pending", "preview"]:
     if get_insight(insight_id, direction) is not None:
-        return False
+        return "ready"
     if insight_for(company_id, role_id, insight_id) is None:
-        return False
-    return not any(
+        return "preview"
+    completed = any(
         insight_id in (item.insight.id, item.event_id, item.news_source_id)
         for item in published_insights(company_id, role_id)
     )
+    return "ready" if completed else "pending"
 
 
 async def iter_card_review(

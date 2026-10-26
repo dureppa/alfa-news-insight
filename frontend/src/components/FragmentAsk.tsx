@@ -1,26 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addNoteFragment, ApiError, explainFragment } from "../api";
+import { addNoteFragment, ApiError } from "../api";
 import { copy } from "../copy";
 import { useNotes } from "./NotesDrawer";
-
-const FRAGMENT_LIMIT = 400;
+import { useInsightChat } from "./InsightChat";
 
 type SelectionAsk = {
   text: string;
   left: number;
   top: number;
-};
-
-type ExplainRequest = {
-  id: number;
-  text: string;
+  sectionId?: string;
 };
 
 export function FragmentAsk({ insightId, children }: { insightId: string; children: ReactNode }) {
   const { openNote } = useNotes();
   const [selection, setSelection] = useState<SelectionAsk | null>(null);
-  const [request, setRequest] = useState<ExplainRequest | null>(null);
+  const { askFragment } = useInsightChat();
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,8 +29,8 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
     return () => document.removeEventListener("mouseup", onMouseUp);
   }, []);
 
-  function ask(text: string) {
-    setRequest({ id: Date.now(), text });
+  function ask(text: string, sectionId?: string) {
+    askFragment(text, sectionId);
     setSelection(null);
     window.getSelection()?.removeAllRanges();
   }
@@ -77,7 +72,7 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
               <button
                 className="fragment-ask-action"
                 type="button"
-                onClick={() => ask(selection.text)}
+                onClick={() => ask(selection.text, selection.sectionId)}
               >
                 <AgentMark />
                 {copy.askAgent}
@@ -102,83 +97,7 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
             document.body,
           )
         : null}
-      {request
-        ? createPortal(
-            <ExplainDock
-              key={request.id}
-              insightId={insightId}
-              fragment={request.text}
-              onClose={() => setRequest(null)}
-            />,
-            document.body,
-          )
-        : null}
     </>
-  );
-}
-
-function ExplainDock({
-  insightId,
-  fragment,
-  onClose,
-}: {
-  insightId: string;
-  fragment: string;
-  onClose: () => void;
-}) {
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (fragment.length > FRAGMENT_LIMIT) return;
-    let active = true;
-    const started = Date.now();
-    explainFragment(insightId, fragment)
-      .then(async (explanation) => {
-        const wait = 700 - (Date.now() - started);
-        if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
-        if (active) setAnswer(explanation);
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setFailure(reason instanceof ApiError ? reason.message : copy.askAgentFailed);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fragment, insightId]);
-
-  const tooLong = fragment.length > FRAGMENT_LIMIT;
-
-  return (
-    <aside className="explain-dock" aria-label={copy.askAgentTitle}>
-      <header>
-        <h2>{copy.askAgentTitle}</h2>
-        <button
-          className="explain-close"
-          type="button"
-          aria-label={copy.askAgentClose}
-          onClick={onClose}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M4 4l8 8M12 4l-8 8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
-      </header>
-      <p className="explain-user">{copy.askAgentPrompt(fragment)}</p>
-      {tooLong ? <p className="form-error">{copy.askAgentTooLong}</p> : null}
-      {!tooLong && answer === null && failure === null ? (
-        <p className="explain-agent">{copy.askAgentThinking}</p>
-      ) : null}
-      {answer ? <p className="explain-agent">{answer}</p> : null}
-      {failure ? <p className="form-error">{failure}</p> : null}
-    </aside>
   );
 }
 
@@ -193,6 +112,7 @@ function readAgentSelection(): SelectionAsk | null {
   const rect = selectionRect(range, body);
   return {
     text,
+    sectionId: body.closest("article[id]")?.id,
     left: clamp(rect.left, 8, Math.max(8, window.innerWidth - 248)),
     top: clamp(rect.top, 8, Math.max(8, window.innerHeight - 148)),
   };

@@ -39,13 +39,21 @@ function ServicePromptCard() {
       <div className="service-prompt-head">
         <p>{copy.serviceRatingTitle}</p>
         <button
-          className="ghost"
+          className="service-prompt-close"
           type="button"
           aria-label={copy.serviceRatingClose}
           disabled={pending}
           onClick={() => void finish(null)}
         >
-          ×
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M6 6l12 12M18 6 6 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
         </button>
       </div>
       {error ? (

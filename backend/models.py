@@ -39,6 +39,13 @@ class Evidence(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     url: str | None = None
+    original_url: str | None = Field(
+        default=None, alias="originalUrl", exclude_if=lambda value: value is None
+    )
+    source_name: str | None = Field(
+        default=None, alias="sourceName", exclude_if=lambda value: value is None
+    )
+    quote: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class SourceRegion(ApiModel):
@@ -55,6 +62,9 @@ class SourceDocument(ApiModel):
     published_at: str | None = Field(default=None, alias="publishedAt")
     page: int | None = None
     excerpt: str | None = None
+    original_url: str | None = Field(
+        default=None, alias="originalUrl", exclude_if=lambda value: value is None
+    )
     quality_warnings: tuple[str, ...] = Field(
         default=(), alias="qualityWarnings", exclude_if=lambda value: not value
     )
@@ -66,6 +76,7 @@ class CardField(ApiModel):
 
     id: str
     value: str
+    href: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Section(ApiModel):
@@ -83,6 +94,9 @@ class FollowUp(ApiModel):
 
 
 class InsightCard(ApiModel):
+    source_id: str | None = Field(
+        default=None, alias="sourceId", exclude_if=lambda value: value is None
+    )
     id: str
     fields: tuple[CardField, ...]
 
@@ -91,6 +105,9 @@ class InsightFeed(ApiModel):
     """Порция ленты. nextCursor пустой, когда следующей порции нет."""
 
     cards: tuple[InsightCard, ...]
+    request_id: str | None = Field(
+        default=None, alias="requestId", exclude_if=lambda value: value is None
+    )
     next_cursor: str | None = Field(default=None, alias="nextCursor")
     notice: str | None = None
 
@@ -113,6 +130,7 @@ class InsightPage(ApiModel):
 
     items: tuple[Insight, ...] = ()
     next_cursor: str | None = Field(default=None, alias="nextCursor")
+    ranking_version: str | None = Field(default=None, exclude=True)
 
 
 class CompanyHit(ApiModel):
@@ -168,9 +186,15 @@ class UsefulnessMark(ApiModel):
     useful: bool
 
 
+class InsightAlias(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    canonical_id: str = Field(alias="canonicalId")
+
+
 class InsightMarks(ApiModel):
     favorites: tuple[str, ...] = ()
     usefulness: tuple[UsefulnessMark, ...] = ()
+    aliases: tuple[InsightAlias, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class InsightNote(ApiModel):
@@ -180,12 +204,74 @@ class InsightNote(ApiModel):
     body: str = ""
 
 
+class PersonalNote(ApiModel):
+    id: str
+    insight_id: None = Field(default=None, alias="insightId")
+    title: str
+    fragments: tuple[str, ...] = ()
+    body: str = ""
+
+
 class NotesOut(ApiModel):
-    notes: tuple[InsightNote, ...] = ()
+    notes: tuple[InsightNote | PersonalNote, ...] = ()
 
 
 class NoteBodyIn(ApiModel):
     body: str = ""
+
+
+class PersonalNoteIn(ApiModel):
+    title: str
+    body: str = ""
+
+
+class ChatScope(ApiModel):
+    profile_id: str
+    direction_id: str
+    insight_id: str
+
+
+class ChatSendIn(ApiModel):
+    client_message_id: str = Field(alias="clientMessageId", min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=2000)
+    fragment: str | None = Field(default=None, max_length=400)
+    section_id: str | None = Field(default=None, alias="sectionId", max_length=100)
+    retry: bool = False
+    brief: bool = False
+
+
+class ChatTurn(ApiModel):
+    id: str
+    client_message_id: str = Field(alias="clientMessageId")
+    message: str
+    fragment: str | None = None
+    section_id: str | None = Field(default=None, alias="sectionId")
+    answer: str = ""
+    status: Literal["generating", "completed", "failed", "cancelled"] = "generating"
+    evidence: tuple[Evidence, ...] = ()
+    error: str | None = None
+    created_at: datetime = Field(alias="createdAt")
+    updated_at: datetime = Field(alias="updatedAt")
+    review_id: str = Field(alias="reviewId")
+    brief: bool = False
+
+
+class ChatHistory(ApiModel):
+    turns: tuple[ChatTurn, ...] = ()
+    enabled: bool
+    notice: str | None = None
+    context_id: str | None = Field(default=None, alias="contextId")
+
+
+class ChatReservation(ApiModel):
+    turn: ChatTurn
+    fresh: bool
+
+
+class ChatEvent(ApiModel):
+    type: Literal["accepted", "delta", "done", "error"]
+    turn: ChatTurn | None = None
+    text: str | None = None
 
 
 class GroupItem(ApiModel):
@@ -248,6 +334,7 @@ class StoredProfile(ApiModel):
     direction_id: str
     direction_name: str
     service_prompt_at: int = 0
+    avatar_id: int = Field(default=0, ge=0, le=9)
 
 
 class DemoProfile(ApiModel):
@@ -262,6 +349,7 @@ class DemoProfile(ApiModel):
     history: tuple[HistoryItem, ...] = ()
     favorites: tuple[HistoryItem, ...] = ()
     service_prompt_at: int = Field(default=0, alias="servicePromptAt")
+    avatar_id: int = Field(default=0, alias="avatarId", ge=0, le=9)
 
 
 class ActionRecord(ApiModel):

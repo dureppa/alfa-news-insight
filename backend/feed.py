@@ -3,14 +3,16 @@
 import logging
 import os
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import psycopg
 
-from agent.contracts import AudienceRole
+from agent.contracts import AudienceRole, CompanyProfile
 from backend.database import database_url
+from backend.impact import with_company_impact
 from backend.models import Evidence, Insight, InsightPage, SourceDocument
+from backend.source_links import is_pdf_url, public_source_url, publication_name
 from backend.stubs import FEED_PAGE_SIZE, _stub, slice_feed
 from recommendations.article_models import PreparedArticle, RankedArticle
 from recommendations.article_recommendations import (
@@ -19,6 +21,7 @@ from recommendations.article_recommendations import (
     article_service,
 )
 from recommendations.encoder import DEFAULT_ENCODER_DIR
+from recommendations.impact import ImpactCache
 from recommendations.models import RankedEvent, SourceRecord, StoredEvent
 from recommendations.pagination import (
     SNAPSHOT_TTL,
@@ -72,7 +75,7 @@ def insight_from_event(
     if not why:
         why = "Событие совпало с известными сведениями компании."
     limitations = "Показана рекомендация по профилю компании. Готовый проверенный разбор пока недоступен. Это не позиция банка."
-    return _stub(
+    insight = _stub(
         event.event_id,
         TOPIC_LABELS.get(event.details.topic, "Новость"),
         happened.isoformat() if happened is not None else "Дата не указана",
@@ -85,17 +88,24 @@ def insight_from_event(
         limitations,
         source_name,
     )
-
-
-def publication_name(url: str | None, *, pdf: bool = False) -> str:
-    if pdf:
-        return "PDF-документ"
-    host = (urlsplit(url or "").hostname or "").lower()
-    if host == "cbr.ru" or host.endswith(".cbr.ru"):
-        return "Банк России"
-    if host == "interfax.ru" or host.endswith(".interfax.ru"):
-        return "Интерфакс"
-    return "ЦБ или Интерфакс"
+    citation = Evidence(
+        label=source.title,
+        published_at=source.published_at.date().isoformat() if source.published_at else None,
+        original_url=public_source_url(source.url)
+        if source.pdf is None and not is_pdf_url(source.url)
+        else None,
+        source_name=source_name,
+    )
+    return insight.model_copy(
+        update={
+            "sections": tuple(
+                section.model_copy(update={"evidence": citation})
+                if section.id == "whatHappened"
+                else section
+                for section in insight.sections
+            )
+        }
+    )
 
 
 def recommendation_items(company_id: str | None, direction_id: str) -> list[Insight]:
@@ -141,7 +151,13 @@ def _min_score() -> float:
     return float(os.environ.get("NEWS_ARTICLE_MIN_SCORE", str(DEFAULT_MIN_SCORE)))
 
 
-def article_insight(item: PreparedArticle, ranked: RankedArticle | None = None) -> Insight:
+def article_insight(
+    item: PreparedArticle,
+    ranked: RankedArticle | None = None,
+    *,
+    profile: CompanyProfile | None = None,
+    impact_cache: ImpactCache | None = None,
+) -> Insight:
     source = item.article.source
     insight = _stub(
         source.source_id,
@@ -168,8 +184,12 @@ def article_insight(item: PreparedArticle, ranked: RankedArticle | None = None) 
         if source.published_at
         else None,
         url="/sources/" + source.source_id,
+        original_url=public_source_url(source.url)
+        if source.pdf is None and not is_pdf_url(source.url)
+        else None,
+        source_name=publication_name(source.url) if source.pdf is None else None,
     )
-    return insight.model_copy(
+    insight = insight.model_copy(
         update={
             "sections": tuple(
                 section.model_copy(update={"evidence": citation})
@@ -178,6 +198,12 @@ def article_insight(item: PreparedArticle, ranked: RankedArticle | None = None) 
                 for section in insight.sections
             )
         }
+    )
+
+    return (
+        with_company_impact(insight, profile, source, impact_cache, raw_card=True)
+        if profile is not None
+        else insight
     )
 
 
@@ -196,13 +222,23 @@ def recommendation_page(company_id: str | None, direction_id: str, cursor: str =
         )
     except (KeyError, AmbiguousProfileError):
         return InsightPage()
+    profile = service.repository.get_company(company_id).profile
     cards = []
     for ranked in result.articles:
         try:
-            cards.append(article_insight(service.repository.get_card(ranked.source_id), ranked))
+            cards.append(
+                article_insight(
+                    service.repository.get_card(ranked.source_id),
+                    ranked,
+                    profile=profile,
+                    impact_cache=cast(ImpactCache, service.repository),
+                )
+            )
         except KeyError:
             logger.warning("prepared_article_unavailable source=%s", ranked.source_id)
-    return InsightPage(items=tuple(cards), next_cursor=result.next_cursor)
+    return InsightPage(
+        items=tuple(cards), next_cursor=result.next_cursor, ranking_version=result.ranking_version
+    )
 
 
 def _event_recommendation_page(
@@ -236,7 +272,11 @@ def _event_recommendation_page(
                 logger.warning("recommendation_source_unavailable event=%s", ranked.event_id)
         next_cursor = result.next_cursor
         if len(items) >= FEED_PAGE_SIZE or next_cursor is None:
-            return InsightPage(items=tuple(items), next_cursor=next_cursor)
+            return InsightPage(
+                items=tuple(items),
+                next_cursor=next_cursor,
+                ranking_version=result.ranking_version + ":" + result.rules_version,
+            )
 
 
 class LatestArticleSnapshot(PageSnapshot):
@@ -250,14 +290,29 @@ def _article_repository() -> PostgresRepository:
     return PostgresRepository(url)
 
 
+def current_company_profile(
+    repository: PostgresRepository, company_id: str | None
+) -> CompanyProfile | None:
+    if not company_id:
+        return None
+    try:
+        return repository.get_company(company_id).profile
+    except (KeyError, ValueError, psycopg.Error):
+        # Do not substitute old facts from a saved analysis when a current profile is missing.
+        return CompanyProfile(
+            company_id=company_id, facts=(), missing_fields=("profile_unavailable",)
+        )
+
+
 def _published_article(item: PreparedArticle, now: datetime) -> bool:
     source = item.article.source
     return source.kind == "news" and (source.published_at is None or source.published_at <= now)
 
 
-def chronological_page(cursor: str) -> InsightPage:
+def chronological_page(cursor: str, company_id: str | None = None) -> InsightPage:
     """All prepared articles, newest first, with a stable snapshot and no encoder/LLM."""
     repository = _article_repository()
+    profile = current_company_profile(repository, company_id)
     now = datetime.now(UTC)
     if cursor:
         snapshot, offset = load_snapshot(
@@ -329,14 +384,15 @@ def chronological_page(cursor: str) -> InsightPage:
             logger.warning("chronological_source_unavailable source=%s", source_id)
             continue
         if _published_article(article, now):
-            items.append(article_insight(article))
+            items.append(article_insight(article, profile=profile, impact_cache=repository))
     return InsightPage(
         items=tuple(items),
         next_cursor=f"{key}.{offset}" if offset < len(source_ids) else None,
+        ranking_version="chronological-v1",
     )
 
 
-def catalog_item(event_id: str) -> Insight | None:
+def catalog_item(event_id: str, company_id: str | None = None) -> Insight | None:
     """Prepared public article; legacy event links remain readable."""
     url = database_url()
     if url is None or not event_id:
@@ -346,7 +402,15 @@ def catalog_item(event_id: str) -> Insight | None:
     if event_id.startswith(("news:", "pdf:")):
         try:
             article = repository.get_card(event_id)
-            return article_insight(article) if _published_article(article, now) else None
+            return (
+                article_insight(
+                    article,
+                    profile=current_company_profile(repository, company_id),
+                    impact_cache=repository,
+                )
+                if _published_article(article, now)
+                else None
+            )
         except (KeyError, ValueError, psycopg.Error):
             return None
     try:
@@ -390,7 +454,13 @@ def recommendation_item(company_id: str | None, direction_id: str, event_id: str
             item, ranked = _local_service().get_recommended_article(
                 company_id, event_id, role, min_score=_min_score()
             )
-            return article_insight(item, ranked)
+            service = _local_service()
+            return article_insight(
+                item,
+                ranked,
+                profile=service.repository.get_company(company_id).profile,
+                impact_cache=cast(ImpactCache, service.repository),
+            )
         except (KeyError, ValueError, psycopg.Error):
             return None
     return _event_recommendation_item(company_id, direction_id, event_id)
@@ -416,6 +486,7 @@ def article_source_for(
         if source.published_at
         else None,
         excerpt=source.text,
+        original_url=public_source_url(source.url),
         quality_warnings=source.pdf.quality_warnings if source.pdf else (),
     )
 

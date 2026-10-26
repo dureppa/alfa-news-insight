@@ -19,8 +19,18 @@ JSON использует camelCase через alias, поля Python — snake_
 Рабочий интерфейс создаёт демонстрационный профиль через `/api/profile`.
 
 SSE `GET /api/insights/{id}/live` имеет `response_model=None`:
-JSON-события и `X-Analysis: pending` описаны в [контракте UI](frontend/README.md).
+JSON-события и `X-Analysis: pending` / `ready` / `preview` описаны в [контракте UI](frontend/README.md).
+Потоковые POST `/api/insights/{id}/chat/messages` и
+`/api/groups/{id}/chat/messages` также имеют `response_model=None`. Формы
+ChatSendIn/ChatHistory/ChatTurn и GET/stop присутствуют в живой схеме; события
+`accepted`/`delta`/`done`/`error` описаны в контракте UI и [chat.md](backend/chat.md).
+Совместимый `/meeting` в схеме не означает, что его использует интерфейс.
 OpenAPI также не заменяет описание прикладных JSON-ошибок `{"error": "..."}`,
 частичного чтения ответов клиентом и встроенных ограничений прототипа.
 
 [Список API и коды ошибок](backend/README.md), [сценарий проверки](verification.md).
+
+В элементах `fields` карточки допускается `sourceName.href`; новый `impactReason` поясняет персональный тип и условия. Оба дополнения совместимы с прежними ответами.
+
+
+[Показы карточек, продуктовые метрики и регулярный мониторинг](recommendations/monitoring.md): пакетный `/api/insights/events`, необязательные `requestId`/`sourceId`, ежедневный отчёт PostgreSQL. Сбор и проверка очереди каждые пять минут; новый ранкер остаётся выключенным после контрольного сравнения.

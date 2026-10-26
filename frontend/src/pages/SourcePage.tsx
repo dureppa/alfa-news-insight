@@ -3,9 +3,11 @@ import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, fetchSource } from "../api";
 import { copy } from "../copy";
 import { BackLink } from "../components/BackLink";
+import { OriginalSourceLink } from "../components/EvidenceLine";
 import { RetryNotice } from "../components/RetryNotice";
 import { SkeletonStack } from "../components/SkeletonStack";
 import type { SourceDocument } from "../types";
+import { sourceBody } from "../sourceText";
 
 type SourceSnapshot =
   | { key: string; status: "ready"; source: SourceDocument }
@@ -44,6 +46,7 @@ export function SourcePage() {
   const current = snapshot?.key === key ? snapshot : null;
   const source = current?.status === "ready" ? current.source : null;
   const meta = source ? sourceMeta(source) : null;
+  const excerpt = source?.excerpt ? sourceBody(source.excerpt, source.title) : null;
 
   return (
     <main className="page article">
@@ -61,7 +64,8 @@ export function SourcePage() {
           <p className="eyebrow">{copy.sourceEyebrow}</p>
           <h1>{source.title}</h1>
           {meta ? <p className="lede">{meta}</p> : null}
-          {source.excerpt ? <p className="source-excerpt">{source.excerpt}</p> : null}
+          <OriginalSourceLink url={source.originalUrl} />
+          {excerpt ? <p className="source-excerpt">{excerpt}</p> : null}
         </article>
       ) : null}
     </main>

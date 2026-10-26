@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -83,7 +83,10 @@ function installFetch(handler: (path: string, init?: RequestInit) => Promise<Res
       const method = (init?.method ?? "GET").toUpperCase();
       if (route(path) === "/api/profile" && method === "GET") return json(demoProfile);
       if (route(path) === "/api/profile/history") return json(demoProfile);
-      return handler(path, init);
+      const response = await handler(path, init);
+      if (method === "GET" && route(path).endsWith("/chat") && response.status === 404)
+        return json({ turns: [], enabled: false, notice: copy.chatUnavailable });
+      return response;
     }),
   );
 }
@@ -370,7 +373,7 @@ describe("pages", () => {
     expect(screen.getByText("Гипотеза")).toBeInTheDocument();
     expect(screen.queryByText("Официальная позиция банка")).not.toBeInTheDocument();
     expect(screen.getByText("Ограничение")).toBeInTheDocument();
-    expect(screen.getByText(/не официальная позиция банка/)).toBeInTheDocument();
+    expect(screen.getAllByText(/не официальная позиция банка/).length).toBeGreaterThan(0);
     expect(
       screen.queryByText("Подходящей позиции банка для этой карточки нет."),
     ).not.toBeInTheDocument();
@@ -922,8 +925,9 @@ describe("pages", () => {
     expect(screen.getByText("Оля")).toBeInTheDocument();
     expect(screen.getByText("Финансы")).toBeInTheDocument();
     expect(screen.getByText("Компания пока не указана")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "История просмотра" })).not.toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: "Меню" }));
+    expect(document.querySelector("#profile-menu")).not.toContainElement(
+      screen.getByRole("link", { name: "История просмотра" }),
+    );
     await actor.click(screen.getByRole("link", { name: "История просмотра" }));
     expect(await screen.findByRole("heading", { name: "История просмотра" })).toBeInTheDocument();
     expect(screen.getByText("Вы ещё не открывали новости.")).toBeInTheDocument();
@@ -1144,14 +1148,38 @@ describe("pages", () => {
     expect(screen.getByRole("link", { name: "Пошлина" })).toHaveAttribute("href", "/insights/duty");
   });
 
-  it("explains one selected fragment without a chat box", async () => {
+  it("sends a selected fragment to the shared chat", async () => {
     installFetch(async (path: string, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
       if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
       if (route(path) === "/api/insights/rate" && method === "GET") return json(detail);
-      if (route(path) === "/api/insights/rate/explain") {
-        expect(JSON.parse(String(init?.body))).toEqual({ fragment: "Регулятор повысил ставку." });
-        return json({ explanation: "Это демо-объяснение." });
+      if (route(path) === "/api/insights/rate/chat")
+        return json({ turns: [], enabled: true, notice: null });
+      if (route(path) === "/api/insights/rate/chat/messages") {
+        const body = JSON.parse(String(init?.body));
+        expect(body.fragment).toBe("Регулятор повысил ставку.");
+        expect(body.sectionId).toBe("whatHappened");
+        const turn = {
+          id: "t1",
+          clientMessageId: body.clientMessageId,
+          message: body.message,
+          answer: "",
+          status: "generating",
+          evidence: [],
+        };
+        return new Response(
+          [
+            { type: "accepted", turn },
+            { type: "delta", text: "Это демо-объяснение." },
+            {
+              type: "done",
+              turn: { ...turn, answer: "Это демо-объяснение.", status: "completed" },
+            },
+          ]
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
@@ -1163,18 +1191,20 @@ describe("pages", () => {
     fireEvent.mouseUp(title);
     expect(screen.queryByRole("button", { name: "Уточнить у агента" })).not.toBeInTheDocument();
 
+    const nav = screen.getByRole("navigation", { name: copy.insightContents });
+    expect(screen.getByRole("main")).toContainElement(nav);
+    expect(
+      screen.getByText(copy.analysisCompleted).compareDocumentPosition(nav) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const paragraph = screen.getByText("Регулятор повысил ставку.");
     selectText(paragraph);
     fireEvent.mouseUp(paragraph);
     await actor.click(await screen.findByRole("button", { name: "Уточнить у агента" }));
 
-    expect(
-      screen.getByText("Объясни мне этот фрагмент «Регулятор повысил ставку.»"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Агент думает…")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText(copy.chatExplain("Регулятор повысил ставку."))).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.chatInput })).toBeInTheDocument();
     expect(await screen.findByText("Это демо-объяснение.")).toBeInTheDocument();
-    expect(screen.queryByText("Агент думает…")).not.toBeInTheDocument();
   });
 
   it("shows the source fragment from the response", async () => {
@@ -1196,6 +1226,26 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { name: "Обзор из ответа" })).toBeInTheDocument();
     expect(screen.getByText("Текст пришёл из ответа.")).toBeInTheDocument();
     expect(screen.getByText("стр. 4 · 10 октября 2026")).toBeInTheDocument();
+  });
+
+  it("shows the source title once and preserves its body paragraphs", async () => {
+    installFetch((path) => {
+      if (route(path) === "/api/sources/news")
+        return json({
+          id: "news",
+          title: "Новость о ставке",
+          publishedAt: null,
+          page: null,
+          excerpt: "Новость о ставке\nНовость о ставке\n\nПервый абзац.\n\nПоследний абзац.",
+        });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/sources/news");
+    expect(await screen.findByRole("heading", { name: "Новость о ставке" })).toBeInTheDocument();
+    expect(screen.getAllByText("Новость о ставке")).toHaveLength(1);
+    expect(screen.getByText("Первый абзац. Последний абзац.").textContent).toBe(
+      "Первый абзац.\n\nПоследний абзац.",
+    );
   });
 
   it("keeps quality warnings hidden while preserving source metadata and paragraph breaks", async () => {
@@ -1336,8 +1386,18 @@ describe("pages", () => {
     renderAt("/home");
 
     const menu = await screen.findByRole("button", { name: "Меню" });
-    await actor.click(menu);
     expect(menu).toHaveAttribute("aria-expanded", "true");
+    const services = screen.getByRole("navigation", { name: "Меню" }).querySelectorAll("a, button");
+    expect(Array.from(services, (service) => service.textContent)).toEqual([
+      "Новости",
+      "История просмотра",
+      "Избранное",
+      "Группы",
+      "Заметки",
+    ]);
+    services.forEach((service) =>
+      expect(service.querySelector('svg[aria-hidden="true"]')).not.toBeNull(),
+    );
     expect(screen.queryByRole("button", { name: "Закрыть меню" })).not.toBeInTheDocument();
 
     await actor.click(screen.getByRole("link", { name: "История просмотра" }));
@@ -1427,7 +1487,6 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { name: "Пошлина" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
 
-    await actor.click(screen.getByRole("button", { name: "Меню" }));
     await actor.click(screen.getByRole("link", { name: "История просмотра" }));
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
   });
@@ -1458,7 +1517,7 @@ describe("pages", () => {
     expect(within(drawer).getAllByRole("textbox")).toHaveLength(1);
     await actor.clear(editor);
     await actor.type(editor, "Я исправила фрагмент и добавила свою мысль.");
-    await actor.click(within(drawer).getByRole("button", { name: "Сохранить" }));
+    expect(within(drawer).queryByRole("button", { name: "Сохранить" })).not.toBeInTheDocument();
     await waitFor(() => expect(note.body).toBe("Я исправила фрагмент и добавила свою мысль."));
     await actor.click(within(drawer).getByRole("button", { name: "Назад" }));
     expect(
@@ -1468,6 +1527,194 @@ describe("pages", () => {
     await actor.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Заметки" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+  });
+
+  it("keeps an unsaved note open on failure and flushes before closing", async () => {
+    let note = { insightId: "rate", title: "Ставка", fragments: [], body: "Записано" };
+    let offline = true;
+    installFetch((path, init) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/notes") return json({ notes: [note] });
+      if (route(path) === "/api/insights/rate/notes" && init?.method === "PUT") {
+        if (offline) return json({ error: "Нет соединения." }, 503);
+        note = { ...note, body: JSON.parse(String(init.body)).body };
+        return json(note);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+    await screen.findByRole("heading", { name: "Что произошло" });
+    await actor.click(screen.getByRole("button", { name: copy.sideNotes }));
+    await actor.click(await screen.findByRole("button", { name: /Записано/ }));
+    const editor = screen.getByRole("textbox", { name: "Свой текст: Ставка" });
+    await actor.clear(editor);
+    await actor.type(editor, "Сохранить перед закрытием");
+    await actor.keyboard("{Escape}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Нет соединения.");
+    expect(screen.getByRole("dialog", { name: copy.sideNotes })).toBeInTheDocument();
+    expect(editor).toHaveValue("Сохранить перед закрытием");
+    offline = false;
+    await actor.click(screen.getByRole("button", { name: copy.noteRetry }));
+    await waitFor(() => expect(note.body).toBe("Сохранить перед закрытием"));
+    await actor.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: copy.sideMenu })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("shows full original news without agent placeholders or a live request", async () => {
+    const calls: string[] = [];
+    installFetch((path) => {
+      calls.push(route(path));
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate")
+        return new Response(
+          JSON.stringify({
+            ...detail,
+            sections: detail.sections.map((section) =>
+              section.id === "whatHappened"
+                ? {
+                    ...section,
+                    evidence: {
+                      label: "Первоисточник",
+                      url: "/sources/news%3Afull",
+                      originalUrl: "https://www.interfax.ru/business/123#details",
+                      sourceName: "Интерфакс",
+                      publishedAt: null,
+                      page: null,
+                    },
+                  }
+                : section,
+            ),
+          }),
+          {
+            headers: { "Content-Type": "application/json", "X-Analysis": "preview" },
+          },
+        );
+      if (route(path) === "/api/sources/news%3Afull")
+        return json({
+          id: "news:full",
+          title: "Ставка",
+          publishedAt: null,
+          page: null,
+          excerpt:
+            "Ставка\nСтавка\n\nНачало статьи.\n\nПоследний абзац, которого нет в кратком тексте.",
+        });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/insights/rate");
+    expect(await screen.findByText(copy.analysisPreview)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(copy.analysisPreview);
+    expect(screen.queryByText(copy.analysisCompleted)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Последний абзац, которого нет/)).toHaveTextContent(
+      "Начало статьи.",
+    );
+    const original = screen.getByRole("link", { name: "Источник: Интерфакс" });
+    expect(original).toHaveAttribute("href", "https://www.interfax.ru/business/123#details");
+    expect(original).toHaveAttribute("target", "_blank");
+    expect(screen.getAllByText("Ставка")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: copy.newsText })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: copy.insightContents }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Почему важно компании" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Канал — стоимость финансирования.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Нет суммы долга.")).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.followupsTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.similarTitle)).not.toBeInTheDocument();
+    expect(screen.getByText(copy.notAdvice)).toBeInTheDocument();
+    expect(calls).not.toContain("/api/insights/rate/live");
+  });
+
+  it("keeps the available excerpt and retries loading the full original text", async () => {
+    let calls = 0;
+    installFetch((path) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate")
+        return new Response(
+          JSON.stringify({
+            ...detail,
+            sections: [
+              {
+                id: "whatHappened",
+                body: "Доступный краткий текст.",
+                evidence: {
+                  label: "Первоисточник",
+                  url: "/sources/news:full",
+                },
+              },
+            ],
+          }),
+          { headers: { "Content-Type": "application/json", "X-Analysis": "preview" } },
+        );
+      if (route(path) === "/api/sources/news%3Afull") {
+        calls += 1;
+        return calls === 1
+          ? json({ error: "Нет соединения." }, 503)
+          : json({
+              id: "news:full",
+              title: "Ставка",
+              excerpt: "Полный текст после повтора.",
+            });
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/insights/rate");
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.newsTextFailed);
+    expect(screen.getByText("Доступный краткий текст.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Первоисточник" })).toHaveAttribute(
+      "href",
+      "/sources/news:full",
+    );
+    await actor.click(screen.getByRole("button", { name: "Попробовать снова" }));
+    expect(await screen.findByText("Полный текст после повтора.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Доступный краткий текст.")).not.toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it("loads the entire source after the agent cannot confirm relevance", async () => {
+    installFetch((path) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights/rate")
+        return new Response(
+          JSON.stringify({
+            ...detail,
+            sections: detail.sections.map((section) =>
+              section.id === "whatHappened"
+                ? { ...section, evidence: { label: "Первоисточник", url: "/sources/news:full" } }
+                : section,
+            ),
+          }),
+          { headers: { "Content-Type": "application/json", "X-Analysis": "pending" } },
+        );
+      if (route(path) === "/api/insights/rate/live")
+        return new Response('data: {"type":"unavailable","status":"not_relevant"}\n\n', {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      if (route(path) === "/api/sources/news%3Afull")
+        return json({
+          id: "news:full",
+          title: "Ставка",
+          excerpt: "Ставка\nПервый абзац.\n\nПоследний абзац исходной статьи.",
+        });
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/insights/rate");
+    expect(await screen.findByText(/Последний абзац исходной статьи/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(copy.analysisNotRelevantTitle);
+    expect(screen.queryByText("Регулятор повысил ставку.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Возможное влияние" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: copy.insightContents }),
+    ).not.toBeInTheDocument();
   });
 
   it("returns from a source to the insight that linked it", async () => {
@@ -1481,6 +1728,7 @@ describe("pages", () => {
           publishedAt: "10 октября 2026",
           page: 4,
           excerpt: "Текст пришёл из ответа.",
+          originalUrl: "https://example.com/original.pdf#page=4",
         });
       }
       return json({ error: "Нет такого запроса." }, 404);
@@ -1493,72 +1741,79 @@ describe("pages", () => {
     expect(source).toHaveAttribute("href", "/sources/money-market");
     await actor.click(source);
     expect(await screen.findByRole("heading", { name: "Обзор из ответа" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: copy.sourceOriginal })).toHaveAttribute(
+      "href",
+      "https://example.com/original.pdf#page=4",
+    );
+    expect(screen.getByRole("link", { name: copy.sourceOriginal })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
     expect(screen.getByRole("link", { name: "К разбору" })).toHaveAttribute(
       "href",
       "/insights/rate",
     );
   });
 
-  it("sends group news and notes to the meeting stub", async () => {
-    installFetch(async (path: string, init?: RequestInit) => {
-      const method = (init?.method ?? "GET").toUpperCase();
+  it("opens a streaming group brief at the top without depending on the notes endpoint", async () => {
+    let briefCalls = 0;
+    let saved: unknown[] = [];
+    installFetch((path, init) => {
       if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
-      if (route(path) === "/api/groups" && method === "GET") {
+      if (route(path) === "/api/groups")
         return json({
           groups: [
             {
               id: "g1",
-              name: "Совещание",
-              purpose: "Подготовить вопросы к совещанию",
-              items: [
-                { insightId: "rate", title: "Ставка" },
-                { insightId: "rate-copy", title: "Ставка" },
-              ],
+              name: "Рабочие новости",
+              purpose: "Ключевые изменения",
+              items: [{ insightId: "rate", title: "Ставка" }],
             },
           ],
         });
-      }
-      if (route(path) === "/api/notes") {
-        return json({
-          notes: [
-            {
-              insightId: "rate",
-              title: "Ставка",
-              fragments: ["ключевую ставку"],
-              body: "Проверить договор.",
-            },
-          ],
-        });
-      }
       if (route(path) === "/api/insights/rate") return json(detail);
-      if (route(path) === "/api/groups/g1/meeting") {
-        expect(JSON.parse(String(init?.body))).toEqual({
-          message: "Собрать важное для совещания",
-          news: [
-            {
-              insightId: "rate",
-              title: "Ставка",
-              notes: { fragments: ["ключевую ставку"], body: "Проверить договор." },
-            },
-          ],
+      if (route(path) === "/api/notes") return json({ error: "Заметки недоступны." }, 503);
+      if (route(path) === "/api/groups/g1/chat")
+        return json({ turns: saved, enabled: true, notice: null, contextId: "revision-1" });
+      if (route(path) === "/api/groups/g1/chat/messages") {
+        briefCalls += 1;
+        const body = JSON.parse(String(init?.body));
+        expect(body.message).toBe(copy.groupBriefMessage);
+        expect(body.brief).toBe(true);
+        expect(body.news).toBeUndefined();
+        const turn = {
+          id: "t1",
+          clientMessageId: body.clientMessageId,
+          message: body.message,
+          answer: "1. Проверить условия кредита.",
+          status: "completed",
+          evidence: [],
+          brief: true,
+          reviewId: "revision-1",
+        };
+        saved = [turn];
+        return new Response(`data: ${JSON.stringify({ type: "done", turn })}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
         });
-        return json({ reply: "Сводка для совещания появится здесь." });
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
     const actor = userEvent.setup();
-    renderAt("/groups");
-
-    expect(await screen.findByRole("heading", { name: "Совещание" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: /Совещание/ }));
-    expect(screen.getByText("Подготовить вопросы к совещанию")).toBeInTheDocument();
-    await actor.click(screen.getByRole("link", { name: "Перейти к группе" }));
+    renderAt("/groups/g1");
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Ставка" })).toHaveLength(1);
-    await actor.click(screen.getByRole("button", { name: "Собрать важное для совещания" }));
-    expect(await screen.findByText("Сводка для совещания появится здесь.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Совещание")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", { name: copy.groupChatTitle }),
+    ).not.toBeInTheDocument();
+    const action = screen.getByRole("button", { name: copy.groupAnalyze });
+    expect(
+      action.compareDocumentPosition(screen.getByRole("heading", { name: "Ставка" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await actor.click(action);
+    expect(await screen.findByText("1. Проверить условия кредита.")).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: copy.groupChatTitle })).toBeInTheDocument();
+    await actor.click(action);
+    expect(briefCalls).toBe(1);
   });
 
   it("checks a group membership and announces it beside the page", async () => {
@@ -1609,6 +1864,118 @@ describe("pages", () => {
     );
   });
 
+  it("opens a right-hand group form from the news picker and adds the news after creation", async () => {
+    const groups: Array<{
+      id: string;
+      name: string;
+      purpose: string;
+      items: Array<{ insightId: string; title: string }>;
+    }> = [];
+    let createdCount = 0;
+    installFetch((path, init) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/groups" && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({
+          name: "Встреча",
+          purpose: "Обсудить новости",
+        });
+        const group = { id: "new", name: "Встреча", purpose: "Обсудить новости", items: [] };
+        createdCount += 1;
+        groups.push(group);
+        return json(group);
+      }
+      if (route(path) === "/api/groups") return json({ groups });
+      if (route(path) === "/api/groups/new/items") {
+        expect(JSON.parse(String(init?.body))).toEqual({ insightId: "rate" });
+        groups[0].items = [{ insightId: "rate", title: "Ставка" }];
+        return json(groups[0]);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    await actor.click(await screen.findByRole("button", { name: copy.groupAdd }));
+    const picker = screen.getByRole("dialog", { name: copy.groupAdd });
+    expect(within(picker).queryByRole("textbox")).not.toBeInTheDocument();
+    const create = within(picker).getByRole("button", { name: copy.groupCreate });
+    expect(create.querySelector("svg")).not.toBeNull();
+    await actor.click(create);
+    let form = screen.getByRole("dialog", { name: copy.groupCreate });
+    expect(form).toHaveAttribute("aria-modal", "true");
+    const name = within(form).getByRole("textbox", { name: copy.groupName });
+    expect(name).toHaveFocus();
+    expect(within(form).getByRole("button", { name: copy.groupCreate })).toBeDisabled();
+    await actor.type(name, "Встреча");
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: copy.groupCreate })).not.toBeInTheDocument();
+    expect(picker).toBeInTheDocument();
+    expect(create).toHaveFocus();
+    await actor.click(create);
+    form = screen.getByRole("dialog", { name: copy.groupCreate });
+    expect(within(form).getByRole("textbox", { name: copy.groupName })).toHaveValue("Встреча");
+    await actor.type(
+      within(form).getByRole("textbox", { name: copy.groupPurpose }),
+      "Обсудить новости",
+    );
+    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    expect(await within(picker).findByRole("button", { name: "Встреча" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("dialog", { name: copy.groupCreate })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(copy.groupSaved("Встреча"));
+    expect(createdCount).toBe(1);
+  });
+
+  it("preserves the group form on creation failure and reuses a created group if news insertion fails", async () => {
+    let createCalls = 0;
+    let itemCalls = 0;
+    let group = {
+      id: "new",
+      name: "Встреча",
+      purpose: "",
+      items: [] as Array<{ insightId: string; title: string }>,
+    };
+    installFetch((path, init) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/groups" && init?.method === "POST") {
+        createCalls += 1;
+        return createCalls === 1 ? json({ error: "Нет соединения." }, 503) : json(group);
+      }
+      if (route(path) === "/api/groups") return json({ groups: [] });
+      if (route(path) === "/api/groups/new/items") {
+        itemCalls += 1;
+        if (itemCalls === 1) return json({ error: "Не удалось добавить." }, 503);
+        group = { ...group, items: [{ insightId: "rate", title: "Ставка" }] };
+        return json(group);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    await actor.click(await screen.findByRole("button", { name: copy.groupAdd }));
+    const picker = screen.getByRole("dialog", { name: copy.groupAdd });
+    await actor.click(within(picker).getByRole("button", { name: copy.groupCreate }));
+    const form = screen.getByRole("dialog", { name: copy.groupCreate });
+    await actor.type(within(form).getByLabelText(copy.groupName), "Встреча");
+    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Нет соединения.");
+    expect(within(form).getByLabelText(copy.groupName)).toHaveValue("Встреча");
+    await actor.click(within(form).getByRole("button", { name: copy.groupCreate }));
+    expect(await within(picker).findByRole("alert")).toHaveTextContent(
+      copy.groupCreatedWithoutNews,
+    );
+    expect(screen.queryByRole("dialog", { name: copy.groupCreate })).not.toBeInTheDocument();
+    const option = within(picker).getByRole("button", { name: "Встреча" });
+    expect(option).toHaveAttribute("aria-pressed", "false");
+    await actor.click(option);
+    await waitFor(() => expect(option).toHaveAttribute("aria-pressed", "true"));
+    expect(createCalls).toBe(2);
+    expect(itemCalls).toBe(2);
+  });
+
   it("creates a group card and opens it from the flipped side", async () => {
     const groups: Array<{
       id: string;
@@ -1651,10 +2018,87 @@ describe("pages", () => {
     expect(screen.queryByRole("dialog", { name: copy.groupNew })).not.toBeInTheDocument();
     expect(document.body.style.overflow).not.toBe("hidden");
     expect(screen.getByRole("button", { name: copy.groupNew })).toHaveFocus();
-    await actor.click(screen.getByRole("button", { name: /Совещание/ }));
+    await actor.click(screen.getByRole("button", { name: "Совещание, 0 новостей" }));
     expect(screen.getByText("Собрать вопросы")).toBeInTheDocument();
     await actor.click(screen.getByRole("link", { name: "Перейти к группе" }));
     expect(await screen.findByText("В этой группе пока нет новостей.")).toBeInTheDocument();
+  });
+
+  it("edits group details from its pencil and preserves its news and address", async () => {
+    let group = {
+      id: "g1",
+      name: "Совещание",
+      purpose: "Старое описание",
+      items: [{ insightId: "rate", title: "Ставка" }],
+    };
+    let offline = true;
+    installFetch((path, init) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/notes") return json({ notes: [] });
+      if (route(path) === "/api/insights/rate") return json(detail);
+      if (route(path) === "/api/groups") return json({ groups: [group] });
+      if (route(path) === "/api/groups/g1" && init?.method === "PUT") {
+        if (offline) return json({ error: "Нет соединения." }, 503);
+        const input = JSON.parse(String(init.body));
+        expect(Object.keys(input)).toEqual(["name", "purpose"]);
+        group = { ...group, name: input.name, purpose: input.purpose };
+        return json(group);
+      }
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/groups");
+    const pencil = await screen.findByRole("button", { name: "Редактировать группу: Совещание" });
+    expect(pencil.closest(".group-face-front")).not.toBeNull();
+    expect(pencil.closest(".group-flip-inner")).not.toBeNull();
+    await actor.click(pencil);
+    const dialog = screen.getByRole("dialog", { name: copy.groupEditTitle });
+    const name = within(dialog).getByRole("textbox", { name: copy.groupEditName });
+    const purpose = within(dialog).getByRole("textbox", { name: copy.groupPurpose });
+    expect(name).toHaveValue("Совещание");
+    expect(purpose).toHaveValue("Старое описание");
+    await actor.clear(name);
+    expect(within(dialog).getByRole("button", { name: copy.groupSave })).toBeDisabled();
+    await actor.type(name, "Риски");
+    await actor.clear(purpose);
+    await actor.type(purpose, "Вопросы по рискам");
+    await actor.click(within(dialog).getByRole("button", { name: copy.groupSave }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Нет соединения.");
+    expect(name).toHaveValue("Риски");
+    expect(group.name).toBe("Совещание");
+    offline = false;
+    await actor.click(within(dialog).getByRole("button", { name: copy.groupSave }));
+    expect(await screen.findByRole("heading", { name: "Риски" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const flip = screen.getByRole("button", { name: "Риски, 1 новость" });
+    expect(flip).toHaveAttribute("aria-expanded", "false");
+    await actor.click(flip);
+    const backPencil = screen.getByRole("button", { name: "Редактировать группу: Риски" });
+    expect(backPencil.closest(".group-face-back")).not.toBeNull();
+    await actor.click(backPencil);
+    expect(screen.getByRole("dialog", { name: copy.groupEditTitle })).toBeInTheDocument();
+    await actor.keyboard("{Escape}");
+    expect(screen.getByText("Вопросы по рискам")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: copy.groupOpen })).toHaveAttribute(
+      "href",
+      "/groups/g1",
+    );
+    await actor.click(screen.getByRole("link", { name: copy.groupOpen }));
+    expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Редактировать группу: Риски" }));
+    const second = screen.getByRole("dialog", { name: copy.groupEditTitle });
+    expect(within(second).getByLabelText(copy.groupPurpose)).toHaveValue("Вопросы по рискам");
+    await actor.clear(within(second).getByLabelText(copy.groupPurpose));
+    await actor.click(within(second).getByRole("button", { name: copy.groupSave }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(group.purpose).toBe("");
+    expect(screen.queryByText("Вопросы по рискам")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ставка" })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Редактировать группу: Риски" }));
+    await actor.type(screen.getByLabelText(copy.groupEditName), " — отменить");
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(group.name).toBe("Риски");
   });
 
   it("keeps the group dialog open on errors and supports keyboard and backdrop dismissal", async () => {
@@ -1782,7 +2226,6 @@ describe("pages", () => {
     renderAt("/insights/rate");
 
     expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: "Меню" }));
     await actor.click(screen.getByRole("button", { name: "Заметки" }));
     const drawer = await screen.findByRole("dialog", { name: "Заметки" });
     expect(screen.getByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
@@ -1945,7 +2388,10 @@ it("discards streamed draft and stops spinners if verification fails", async () 
   });
   renderAt("/insights/rate");
   expect(await screen.findByRole("alert")).toHaveTextContent("Проверка не завершилась.");
-  expect(screen.getByRole("status")).toHaveTextContent("Разбор не завершён");
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("Разбор не завершён");
+  expect(screen.queryByRole("navigation", { name: copy.insightContents })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: copy.newsText })).toBeInTheDocument();
   expect(screen.queryByText("Непроверенное влияние.")).not.toBeInTheDocument();
   expect(screen.queryByText("Агент думает")).not.toBeInTheDocument();
   expect(screen.getByText("Регулятор повысил ставку.")).toBeInTheDocument();
@@ -2015,9 +2461,344 @@ it.each([
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Попробовать снова" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Возможное влияние" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Что произошло" })).toHaveAttribute(
-    "href",
-    "#whatHappened",
-  );
+  expect(screen.queryByRole("navigation", { name: copy.insightContents })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: copy.newsText })).toBeInTheDocument();
   expect(streamCalls).toBe(1);
+});
+
+it("creates an independent note, autosaves its title and text and finds it after reopening", async () => {
+  type SavedNote = {
+    id?: string;
+    insightId: string | null;
+    title: string;
+    body: string;
+    fragments: string[];
+  };
+  const newsNote: SavedNote = {
+    insightId: "rate",
+    title: "Ставка",
+    body: "Запись о ставке",
+    fragments: [],
+  };
+  let notes: SavedNote[] = [newsNote];
+  let creations = 0;
+  installFetch((path, init) => {
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (route(path) === "/api/insights") return json(feedPage(feed));
+    if (route(path) === "/api/notes" && init?.method === "POST") {
+      creations += 1;
+      const { title, body } = JSON.parse(String(init.body));
+      const created = { id: "rate", insightId: null, title: title.trim(), body, fragments: [] };
+      notes = [created, ...notes];
+      return json(created);
+    }
+    if (route(path) === "/api/notes/rate" && init?.method === "PUT") {
+      const input = JSON.parse(String(init.body));
+      const saved = {
+        id: "rate",
+        insightId: null,
+        fragments: [],
+        title: input.title.trim(),
+        body: input.body.trim(),
+      };
+      notes = notes.map((note) => (note.insightId === null ? saved : note));
+      return json(saved);
+    }
+    if (route(path) === "/api/notes") return json({ notes });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  await screen.findByRole("heading", { name: "Ставка" });
+  await actor.click(screen.getByRole("button", { name: copy.sideNotes }));
+  await screen.findByRole("button", { name: /Запись о ставке/ });
+  const trigger = screen.getByRole("button", { name: copy.noteNew });
+  expect(trigger.querySelector("svg")).not.toBeNull();
+  await actor.click(trigger);
+  expect(screen.getByRole("button", { name: copy.noteCreate })).toBeDisabled();
+  await actor.type(screen.getByRole("textbox", { name: copy.noteTitle }), "План встречи");
+  await actor.click(screen.getByRole("button", { name: copy.noteCreate }));
+  expect(await screen.findByRole("textbox", { name: copy.noteBody })).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Сохранить" })).not.toBeInTheDocument();
+  // Empty personal notes survive returning to the list, even when their ID matches a news ID.
+  await actor.click(screen.getByRole("button", { name: copy.notesBack }));
+  await actor.click(screen.getByRole("button", { name: /План встречи/ }));
+  await actor.type(screen.getByRole("textbox", { name: copy.noteBody }), "Обсудить бюджет.");
+  await actor.clear(screen.getByRole("textbox", { name: copy.noteTitle }));
+  await actor.type(screen.getByRole("textbox", { name: copy.noteTitle }), "Мой план");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(copy.noteAutosaved));
+  expect(notes.find((note) => note.insightId === null)).toMatchObject({
+    title: "Мой план",
+    body: "Обсудить бюджет.",
+  });
+  await actor.click(screen.getByRole("button", { name: copy.notesClose }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await actor.click(screen.getByRole("button", { name: copy.sideNotes }));
+  await screen.findByRole("button", { name: /Мой план/ });
+  await actor.type(screen.getByRole("searchbox", { name: copy.notesSearchLabel }), "мой план");
+  await actor.click(await screen.findByRole("button", { name: "Обсудить бюджет." }));
+  expect(screen.getByRole("textbox", { name: copy.noteTitle })).toHaveValue("Мой план");
+  expect(screen.getByRole("textbox", { name: copy.noteBody })).toHaveValue("Обсудить бюджет.");
+  await actor.clear(screen.getByRole("textbox", { name: copy.noteBody }));
+  await actor.click(screen.getByRole("button", { name: copy.notesBack }));
+  expect(screen.getByRole("button", { name: /Мой план/ })).toBeInTheDocument();
+  await actor.click(screen.getByRole("button", { name: /Запись о ставке/ }));
+  expect(screen.queryByRole("textbox", { name: copy.noteTitle })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Свой текст: Ставка" })).toHaveValue(
+    "Запись о ставке",
+  );
+  expect(notes.find((note) => note.insightId === "rate")).toEqual(newsNote);
+  expect(creations).toBe(1);
+});
+
+it("keeps a personal note title on creation errors and allows cancel and retry", async () => {
+  let attempts = 0;
+  let notes: unknown[] = [];
+  installFetch((path, init) => {
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (route(path) === "/api/insights") return json(feedPage(feed));
+    if (route(path) === "/api/notes" && init?.method === "POST") {
+      attempts += 1;
+      if (attempts === 1) return json({ error: "Нет соединения." }, 503);
+      const note = { id: "own", insightId: null, fragments: [], ...JSON.parse(String(init.body)) };
+      notes = [note];
+      return json(note);
+    }
+    if (route(path) === "/api/notes") return json({ notes });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  await screen.findByRole("heading", { name: "Ставка" });
+  await actor.click(screen.getByRole("button", { name: copy.sideNotes }));
+  await screen.findByText(copy.notesEmpty);
+  await actor.click(screen.getByRole("button", { name: copy.noteNew }));
+  await actor.type(screen.getByRole("textbox", { name: copy.noteTitle }), "Мои мысли");
+  await actor.click(screen.getByRole("button", { name: copy.noteCancel }));
+  expect(attempts).toBe(0);
+  expect(screen.queryByRole("textbox", { name: copy.noteTitle })).not.toBeInTheDocument();
+  await actor.click(screen.getByRole("button", { name: copy.noteNew }));
+  await actor.click(screen.getByRole("button", { name: copy.noteCreate }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Нет соединения.");
+  expect(screen.getByRole("textbox", { name: copy.noteTitle })).toHaveValue("Мои мысли");
+  await actor.click(screen.getByRole("button", { name: copy.noteCreate }));
+  expect(await screen.findByRole("textbox", { name: copy.noteBody })).toHaveValue("");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(attempts).toBe(2);
+});
+
+it("shows the agent citation next to its conclusion and keeps the saved source accessible", async () => {
+  const quote = "У компании есть действующая кредитная линия.";
+  installFetch((path) => {
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (route(path) === "/api/insights/rate")
+      return json({
+        ...detail,
+        sections: detail.sections.map((section) =>
+          section.id === "impact"
+            ? {
+                ...section,
+                evidence: {
+                  label: "Источник события",
+                  publishedAt: null,
+                  page: null,
+                  url: "/sources/saved-fragment",
+                  originalUrl: "https://www.interfax.ru/business/123",
+                  sourceName: "Интерфакс",
+                  quote,
+                },
+              }
+            : section,
+        ),
+      });
+    if (route(path) === "/api/sources/saved-fragment")
+      return json({
+        id: "saved-fragment",
+        title: "Сохранённая статья",
+        publishedAt: null,
+        page: null,
+        excerpt: quote,
+        originalUrl: "https://www.interfax.ru/business/123",
+      });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/insights/rate");
+  const conclusion = (await screen.findByRole("heading", { name: "Возможное влияние" })).closest(
+    "article",
+  )!;
+  expect(within(conclusion).getByText(quote).tagName).toBe("BLOCKQUOTE");
+  expect(within(conclusion).getByRole("link", { name: "Источник: Интерфакс" })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+  await actor.click(within(conclusion).getByRole("link", { name: copy.sourceSavedFragment }));
+  expect(await screen.findByRole("heading", { name: "Сохранённая статья" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: copy.sourceOriginal })).toHaveAttribute(
+    "href",
+    "https://www.interfax.ru/business/123",
+  );
+  expect(screen.getByRole("link", { name: "К разбору" })).toHaveAttribute("href", "/insights/rate");
+});
+
+it("keeps a valid header offset through zero measurements and route changes", async () => {
+  let height = 85;
+  const callbacks: Array<() => void> = [];
+  const disconnect = vi.fn();
+  class TestResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(() => callback([], this));
+    }
+    observe() {}
+    unobserve() {}
+    disconnect = disconnect;
+  }
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  const bounds = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 1000, this.matches(".topbar") ? height : 0);
+    });
+  const style = document.documentElement.style;
+  const previous = style.getPropertyValue("--topbar-height");
+  style.setProperty("--topbar-height", "99px");
+  installFetch((path) => {
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (route(path) === "/api/insights") return json(feedPage(feed));
+    if (route(path) === "/api/groups") return json({ groups: [] });
+    if (route(path) === "/api/notes") return json({ notes: [] });
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  try {
+    renderAt("/home");
+    await screen.findByRole("heading", { name: "Ставка" });
+    expect(style.getPropertyValue("--topbar-height")).toBe("85px");
+    height = 0;
+    act(() => callbacks[0]?.());
+    fireEvent.resize(window);
+    expect(style.getPropertyValue("--topbar-height")).toBe("85px");
+    height = 157.25;
+    fireEvent.resize(window);
+    expect(style.getPropertyValue("--topbar-height")).toBe("158px");
+    await actor.click(screen.getByRole("link", { name: copy.sideGroups }));
+    await screen.findByRole("heading", { name: copy.sideGroups });
+    expect(style.getPropertyValue("--topbar-height")).toBe("158px");
+    expect(screen.getByRole("link", { name: copy.sideNews })).toBeInTheDocument();
+    await actor.click(screen.getByRole("link", { name: copy.bankMark }));
+    await waitFor(() => expect(document.querySelector(".topbar")).not.toBeInTheDocument());
+    expect(style.getPropertyValue("--topbar-height")).toBe("99px");
+    // A late callback belonging to the detached header must not reset the new layout.
+    height = 0;
+    act(() => callbacks[0]?.());
+    fireEvent.resize(window);
+    expect(style.getPropertyValue("--topbar-height")).toBe("99px");
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    cleanup();
+    bounds.mockRestore();
+    if (previous) style.setProperty("--topbar-height", previous);
+    else style.removeProperty("--topbar-height");
+  }
+});
+
+it("serializes rapid favorite clicks across aliases and updates both visible stars", async () => {
+  const cards = ["news:one", "saved-review"].map((id) => ({ ...feed[0], id }));
+  let writes = 0;
+  let release: (response: Response) => void = () => {};
+  installFetch((path) => {
+    if (route(path) === "/api/insights") return json(feedPage(cards));
+    if (route(path) === "/api/insights/marks")
+      return json({
+        favorites: [],
+        usefulness: [],
+        aliases: cards.map((card) => ({ insightId: card.id, canonicalId: "news:one" })),
+      });
+    if (path.endsWith("/favorite")) {
+      writes += 1;
+      return writes === 1
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : json({ ok: true });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  const buttons = await screen.findAllByRole("button", { name: copy.cardFavorite });
+  await actor.click(buttons[0]);
+  await actor.click(buttons[1]);
+  expect(writes).toBe(1);
+  expect(buttons[0]).toBeDisabled();
+  expect(buttons[1]).toBeDisabled();
+  await act(async () => release(json({ ok: true })));
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: copy.cardFavoriteOn })).toHaveLength(2),
+  );
+  await actor.click(screen.getAllByRole("button", { name: copy.cardFavoriteOn })[1]);
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: copy.cardFavorite })).toHaveLength(2),
+  );
+  expect(writes).toBe(2);
+});
+
+it("records only one usefulness vote while repeated clicks are pending", async () => {
+  let writes = 0;
+  let release: (response: Response) => void = () => {};
+  installFetch((path) => {
+    if (route(path) === "/api/insights") return json(feedPage(feed));
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (path.endsWith("/usefulness")) {
+      writes += 1;
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  const useful = await screen.findByRole("button", { name: copy.cardUsefulName });
+  const useless = screen.getByRole("button", { name: copy.cardNotUsefulName });
+  await actor.click(useful);
+  await actor.click(useless);
+  await actor.click(useful);
+  expect(writes).toBe(1);
+  expect(useful).toBeDisabled();
+  expect(useless).toBeDisabled();
+  await act(async () => release(json({ ok: true })));
+  expect(await screen.findByText(copy.cardUsefulThanks)).toBeInTheDocument();
+  expect(useful).toHaveAttribute("aria-pressed", "true");
+  await actor.click(useless);
+  expect(writes).toBe(1);
+});
+
+it("preserves feed attribution in the detail page while guarding repeated marks", async () => {
+  const writes: Array<{ path: string; body: unknown }> = [];
+  installFetch((path, init) => {
+    const key = route(path);
+    if (key === "/api/insights") return json({ ...feedPage(feed), requestId: "feed-request" });
+    if (key === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (key === "/api/insights/rate") return json(detail);
+    if (key === "/api/insights/events") return json({ ok: true });
+    if (key.endsWith("/favorite") || key.endsWith("/usefulness")) {
+      writes.push({ path: key, body: JSON.parse(String(init?.body)) });
+      return json({ ok: true });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  await actor.click(await screen.findByRole("link", { name: "Ставка" }));
+  await screen.findByRole("heading", { name: "Что произошло" });
+  await actor.click(screen.getByRole("button", { name: copy.cardFavorite }));
+  await actor.click(screen.getByRole("button", { name: copy.cardUsefulName }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes).toEqual([
+    { path: "/api/insights/rate/favorite", body: { saved: true, requestId: "feed-request" } },
+    { path: "/api/insights/rate/usefulness", body: { useful: true, requestId: "feed-request" } },
+  ]);
+  await actor.click(screen.getByRole("button", { name: copy.cardNotUsefulName }));
+  expect(writes).toHaveLength(2);
 });

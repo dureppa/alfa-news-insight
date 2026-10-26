@@ -1,0 +1,1966 @@
+{
+  "suite_version": "company-articles-20261026-v1",
+  "suite_sha256": "145360b208e8545c743814649b3a16c123ab126c51fd1385824f0c65cb4b2011",
+  "as_of": "2026-10-25T19:11:33.914500+00:00",
+  "split": "development",
+  "reviewer": "author",
+  "encoder": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78:int8:masked-mean:l2:512:v1",
+  "reranker_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825:quint8-avx2:512:v1",
+  "company_cutoff": -8.0,
+  "llm_calls": 0,
+  "runs": {
+    "chronological": [
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6548086577531307,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.4,
+          "ndcg5": 0.5259170739743184,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.5922402282545404,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.9060254355346823,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.4,
+          "ndcg5": 0.7031666714374551,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.7094472026641538,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6548086577531307,
+          "recall": null,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.4,
+          "ndcg5": 0.5259170739743184,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.5922402282545404,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.4232448892278954,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.4,
+          "ndcg5": 0.6511637214365144,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:eeda0365730c0663a8b2f7cfbafbd0c4af5e53b58af0e9b4fb93aa68668ed734",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ebe410fbbc15d73b664b5806d2ccd2ee61db142f1a6fd085f44f0b6bc6a2fbf7"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 0.0
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.6424659117539305,
+          "recall": 1.0,
+          "returned": 8,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      }
+    ],
+    "article-e5-facts-role-v3:facet-anchors-v3-business-channels": [
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 1552.4821959988913
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 37.905978999333456
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 72.63858598889783
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 160.23718001088127
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.8687949224876582,
+          "recall": null,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 146.58799300377723
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.8076572091794476,
+          "recall": 0.6666666666666666,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 165.81262300314847
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.9218235822624828,
+          "recall": 1.0,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 144.3597530014813
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 3,
+          "missing_top5": 2,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 128.3836340007838
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 1.0,
+          "recall": 1.0,
+          "returned": 3,
+          "missing_top5": 2,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 150.16097499756142
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 1.0,
+          "recall": 1.0,
+          "returned": 3,
+          "missing_top5": 2,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "management",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 58.78485899302177
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "finance",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 63.80539199744817
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "risk",
+          "source_ids": [
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 58.59467899426818
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 1.0,
+          "recall": null,
+          "returned": 1,
+          "missing_top5": 4,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 225.229602001491
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.8687949224876582,
+          "recall": null,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 351.3936450035544
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.8076572091794476,
+          "recall": 0.6666666666666666,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 305.6309030071134
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.9218235822624828,
+          "recall": 1.0,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "management",
+          "source_ids": [
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 281.8658510077512
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 1.0,
+          "recall": 1.0,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "finance",
+          "source_ids": [
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 387.6034339918988
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.4,
+          "ndcg5": 0.8282809531097817,
+          "recall": 1.0,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "risk",
+          "source_ids": [
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 227.7852539991727
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.8381840863879982,
+          "recall": 1.0,
+          "returned": 4,
+          "missing_top5": 1,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      }
+    ],
+    "article-hybrid-rrf-v1:bm25-positive-v1:stopwords:k1=1.2:b=0.75": [
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 8380.874987997231
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 16.634118990623392
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 17.35682900471147
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 387.22910299838986
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.7860137352654724,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 73.42368700483348
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.7182598647948709,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 73.74098699074239
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.8724997542842517,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 471.18484499515034
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.7039180890341347,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 80.07831999566406
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.649014791936513,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 30.393665001611225
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.8472668887613066,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 193.4680970007321
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 12.426086002960801
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 12.952976991073228
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 681.6627009975491
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.830419897363192,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 52.56033600016963
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.7364185288376675,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 89.68914400611538
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.8989584458539029,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "management",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 848.3496440021554
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.6119528921531397,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "finance",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 63.774202004424296
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.6899297919537469,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "risk",
+          "source_ids": [
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 29.802525008562952
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.8807824012671632,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        }
+      }
+    ],
+    "cross_encoder:53228a15e78eae39892976e95251874326a9ab97a76e2dad8453eb0949352981": [
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4490.031282999553
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.6309297535714575,
+          "recall": null,
+          "returned": 5,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 11,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "finance",
+          "source_ids": [
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 2378.4640679950826
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.5,
+          "recall": null,
+          "returned": 5,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 5,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_100000",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 2262.230660999194
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.43067655807339306,
+          "recall": null,
+          "returned": 5,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 5,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 7267.784841998946
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.8687949224876582,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 12,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 3747.100661988952
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.7521109272785776,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_264",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 3779.390297990176
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.5176573656780945,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 7707.296831009444
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.7653606369886217,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 12,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4155.963655997766
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.6732934624429354,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_92",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4118.856647997745
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.346332821766451,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4633.756274997722
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.0,
+          "recall": null,
+          "returned": 2,
+          "missing_top5": 3,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 8,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 1438.363548993948
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.0,
+          "recall": null,
+          "returned": 2,
+          "missing_top5": 3,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 2,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_67",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 1462.0674309990136
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.0,
+          "recall": null,
+          "returned": 2,
+          "missing_top5": 3,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 2,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 8471.061071992153
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.8687949224876582,
+          "recall": null,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 12,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4728.498442986165
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.4,
+          "ndcg5": 0.7242626857711238,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_158",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4805.700691009406
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.5176573656780945,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "management",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 8940.669237010297
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.2,
+          "ndcg5": 0.6863656220351223,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 12,
+        "pair_cache_hits": 0
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "finance",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4443.299420003314
+        },
+        "metrics": {
+          "p1": 1,
+          "p5": 0.2,
+          "ndcg5": 0.6899297919537469,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      },
+      {
+        "sample": {
+          "company_id": "U_103",
+          "role": "risk",
+          "source_ids": [
+            "news:feba2e1398d8c1688b7ca765191bbc6567e30e4cbb9b2c20a77373f7ab97a9c9",
+            "news:c1b892611acdb87307f47b32a6c2912a7d6f30fb5d38c260f71b8be5125e6258",
+            "news:b3c812e2585c2ced5f040d939127e52aa681e542fc67ce69ada8ddc92dc29659",
+            "news:dc5aa33288a81693a90a01e1552a6229c67af557588110b04648d432da064084",
+            "news:bb37d4cd5f973b71ee8b8ce3fa5b37ddd07c81d01811d0ec1a503bce1bf4590e",
+            "news:ce6985eaf6445ddec65d011ae9737ecebae282212d976988df51cb42b7982b5c"
+          ],
+          "impact_kinds": {},
+          "elapsed_ms": 4449.169803003315
+        },
+        "metrics": {
+          "p1": 0,
+          "p5": 0.0,
+          "ndcg5": 0.4671445995090871,
+          "recall": 1.0,
+          "returned": 6,
+          "missing_top5": 0,
+          "impact_judged": 0,
+          "impact_correct": 0,
+          "unsupported_direction": 0
+        },
+        "scored_pairs": 6,
+        "pair_cache_hits": 6
+      }
+    ]
+  },
+  "limitation": "Small author-labelled exhaustive mini-corpus; not independent user validation or full-corpus recall."
+}

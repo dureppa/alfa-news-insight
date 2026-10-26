@@ -20,11 +20,13 @@ from recommendations.models import Article
 from recommendations.news import (
     FEEDS,
     MAX_BYTES,
+    RETAIL_PARSER_VERSION,
     NewsCollector,
     canonical_url,
     parse_article,
     parse_feed,
 )
+from recommendations.publishers import publisher_entry
 
 
 class SourceCooldownError(RuntimeError):
@@ -153,7 +155,7 @@ class IncrementalCollector(NewsCollector):
         previous = await asyncio.to_thread(self.repository.get_fetch_state, url)
         if previous and previous.next_check_at > self.now:
             self._count(cached_discoveries=1)
-            return previous.entries
+            return tuple(entry for entry in previous.entries if publisher_entry(name, entry.url))
         try:
             if listing:
                 entries = tuple(
@@ -168,7 +170,7 @@ class IncrementalCollector(NewsCollector):
                     else tuple(
                         FeedEntry(url=u, published_at=d)
                         for u, d in parse_feed(response.body)
-                        if name != "interfax" or urlsplit(u).path.startswith("/business/")
+                        if publisher_entry(name, u)
                     )
                 )
             await self._save(
@@ -221,12 +223,14 @@ class IncrementalCollector(NewsCollector):
                 next_check_at=self.now,
                 published_at=entry.published_at,
             )
-        if previous and previous.next_check_at > self.now:
+        parser_version = RETAIL_PARSER_VERSION if publisher_entry("retail", url) else None
+        needs_reparse = previous.parser_version != parser_version
+        if previous.next_check_at > self.now and (not needs_reparse or previous.error_code):
             self._count(skipped_recent=1)
             return None
         self._count(article_requests=1)
         try:
-            response = await self.fetch_conditional(url, previous)
+            response = await self.fetch_conditional(url, None if needs_reparse else previous)
             if (
                 response.not_modified
                 and await asyncio.to_thread(self.repository.latest_article_reference, url) is None
@@ -254,6 +258,7 @@ class IncrementalCollector(NewsCollector):
             published = entry.published_at or (previous.published_at if previous else None)
             article = parse_article(response.body.decode("utf-8-sig"), url, published, self.now)
             self.pending[article.source.source_id] = FetchState(
+                parser_version=parser_version,
                 url=url,
                 kind="article",
                 checked_at=self.now,
@@ -315,11 +320,10 @@ class IncrementalCollector(NewsCollector):
                         self.repository.get_fetch_state, "https://www.interfax.ru/business/"
                     )
                     entries += cached_listing.entries if cached_listing else ()
-            host = "cbr.ru" if name == "cbr" else "interfax.ru"
             entries += tuple(
                 FeedEntry(url=s.url, published_at=s.published_at)
                 for s in due
-                if (urlsplit(s.url).hostname or "").removeprefix("www.") == host
+                if publisher_entry(name, s.url)
             )
             attempted = 0
             for entry in entries:

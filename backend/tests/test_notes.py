@@ -77,6 +77,54 @@ def test_groups_keep_news_and_meeting_returns_a_stub(client):
     assert client.delete("/api/groups/missing/items/rate").status_code == 404
 
 
+def test_group_details_can_be_edited_without_replacing_news(client):
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    group = client.post("/api/groups", json={"name": "Старая", "purpose": "Старое описание"}).json()
+    other = client.post("/api/groups", json={"name": "Другая"}).json()
+    items = client.post(f"/api/groups/{group['id']}/items", json={"insightId": "rate"}).json()[
+        "items"
+    ]
+    path = f"/api/groups/{group['id']}"
+    edited = client.put(path, json={"name": "  Новое   название ", "purpose": " Новое\n описание "})
+    assert edited.status_code == 200
+    expected = {**group, "name": "Новое название", "purpose": "Новое описание", "items": items}
+    assert edited.json() == expected
+    assert client.get("/api/groups").json()["groups"] == [expected, other]
+    cases = [
+        ({"name": "  "}, "Введите название группы."),
+        ({"name": "я" * 81}, "Название группы слишком длинное."),
+        ({"name": "Название", "purpose": "я" * 401}, "Описание группы слишком длинное."),
+    ]
+    for body, message in cases:
+        response = client.put(path, json=body)
+        assert response.status_code == 400
+        assert response.json() == {"error": message}
+    assert client.put(path, json={"name": "Новая", "items": []}).status_code == 422
+    assert client.get("/api/groups").json()["groups"][0] == expected
+    cleared = client.put(path, json={"name": "Новое название", "purpose": ""})
+    assert cleared.json() == {**expected, "purpose": ""}
+
+
+def test_group_edit_is_scoped_to_the_owner_and_requires_a_profile(client):
+    path = "/api/groups/missing"
+    assert client.put(path, json={"name": "Группа"}).json() == {
+        "error": "Пользователь ещё не создан."
+    }
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    owner_cookie = client.cookies.get("session")
+    original = client.post("/api/groups", json={"name": "Моя группа"}).json()
+    path = f"/api/groups/{original['id']}"
+    client.post("/api/profile", json={"name": "Катя", "directionId": "risk"})
+    response = client.put(path, json={"name": "Чужая правка", "purpose": "Ошибка"})
+    assert response.status_code == 404
+    assert response.json() == {"error": "Такой группы нет."}
+    assert client.get("/api/groups").json() == {"groups": []}
+    client.cookies.clear()
+    client.cookies.set("session", owner_cookie)
+    assert client.get("/api/groups").json()["groups"] == [original]
+    assert client.put("/api/groups/missing", json={"name": "Группа"}).status_code == 404
+
+
 def test_same_group_name_stays_two_records_and_a_repeated_id_is_dropped(client):
     from backend.app import store
     from backend.store import MemoryStore
@@ -174,3 +222,77 @@ def test_appending_too_long_note_does_not_overwrite_saved_text(client):
     assert response.status_code == 400
     assert response.json()["error"] == "Заметка слишком длинная. Максимум — 4000 знаков."
     assert client.get("/api/notes").json()["notes"][0]["body"] == "а" * 3990
+
+
+def test_personal_notes_have_own_titles_and_do_not_require_news(client):
+    assert client.post("/api/notes", json={"title": "Мои мысли"}).status_code == 404
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    created = client.post(
+        "/api/notes", json={"title": "  Мои\n  мысли ", "body": "  План.\n\nВопросы.  "}
+    )
+    assert created.status_code == 200
+    note = created.json()
+    assert note == {
+        "id": note["id"],
+        "insightId": None,
+        "title": "Мои мысли",
+        "body": "План.\n\nВопросы.",
+        "fragments": [],
+    }
+    path = f"/api/notes/{note['id']}"
+    changed = client.put(path, json={"title": "Новый заголовок", "body": "Переписанный текст."})
+    assert changed.status_code == 200
+    assert changed.json() == {**note, "title": "Новый заголовок", "body": "Переписанный текст."}
+    assert client.get("/api/notes").json()["notes"] == [changed.json()]
+    cleared = client.put(path, json={"title": "Новый заголовок", "body": "   "})
+    assert cleared.json()["body"] == ""
+    assert client.get("/api/notes").json()["notes"] == [cleared.json()]
+    duplicate_title = client.post("/api/notes", json={"title": "Новый заголовок"}).json()
+    assert duplicate_title["id"] != note["id"]
+    assert len(client.get("/api/notes").json()["notes"]) == 2
+    news_note = client.put("/api/insights/rate/notes", json={"body": "Заметка о новости."}).json()
+    notes = client.get("/api/notes").json()["notes"]
+    assert len(notes) == 3
+    assert news_note in notes
+    assert cleared.json() in notes
+
+
+def test_personal_note_validation_preserves_saved_content(client):
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    note = client.post("/api/notes", json={"title": "Моя заметка", "body": "Не потерять."}).json()
+    path = f"/api/notes/{note['id']}"
+    cases = [
+        ({"title": " \n "}, "Введите название заметки."),
+        ({"title": "я" * 121}, "Название заметки слишком длинное. Максимум — 120 знаков."),
+        (
+            {"title": "Заметка", "body": "я" * 4001},
+            "Заметка слишком длинная. Максимум — 4000 знаков.",
+        ),
+    ]
+    for payload, message in cases:
+        assert client.post("/api/notes", json=payload).json() == {"error": message}
+        response = client.put(path, json=payload)
+        assert response.status_code == 400
+        assert response.json() == {"error": message}
+    assert client.post("/api/notes", json={"title": "Моя", "insightId": "rate"}).status_code == 422
+    assert client.put(path, json={"body": "Без названия"}).status_code == 422
+    assert client.get("/api/notes").json()["notes"] == [note]
+    boundary = client.put(path, json={"title": "я" * 120, "body": "я" * 4000})
+    assert boundary.status_code == 200
+    assert len(boundary.json()["body"]) == 4000
+
+
+def test_personal_notes_cannot_be_edited_by_another_profile(client):
+    assert client.put("/api/notes/missing", json={"title": "Моя"}).status_code == 404
+    client.post("/api/profile", json={"name": "Оля", "directionId": "finance"})
+    cookie = client.cookies.get("session")
+    note = client.post("/api/notes", json={"title": "Личная", "body": "Мой текст."}).json()
+    client.post("/api/profile", json={"name": "Катя", "directionId": "risk"})
+    assert client.get("/api/notes").json() == {"notes": []}
+    response = client.put(f"/api/notes/{note['id']}", json={"title": "Чужая правка"})
+    assert response.status_code == 404
+    assert response.json() == {"error": "Такой заметки нет."}
+    assert client.put("/api/notes/missing", json={"title": "Моя"}).status_code == 404
+    client.cookies.clear()
+    client.cookies.set("session", cookie)
+    assert client.get("/api/notes").json()["notes"] == [note]

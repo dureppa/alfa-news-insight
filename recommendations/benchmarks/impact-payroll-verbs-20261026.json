@@ -1,0 +1,28 @@
+{
+  "suite_version": "company-articles-20261026-v1",
+  "suite_sha256": "145360b208e8545c743814649b3a16c123ab126c51fd1385824f0c65cb4b2011",
+  "impact_version": "company-impact-v1",
+  "feature_version": "article-signals-v4-payroll-verbs",
+  "reviewer": "author",
+  "pairs": 120,
+  "confusion_matrix_expected_actual": {
+    "risk": {
+      "risk": 4,
+      "opportunity": 0,
+      "watch": 0
+    },
+    "opportunity": {
+      "risk": 0,
+      "opportunity": 1,
+      "watch": 0
+    },
+    "watch": {
+      "risk": 0,
+      "opportunity": 0,
+      "watch": 115
+    }
+  },
+  "mismatches": [],
+  "llm_calls": 0,
+  "limitation": "Author-labelled diagnostic set, not independent validation. Rules abstain on unsupported topics."
+}

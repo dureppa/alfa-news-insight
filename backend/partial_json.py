@@ -136,3 +136,82 @@ def _skip_container(scan: _Scan) -> bool:
         elif char in "}]":
             return False
     return not stack
+
+
+def streaming_top_level_string(payload: str, field: str) -> str | None:
+    """Decode the available prefix of one top-level JSON string, including split escapes."""
+    scan = _Scan(_strip_fence(payload.lstrip()))
+    scan.skip_ws()
+    if scan.peek() != "{":
+        return None
+    scan.i += 1
+    while True:
+        scan.skip_ws()
+        if scan.peek() in {"", "}"}:
+            return None
+        if scan.peek() == ",":
+            scan.i += 1
+            continue
+        key = _read_string(scan)
+        if key is None:
+            return None
+        scan.skip_ws()
+        if scan.peek() != ":":
+            return None
+        scan.i += 1
+        scan.skip_ws()
+        if key == field:
+            return _partial_string(scan)
+        if not _skip_value(scan):
+            return None
+
+
+def _partial_string(scan: _Scan) -> str | None:
+    if scan.peek() != '"':
+        return None
+    scan.i += 1
+    chars: list[str] = []
+    simple = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+    while scan.i < scan.n:
+        char = scan.raw[scan.i]
+        scan.i += 1
+        if char == '"':
+            return "".join(chars)
+        if char != "\\":
+            if ord(char) < 32 or 0xD800 <= ord(char) <= 0xDFFF:
+                return None
+            chars.append(char)
+            continue
+        if scan.i >= scan.n:
+            break
+        escaped = scan.raw[scan.i]
+        scan.i += 1
+        if escaped in simple:
+            chars.append(simple[escaped])
+            continue
+        if escaped != "u":
+            return None
+        digits = scan.raw[scan.i : scan.i + 4]
+        if any(item not in "0123456789abcdefABCDEF" for item in digits):
+            return None
+        if len(digits) < 4:
+            break
+        scan.i += 4
+        code = int(digits, 16)
+        if 0xD800 <= code <= 0xDBFF:
+            tail = scan.raw[scan.i : scan.i + 6]
+            if len(tail) < 6:
+                break
+            if not tail.startswith("\\u") or any(
+                item not in "0123456789abcdefABCDEF" for item in tail[2:]
+            ):
+                return None
+            low = int(tail[2:], 16)
+            if not 0xDC00 <= low <= 0xDFFF:
+                return None
+            code = 0x10000 + ((code - 0xD800) << 10) + low - 0xDC00
+            scan.i += 6
+        elif 0xDC00 <= code <= 0xDFFF:
+            return None
+        chars.append(chr(code))
+    return "".join(chars)

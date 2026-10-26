@@ -1,16 +1,19 @@
 """PostgreSQL storage, isolated from the PDF schema; explicit initialization only."""
 
+import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import psycopg
 
-from agent.contracts import EventContext
+from agent.contracts import AudienceRole, EventContext
 from recommendations.article_models import CardPresentation, PreparedArticle
 from recommendations.collection_models import ArticleReference, FetchState
+from recommendations.impact import FEATURE_VERSION, ArticleFeatures, CompanyArticleAssessment
 from recommendations.models import (
     Article,
     CompanyRecord,
@@ -18,7 +21,11 @@ from recommendations.models import (
     SourceRecord,
     StoredEvent,
 )
+from recommendations.news import ALLOWED_HOSTS, RETAIL_PARSER_VERSION, digest
 from recommendations.pagination import SnapshotStore
+from recommendations.publishers import PUBLISHERS
+from recommendations.refresh_models import FeedCache, RankingRun, RefreshJob
+from recommendations.reranker_models import PairScore
 from recommendations.semantic import VectorRecord
 
 
@@ -44,6 +51,166 @@ class PostgresRepository:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(Path(__file__).with_name("schema.sql").read_text())
 
+    def news_revision(self) -> str:
+        import json
+
+        with psycopg.connect(self._dsn) as c:
+            rows = c.execute(
+                "SELECT source_id,payload->>'content_sha256',payload->>'preparation_version',payload->>'embedding_model' FROM recommendations.article_cards ORDER BY source_id"
+            ).fetchall()
+        return digest(json.dumps(rows))
+
+    def get_pair_scores(self, keys: tuple[str, ...]) -> tuple[PairScore, ...]:
+        if not keys:
+            return ()
+        with psycopg.connect(self._dsn) as c:
+            rows = c.execute(
+                "SELECT payload::text FROM recommendations.pair_scores WHERE key=ANY(%s)",
+                (list(keys),),
+            ).fetchall()
+        return tuple(PairScore.model_validate_json(r[0]) for r in rows)
+
+    def save_pair_scores(self, scores: tuple[PairScore, ...]) -> None:
+        with psycopg.connect(self._dsn) as c, c.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO recommendations.pair_scores (key,payload) VALUES (%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                [(r.key, r.model_dump_json()) for r in scores],
+            )
+
+    def touch_audience(self, company_id: str, role: AudienceRole, now: datetime) -> None:
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "INSERT INTO recommendations.active_audiences VALUES (%s,%s,%s) ON CONFLICT (company_id,role) DO UPDATE SET last_seen=EXCLUDED.last_seen",
+                (company_id, role, now),
+            )
+
+    def active_audiences(self, since: datetime) -> tuple[tuple[str, AudienceRole], ...]:
+        from pydantic import TypeAdapter
+
+        with psycopg.connect(self._dsn) as c:
+            rows = c.execute(
+                "SELECT company_id,role FROM recommendations.active_audiences WHERE last_seen >= %s ORDER BY last_seen DESC",
+                (since,),
+            ).fetchall()
+        return tuple(
+            (r[0], TypeAdapter[AudienceRole](AudienceRole).validate_python(r[1])) for r in rows
+        )
+
+    def enqueue_refresh(self, company_id: str, role: AudienceRole, revision: str) -> None:
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "INSERT INTO recommendations.refresh_jobs (company_id,role,revision,state) VALUES (%s,%s,%s,'pending') ON CONFLICT (company_id,role) DO UPDATE SET revision=EXCLUDED.revision,state=CASE WHEN refresh_jobs.state='running' THEN 'running' WHEN refresh_jobs.state='failed' AND refresh_jobs.revision=EXCLUDED.revision AND refresh_jobs.retry_after>now() THEN 'failed' ELSE 'pending' END",
+                (company_id, role, revision),
+            )
+
+    def claim_refresh(self, now: datetime) -> RefreshJob | None:
+        from pydantic import TypeAdapter
+
+        lease = str(uuid4())
+        with psycopg.connect(self._dsn) as c:
+            row = c.execute(
+                "SELECT company_id,role,revision FROM recommendations.refresh_jobs WHERE state='pending' OR (state='failed' AND retry_after <= %s) OR (state='running' AND started_at < %s - interval '2 minutes') ORDER BY started_at NULLS FIRST,company_id,role LIMIT 1 FOR UPDATE SKIP LOCKED",
+                (now, now),
+            ).fetchone()
+            if row is None:
+                return None
+            c.execute(
+                "UPDATE recommendations.refresh_jobs SET state='running',lease=%s,started_at=%s WHERE company_id=%s AND role=%s",
+                (lease, now, row[0], row[1]),
+            )
+        return RefreshJob(
+            company_id=row[0],
+            role=TypeAdapter[AudienceRole](AudienceRole).validate_python(row[1]),
+            revision=row[2],
+            lease=lease,
+        )
+
+    def finish_refresh(self, job: RefreshJob, *, failed: bool = False, retry: bool = False) -> None:
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "UPDATE recommendations.refresh_jobs SET state=CASE WHEN %s OR revision<>%s THEN 'pending' WHEN %s THEN 'failed' ELSE 'completed' END,lease=NULL,retry_after=now()+interval '60 seconds' WHERE company_id=%s AND role=%s AND lease=%s",
+                (retry, job.revision, failed, job.company_id, job.role, job.lease),
+            )
+
+    def get_feed_cache(self, company_id: str, role: AudienceRole) -> FeedCache | None:
+        with psycopg.connect(self._dsn) as c:
+            row = c.execute(
+                "SELECT payload::text FROM recommendations.feed_cache WHERE company_id=%s AND role=%s",
+                (company_id, role),
+            ).fetchone()
+        return FeedCache.model_validate_json(row[0]) if row else None
+
+    def save_feed_cache(self, cache: FeedCache) -> None:
+        role = cache.result.audience_role
+        if role is None:
+            raise ValueError("Background cache requires an audience role")
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "INSERT INTO recommendations.feed_cache VALUES (%s,%s,%s::jsonb) ON CONFLICT (company_id,role) DO UPDATE SET payload=EXCLUDED.payload",
+                (cache.result.company_id, role, cache.model_dump_json()),
+            )
+
+    def publish_feed_cache(self, job: RefreshJob, cache: FeedCache) -> bool:
+        with psycopg.connect(self._dsn) as c:
+            row = c.execute(
+                "INSERT INTO recommendations.feed_cache SELECT company_id,role,%s::jsonb FROM recommendations.refresh_jobs WHERE company_id=%s AND role=%s AND lease=%s AND revision=%s ON CONFLICT (company_id,role) DO UPDATE SET payload=EXCLUDED.payload RETURNING company_id",
+                (cache.model_dump_json(), job.company_id, job.role, job.lease, job.revision),
+            ).fetchone()
+        return row is not None
+
+    def save_ranking_run(self, run: RankingRun) -> None:
+        with psycopg.connect(self._dsn) as c:
+            c.execute(
+                "INSERT INTO recommendations.ranking_runs (run_id,payload) VALUES (%s,%s::jsonb)",
+                (run.run_id, run.model_dump_json()),
+            )
+
+    def get_article_features(self, source_id: str) -> ArticleFeatures | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.article_features WHERE source_id=%s AND version=%s",
+                (source_id, FEATURE_VERSION),
+            ).fetchone()
+        return ArticleFeatures.model_validate_json(row[0]) if row else None
+
+    def save_article_features(self, features: ArticleFeatures) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.article_features VALUES (%s,%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                (features.source_id, features.version, features.model_dump_json()),
+            )
+
+    def pending_article_features(self, limit: int) -> tuple[Article, ...]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT a.payload::text FROM recommendations.articles a WHERE NOT EXISTS "
+                "(SELECT 1 FROM recommendations.article_features f WHERE f.source_id=a.source_id AND f.version=%s) "
+                "ORDER BY a.source_id LIMIT %s",
+                (FEATURE_VERSION, limit),
+            ).fetchall()
+        return tuple(Article.model_validate_json(row[0]) for row in rows)
+
+    def get_assessment(self, key: str) -> CompanyArticleAssessment | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.company_article_assessments WHERE key=%s",
+                (key,),
+            ).fetchone()
+        return CompanyArticleAssessment.model_validate_json(row[0]) if row else None
+
+    def save_assessment(self, assessment: CompanyArticleAssessment) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.company_article_assessments (key,company_id,source_id,payload) "
+                "VALUES (%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                (
+                    assessment.key,
+                    assessment.company_id,
+                    assessment.source_id,
+                    assessment.model_dump_json(),
+                ),
+            )
+
     def get_fetch_state(self, url: str) -> FetchState | None:
         with psycopg.connect(self._dsn) as c:
             row = c.execute(
@@ -52,6 +219,9 @@ class PostgresRepository:
         return FetchState.model_validate_json(row[0]) if row else None
 
     def bootstrap_fetch_states(self, refresh_seconds: int) -> None:
+        pattern = (
+            r"^https://(?:" + "|".join(re.escape(host) for host in sorted(ALLOWED_HOSTS)) + r")/"
+        )
         # Existing installations also revalidate older articles no longer in RSS.
         # Metadata only; raw article HTML is never duplicated in this cache.
         with psycopg.connect(self._dsn) as c:
@@ -59,13 +229,25 @@ class PostgresRepository:
                 "WITH latest AS (SELECT DISTINCT ON (payload #>> '{source,url}') source_id, "
                 "payload #>> '{source,url}' AS url, (payload #>> '{source,published_at}')::timestamptz AS published, "
                 "coalesce((payload #>> '{source,fetched_at}')::timestamptz,now()-make_interval(secs=>%s)) AS fetched "
-                "FROM recommendations.articles WHERE payload #>> '{source,url}' ~ '^https://(www\\.)?(cbr\\.ru|interfax\\.ru)/' "
+                "FROM recommendations.articles WHERE payload #>> '{source,url}' ~ %s "
                 "AND payload #> '{source,pdf}' IS NULL "
                 "ORDER BY payload #>> '{source,url}', (payload #>> '{source,fetched_at}')::timestamptz DESC NULLS LAST) "
                 "INSERT INTO recommendations.fetch_states SELECT url,'article',fetched+make_interval(secs=>%s), "
                 "jsonb_build_object('url',url,'kind','article','checked_at',fetched,'next_check_at',fetched+make_interval(secs=>%s), "
                 "'source_id',source_id,'published_at',published) FROM latest ON CONFLICT (url) DO NOTHING",
-                (refresh_seconds, refresh_seconds, refresh_seconds),
+                (refresh_seconds, pattern, refresh_seconds, refresh_seconds),
+            )
+            retail_pattern = (
+                r"^https://(?:"
+                + "|".join(re.escape(h) for h in PUBLISHERS["retail"].hosts)
+                + r")/news/"
+            )
+            c.execute(
+                "UPDATE recommendations.fetch_states SET next_check_at=least(next_check_at,now()), "
+                "payload=jsonb_set(payload,'{next_check_at}',to_jsonb(least(next_check_at,now()))) "
+                "WHERE kind='article' AND url ~ %s AND coalesce(payload->>'parser_version','')<>%s "
+                "AND payload->>'error_code' IS NULL",
+                (retail_pattern, RETAIL_PARSER_VERSION),
             )
 
     def save_fetch_state(self, state: FetchState) -> None:

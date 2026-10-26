@@ -7,6 +7,7 @@ import psycopg
 from recommendations.article_recommendations import ArticleRecommendationService
 from recommendations.collection_models import FetchState
 from recommendations.diagnostics import pipeline_status
+from recommendations.impact import assess_company_article
 from recommendations.pipeline import (
     PIPELINE_LOCK,
     PipelineReport,
@@ -21,6 +22,31 @@ from recommendations.tests.conftest import NOW, article, company
 from recommendations.tests.test_article_service import TopicEncoder
 
 pytest_plugins = ["recommendations.tests.test_postgres"]
+
+
+def test_personal_impact_cache_survives_restart_and_separates_profiles(
+    postgres: PostgresRepository,
+) -> None:
+    source = article("Банк России повысил ключевую ставку до 15%.")
+    source = source.model_copy(
+        update={
+            "source": source.source.model_copy(
+                update={"title": "Банк России повысил ключевую ставку до 15%."}
+            )
+        }
+    )
+    postgres.save_article(source)
+    first = assess_company_article(company().profile, source.source, postgres)
+    assert first.kind == "risk"
+    restarted = PostgresRepository(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert restarted.get_assessment(first.key) == first
+    assert restarted.get_article_features(source.source.source_id) is not None
+    assert assess_company_article(company().profile, source.source, restarted) == first
+    changed = company(CL_PRODUCT_LOA_MARK="0.0", CL_PRODUCT_DEP_MARK="1.0").profile
+    second = assess_company_article(changed, source.source, restarted)
+    assert second.kind == "opportunity" and second.key != first.key
+    restarted.initialize()
+    assert restarted.get_assessment(first.key) == first
 
 
 def test_postgres_backlog_preparation_repeat_and_source_context(
@@ -110,3 +136,39 @@ def test_fetch_metadata_and_diagnostics_survive_repository_restart(
         c.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK,))
         assert pipeline_status(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]).worker_active
         c.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK,))
+
+
+def test_retail_articles_bootstrap_incremental_revalidation(postgres: PostgresRepository) -> None:
+    item = article("Новое отраслевое правило.", url="https://www.retail.ru/news/example-26/")
+    postgres.save_article(item)
+    postgres.bootstrap_fetch_states(21600)
+    assert item.source.url
+    state = postgres.get_fetch_state(item.source.url)
+    assert state is not None and state.source_id == item.source.source_id
+
+
+def test_parser_upgrade_marks_only_stale_retail_metadata_due(postgres: PostgresRepository) -> None:
+    from recommendations.news import RETAIL_PARSER_VERSION
+
+    stamp = datetime.now(UTC)
+    item = article("Текст статьи.", url="https://www.retail.ru/news/versioned/")
+    postgres.save_article(item)
+    old = FetchState(
+        url=item.source.url or "",
+        kind="article",
+        checked_at=stamp,
+        next_check_at=stamp + timedelta(hours=6),
+        source_id=item.source.source_id,
+    )
+    postgres.save_fetch_state(old)
+    postgres.bootstrap_fetch_states(21600)
+    due = postgres.get_fetch_state(old.url)
+    assert due is not None and due.next_check_at < old.next_check_at
+    current = old.model_copy(update={"parser_version": RETAIL_PARSER_VERSION})
+    postgres.save_fetch_state(current)
+    postgres.bootstrap_fetch_states(21600)
+    assert postgres.get_fetch_state(old.url) == current
+    failed = old.model_copy(update={"error_code": "HTTPStatusError", "failures": 1})
+    postgres.save_fetch_state(failed)
+    postgres.bootstrap_fetch_states(21600)
+    assert postgres.get_fetch_state(old.url) == failed
