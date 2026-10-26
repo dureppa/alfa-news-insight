@@ -17,6 +17,29 @@ project-check: lint typecheck test-backend test-agent test-recommendations test-
 # То же, что project-check
 check: project-check
 
+# Подготовить закреплённые зависимости; .env не перезаписывается.
+setup:
+    python3.12 ops/devtools.py setup
+
+# Проверить инструменты, зависимости и Docker.
+doctor:
+    python3.12 ops/devtools.py doctor
+
+# API и Vite; Ctrl-C останавливает оба процесса.
+dev:
+    .venv/bin/python ops/devtools.py dev
+
+# PostgreSQL отдельного worktree, динамический loopback-порт, только *_test БД.
+test-db-up:
+    .venv/bin/python ops/devtools.py test-db-up
+
+test-db-down:
+    .venv/bin/python ops/devtools.py test-db-down
+
+# Полный прогон с реальными SQL-хранилищами и backup/restore.
+project-check-sql:
+    .venv/bin/python ops/devtools.py check-sql
+
 # Ruff и ESLint: стиль и импорты. Ruff format и Prettier: оформление.
 lint:
     .venv/bin/ruff check .
