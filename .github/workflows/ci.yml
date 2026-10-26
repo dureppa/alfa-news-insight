@@ -1,0 +1,130 @@
+name: Repository CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      base: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - id: base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
+          if [[ "$base" =~ ^0+$ ]]; then base=HEAD^; fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - id: classify
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: python3 ops/ci.py classify --base "$BASE"
+
+  documentation:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: python3 ops/ci.py docs --base "$BASE"
+
+  project:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.13.4"
+          enable-cache: true
+          cache-dependency-glob: pdf_ingestion/uv.lock
+      - name: Install locked dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r backend/requirements.lock
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          npm --prefix frontend ci
+          uv sync --frozen --project pdf_ingestion
+      - name: Full checks with PostgreSQL and backup/restore
+        run: |
+          mkdir -p test-results
+          set -o pipefail
+          just project-check-sql 2>&1 | tee test-results/project-check.log
+          python ops/ci.py sql-reports
+      - name: Database logs
+        if: failure()
+        run: |
+          mkdir -p test-results
+          project="$(docker ps -a --filter name=alfa-check --format '{{.Names}}' | head -1)"
+          if [[ -n "$project" ]]; then docker logs "$project" > test-results/postgres.log 2>&1; fi
+      - name: Stop disposable databases
+        if: always()
+        run: .venv/bin/python ops/devtools.py test-db-down
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: project-check-results
+          path: test-results/
+          retention-days: 14
+
+  containers:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: docker build --tag alfa-backend:ci --file backend/Dockerfile .
+      - run: docker build --tag alfa-frontend:ci frontend
+
+  repository-check:
+    name: repository-check
+    needs: [changes, documentation, project, containers]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCUMENTATION: ${{ needs.documentation.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          PROJECT: ${{ needs.project.result }}
+          CONTAINERS: ${{ needs.containers.result }}
+        run: |
+          [[ "$CHANGES" == success && "$DOCUMENTATION" == success ]]
+          if [[ "$DOCS_ONLY" != true ]]; then
+            [[ "$PROJECT" == success && "$CONTAINERS" == success ]]
+          fi

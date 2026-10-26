@@ -533,6 +533,11 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+GitHub Actions запускает проверки PR и `main`: итоговый статус `repository-check`
+объединяет документацию, полный `project-check` с PostgreSQL и сборку двух образов.
+Для изменений только Markdown выполняются проверки diff и локальных ссылок.
+JUnit и журнал прогона сохраняются в артефактах Actions на 14 дней.
+
 Подготовка окружения разработчика: `just setup`, диагностика: `just doctor`,
 API и Vite: `just dev`. Команды не читают и не перезаписывают рабочий `.env`.
 Полный прогон с отдельной PostgreSQL и backup/restore: `just project-check-sql`.

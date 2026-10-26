@@ -17,6 +17,14 @@ just project-check
 `frontend` через `npm ci`, программа `just` и `uv` для окружения PDF.
 Команда прекращает работу на первом неуспешном рецепте.
 
+GitHub Actions (`.github/workflows/ci.yml`) запускает `just project-check-sql`
+и отдельно собирает оба Docker-образа. Итоговый статус — `repository-check`.
+Python-наборы и Vitest записывают JUnit в `test-results/`; полный журнал включает
+PDF unittest. CI отклоняет неожиданные пропуски в Python-отчётах; разрешён только
+явный тест реальных локальных весов E5. Артефакты сохраняются на 14 дней.
+Для изменений только Markdown применяется исключение документации: diff и
+существование относительных ссылок, без полного запуска и Docker-сборки.
+
 | Рецепт | Проверка |
 | --- | --- |
 | `lint` | Ruff check и format, ESLint, Prettier |
