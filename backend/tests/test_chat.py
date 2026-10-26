@@ -62,7 +62,7 @@ def chat_setup(client, monkeypatch, tmp_path):
     calls = []
     reply = {
         "answer": "Условия зависят от договора.\nНужны дополнительные сведения.",
-        "citations": [{"source_id": "s1", "quote": "Условия договора неизвестны."}],
+        "citation_ids": ["s1"],
     }
 
     def handle(request):
@@ -71,6 +71,9 @@ def chat_setup(client, monkeypatch, tmp_path):
         assert payload["stream"] is True
         assert payload["n"] == 1 and "tools" not in payload
         assert payload["stream_options"] == {"include_usage": True}
+        schema = json.loads(payload["messages"][0]["content"].split("JSON Schema:\n", 1)[1])
+        assert schema["properties"]["citation_ids"]["items"]["type"] == "string"
+        assert "citations" not in schema["properties"]
         return httpx2.Response(
             200,
             headers={"Content-Type": "text/event-stream"},
@@ -113,7 +116,10 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
     assert len(deltas) > 2 and "".join(deltas) == reply["answer"]
     turn = frames[-1]["turn"]
     assert turn["status"] == "completed"
-    assert turn["evidence"][0]["quote"] == "Условия договора неизвестны."
+    assert (
+        turn["evidence"][0]["quote"]
+        == "Стоимость финансирования может измениться. Условия договора неизвестны."
+    )
     assert turn["evidence"][0]["originalUrl"] == "https://www.interfax.ru/business/123#details"
     assert client.get("/api/insights/scoped/chat").json()["turns"] == [turn]
     assert events(send(client))[-1]["turn"] == turn
@@ -125,7 +131,7 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert len(records) == 1 and records[0].prompt_version == "insight-chat-2"
+    assert len(records) == 1 and records[0].prompt_version == "insight-chat-3"
     assert records[0].total_tokens == 16
 
 
@@ -184,16 +190,17 @@ def test_disabled_chat_keeps_history_and_never_calls_model(client, chat_setup, m
     assert calls == []
 
 
-def test_invalid_citation_is_failed_and_requires_explicit_retry(client, chat_setup, caplog):
+def test_unknown_citation_id_is_failed_and_requires_explicit_retry(client, chat_setup, caplog):
     calls, reply, _, _ = chat_setup
-    reply["citations"][0]["quote"] = "Выдуманная цитата."
+    reply["citation_ids"] = ["unknown-source"]
     first = events(send(client))[-1]
     assert first["type"] == "error" and first["turn"]["status"] == "failed"
     assert first["turn"]["evidence"] == []
     assert "stage=citations category=ModelOutputError" in caplog.text
-    assert "Выдуманная цитата" not in caplog.text
+    assert "unknown-source" not in caplog.text
+    assert "проверить источники" in first["turn"]["error"]
     assert events(send(client))[-1]["type"] == "error" and len(calls) == 1
-    reply["citations"][0]["quote"] = "Условия договора неизвестны."
+    reply["citation_ids"] = ["s1"]
     assert events(send(client, retry=True))[-1]["type"] == "done"
     assert len(calls) == 2
     assert len(client.get("/api/insights/scoped/chat").json()["turns"]) == 1
@@ -282,7 +289,7 @@ def test_stop_and_disconnect_cancel_generation_and_preserve_partial_answer(monke
 
 def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_setup):
     calls, reply, _, directory = chat_setup
-    reply["citations"][0]["source_id"] = "g1"
+    reply["citation_ids"] = ["g1"]
     reply["answer"] = (
         "1. Условия финансирования требуют уточнения.\n2. Проверьте действующий договор."
     )
@@ -320,7 +327,7 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert records[0].prompt_version == "group-chat-1"
+    assert records[0].prompt_version == "group-chat-2"
     original_revision = history["contextId"]
     client.put(
         f"/api/groups/{group_id}", json={"name": "Рабочие новости", "purpose": "Другая задача"}
@@ -434,3 +441,64 @@ def test_historical_chat_hides_private_evidence_without_rewriting_storage(
     assert replay["type"] == "done" and replay["turn"] == history[0]
     assert calls == []
     assert chat_store.get(access.scope, "legacy").model_dump_json() == original
+
+
+def test_consecutive_messages_finish_without_generated_quote_validation_failures(
+    client, chat_setup
+):
+    calls, reply, _, _ = chat_setup
+    # Wording in the answer need not copy a source sentence; the source quotation is server-owned.
+    reply["answer"] = "Стоимость может меняться; сначала уточните условия договора."
+    reply["citation_ids"] = ["s1", "s1"]
+    for index in range(3):
+        result = send(client, key=f"round-{index}", message=f"Уточнение {index}")
+        frames = events(result)
+        assert frames[-1]["type"] == "done"
+        assert not any(frame["type"] == "error" for frame in frames)
+        turn = frames[-1]["turn"]
+        assert turn["status"] == "completed" and turn["error"] is None
+        assert turn["answer"] == reply["answer"]
+        assert len(turn["evidence"]) == 1
+        assert turn["evidence"][0]["quote"] == calls[index]["context"]["sources"][0]["text"]
+        assert len(calls[index]["history"]) == index * 2
+    history = client.get("/api/insights/scoped/chat").json()["turns"]
+    assert len(history) == 3 and all(turn["status"] == "completed" for turn in history)
+    assert len(calls) == 3  # One model call per user message; no hidden repair/retry calls.
+
+
+def test_long_public_sources_are_bounded_exact_passages_and_resolve_by_id():
+    from backend.chat import ChatReply, citation_passages, reply_evidence
+
+    raw = "\n\n".join(
+        f"Период {year}: ставка 13,06%, объём 102 трлн руб. Условия действуют только по договору. "
+        * 12
+        for year in range(2020, 2026)
+    )
+    pieces = list(citation_passages(raw))
+    assert len(pieces) > 4 and all(0 < len(piece) <= 1000 and piece in raw for piece in pieces)
+    assert "".join("".join(piece.split()) for piece in pieces) == "".join(raw.split())
+    card = Insight(
+        id="news:long",
+        fields=(),
+        followups=(),
+        sections=(Section(id="whatHappened", body="Ставки и объёмы кредитования."),),
+    )
+    access = ChatAccess(
+        scope=ChatScope(profile_id="owner", direction_id="finance", insight_id=card.id),
+        insight=card,
+        company_id=None,
+        analysis_ready=False,
+    )
+    doc = SourceDocument(
+        id=card.id, title="Обзор", excerpt=raw, original_url="https://cbr.ru/news/test"
+    )
+    prepared = prepare_chat(
+        access, ChatSendIn(client_message_id="long", message="Что означает объём?"), lambda _: doc
+    )
+    assert len(prepared.context.sources) <= 32
+    source = prepared.context.sources[-1]
+    result = reply_evidence(
+        ChatReply(answer="Проверьте период и условия.", citation_ids=(source.id,)), prepared
+    )
+    assert len(result) == 1 and result[0].quote == source.text and result[0].quote in raw
+    assert result[0].original_url == doc.original_url
