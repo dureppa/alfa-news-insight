@@ -37,7 +37,7 @@ def test_configured_gateway_timeout_reaches_the_actual_controller(
         context: AgentContext, model: AnalysisModel, tools: BankTools, *, limits: RunLimits
     ) -> RunResult:
         assert limits.call_timeout_seconds == 75 and limits.run_timeout_seconds == 405
-        assert limits.max_model_calls == 5
+        assert limits.max_model_calls == 6
         return await run_agent(context, model, tools, limits=limits)
 
     def handle(request: httpx2.Request) -> httpx2.Response:

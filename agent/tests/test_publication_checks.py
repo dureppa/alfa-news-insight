@@ -69,7 +69,12 @@ def test_programmatic_gate_cannot_be_overridden_by_a_model_finalize() -> None:
             return draft
 
         async def verify(
-            self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
+            self,
+            context: AgentContext,
+            draft: AnalysisDraft,
+            grounding: GroundingReport,
+            *,
+            retry_after_truncation: bool = False,
         ) -> ReviewResult:
             return ReviewResult.model_validate(
                 {"decision": {"action": "finalize", "reason": "Incorrect scripted approval"}}
