@@ -199,7 +199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except AuthenticationError:
         print(
-            "Шлюз отклонил ключ (HTTP 401). Проверьте ключ команды в .env и его активацию у организаторов.",
+            "Сервис моделей отклонил доступ (HTTP 401). Проверьте настройки шлюза и его подключение к провайдеру.",
             file=sys.stderr,
         )
         return 1

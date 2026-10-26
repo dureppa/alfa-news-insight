@@ -2886,7 +2886,9 @@ it("shows the agent citation next to its conclusion and keeps the saved source a
   const conclusion = (await screen.findByRole("heading", { name: "Возможное влияние" })).closest(
     "article",
   )!;
-  expect(within(conclusion).getByText(quote).tagName).toBe("BLOCKQUOTE");
+  expect(within(conclusion).queryByText(quote)).not.toBeInTheDocument();
+  await actor.click(within(conclusion).getByText(copy.sourceShowEvidence));
+  expect((await within(conclusion).findByText(quote)).tagName).toBe("BLOCKQUOTE");
   expect(within(conclusion).getByRole("link", { name: "Источник: Интерфакс" })).toHaveAttribute(
     "target",
     "_blank",

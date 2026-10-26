@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -15,10 +16,12 @@ from pydantic import Field, ValidationError
 
 from agent.contracts import AgentModel, NonBlank
 from agent.explanation import normalize_selection
+from agent.failures import model_failure_code
 from agent.gateway import LangChainGatewayModel
 from agent.ports import ModelOutputError
 from agent.settings import GatewaySettings
 from backend.agent_bridge import agent_enabled
+from backend.agent_errors import model_failure_message
 from backend.chat_copy import public_chat_prefix, public_chat_text
 from backend.chat_store import ChatStatus, chat_store
 from backend.models import (
@@ -36,8 +39,8 @@ from backend.partial_json import streaming_top_level_string
 from backend.source_links import publication_name
 
 logger = logging.getLogger(__name__)
-PROMPT_VERSION = "insight-chat-5"
-GROUP_PROMPT_VERSION = "group-chat-4"
+PROMPT_VERSION = "insight-chat-6"
+GROUP_PROMPT_VERSION = "group-chat-5"
 MAX_MATERIALS = 32
 PROMPT = """Ты помощник в чате по конкретному разбору новости для бизнеса. Отвечай по-русски,
 ясно и кратко. По умолчанию — 3–5 коротких предложений в 1–2 небольших абзацах,
@@ -74,7 +77,12 @@ analysis_note описывает доступность персональног
 Каждый text — готовый дословный фрагмент: выбирай только фрагменты, поддерживающие ответ.
 Не переписывай цитаты и не генерируй source_id или quote: сервер подставит исходный
 текст и ссылки сам. Если подходящих оснований нет, citation_ids=[].
-Не сочиняй URL и не вставляй ссылки в answer.
+В answer не вставляй длинные цитаты: дословные основания открываются отдельно.
+Ссылку на основание ставь рядом с поддерживаемым утверждением как [1], [2] и т. д.:
+номер означает позицию в твоём итоговом citation_ids, начиная с 1, а не номер id в context.sources.
+Например, citation_ids=["s3", "s1"] означает [1] для s3 и [2] для s1.
+Не повторяй ID в citation_ids. Если источников нет, не ставь маркеры.
+Не сочиняй URL и не вставляй ссылки в answer, кроме этих числовых маркеров.
 Сначала пиши поле answer, затем citation_ids. Верни JSON по схеме. Ответ — вывод модели,
 а не официальная позиция банка. Не запускай новый полный разбор новости."""
 
@@ -322,6 +330,9 @@ def reply_evidence(reply: ChatReply, prepared: PreparedChat) -> tuple[Evidence, 
             raise ModelOutputError("Chat citation ID is not in the supplied source catalogue")
         material, item = source
         result.append(item.model_copy(update={"quote": material.text}))
+    for reference in re.finditer(r"\[(\d+)\]", reply.answer):
+        if not 1 <= int(reference[1]) <= len(result):
+            raise ModelOutputError("Answer references an unavailable citation")
     return tuple(result)
 
 
@@ -387,9 +398,10 @@ async def chat_events(
 
     async def produce() -> None:
         nonlocal answer
-        stage = "gateway"
+        stage = "configuration"
         try:
             settings = GatewaySettings.from_env()
+            stage = "gateway"
             history = chat_history_lines(await asyncio.to_thread(chat_store.history, access.scope))
             data: dict[str, object] = {
                 "context": prepared.context.model_dump(mode="json", exclude={"analysis_ready"})
@@ -457,7 +469,10 @@ async def chat_events(
                 message=(
                     "Не удалось проверить источники ответа. Можно повторить запрос."
                     if stage == "citations"
-                    else "Не удалось завершить ответ. Можно повторить запрос."
+                    else "Сервис моделей не настроен. Обратитесь к администратору сервиса."
+                    if stage == "configuration"
+                    else model_failure_message(model_failure_code(exc))
+                    or "Не удалось завершить ответ. Можно повторить запрос."
                 ),
             )
             await queue.put(ChatEvent(type="error", turn=saved))
@@ -527,6 +542,13 @@ GROUP_PROMPT = (
 и пользовательская заметка. Заметки — мнение пользователя, не подтверждённые факты.
 Наличие нескольких похожих новостей не подтверждает независимость источников.
 Объединяй повторы и выделяй общий смысл. Условия и неопределённость сохраняй.
+Объясняй, что новости вместе означают для компании или задачи группы, используя
+только известные признаки и готовые разборы. Не выводи персональную связь из названия группы.
+Если темы независимы, раздели их на отдельные пункты и не выдумывай общий тренд.
+Отделяй наблюдаемое изменение от условного последствия и действия для проверки.
+Каждый содержательный пункт снабди маркером [1] или [2] для поддерживающего источника
+из итогового citation_ids. Один источник может поддерживать несколько пунктов.
+Не добавляй отдельный пересказ источников после сводки: ссылки и основания покажет интерфейс.
 Сначала самое важное, без вступления и пересказа каждой статьи. Не используй формулировки
 про совещание. Если covered_news < total_news или есть available=false, кратко обозначь
 неполный охват. Не утверждай, что прочитал материалы, текста которых нет.

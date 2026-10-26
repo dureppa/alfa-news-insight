@@ -177,3 +177,50 @@ def test_live_draft_and_saved_card_share_checks(archived_hypotheses: dict[str, H
         ),
     )
     assert sections_from_draft(context, draft)["checkNext"] == hypothesis_checks((item,))
+
+
+@pytest.mark.parametrize(
+    "mechanism, gaps, expected",
+    [
+        (
+            "Налоговые изменения могут затронуть обязательства компании.",
+            (
+                "налоговый режим компании",
+                "вид деятельности и операции",
+                "статус поправок и дата вступления",
+            ),
+            ("налоговый режим", "какие операции", "предложение от принятой нормы"),
+        ),
+        (
+            "Рост онлайн-продаж может изменить структуру спроса.",
+            ("доля онлайн-продаж", "структура продаж", "динамика собственных продаж"),
+            ("долю продаж", "структурой продаж", "сопоставимый период"),
+        ),
+        (
+            "Изменение маршрута может затронуть сроки импортных поставок.",
+            ("страны и контрагенты", "маршруты и сроки поставок", "таможенные разрешения"),
+            ("есть ли у компании поставки", "маршруты, сроки и стоимость", "таможенные процедуры"),
+        ),
+    ],
+)
+def test_new_topics_produce_actions_only_for_explicit_unknowns(
+    mechanism: str, gaps: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    item = hypothesis(*gaps, mechanism=mechanism)
+    before = item.model_dump_json()
+    result = hypothesis_checks((item,))
+    assert result is not None and len(result.splitlines()) == 3
+    assert all(text in result for text in expected)
+    assert item.model_dump_json() == before
+    assert hypothesis_checks((hypothesis(mechanism=mechanism),)) is None
+    assert (
+        hypothesis_checks((hypothesis("profile_as_of", "unknown_code", mechanism=mechanism),))
+        is None
+    )
+
+
+def test_tax_and_sales_gaps_do_not_create_actions_for_an_unrelated_mechanism() -> None:
+    item = hypothesis(
+        "налоговый режим", "доля онлайн-продаж", "маршруты", mechanism="Условия размещения средств."
+    )
+    assert hypothesis_checks((item,)) is None

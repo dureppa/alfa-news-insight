@@ -10,8 +10,10 @@ from pydantic import ValidationError
 
 from agent.contracts import AgentContext, AudienceRole
 from agent.explanation import ExplanationRequest
+from agent.failures import model_failure_code
 from agent.gateway import LangChainGatewayModel
 from agent.settings import GatewaySettings
+from backend.agent_errors import model_failure_message
 from backend.database import database_url
 from backend.feed import as_role
 from backend.stubs import explain_fragment
@@ -58,8 +60,9 @@ def explain_selection(request: ExplanationRequest) -> str:
         return explain_fragment(request.fragment)
     try:
         return asyncio.run(explain_block(request))
-    except (OSError, RuntimeError, TimeoutError, ValidationError, ValueError, OpenAIError):
+    except (OSError, RuntimeError, TimeoutError, ValidationError, ValueError, OpenAIError) as error:
         logger.warning("[EXPLAIN] explanation unavailable; no retry")
         raise ExplanationUnavailableError(
-            "Не удалось получить объяснение. Попробуйте позже."
+            model_failure_message(model_failure_code(error))
+            or "Не удалось получить объяснение. Попробуйте позже."
         ) from None
