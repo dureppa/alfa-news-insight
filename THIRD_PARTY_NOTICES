@@ -94,6 +94,7 @@
 - react-router-dom
 - @alfalab/core-components 50.35.1 (MIT, https://github.com/core-ds/core-components) — кнопки, поле, сумма, вкладки и корпоративная тема.
 - @alfalab/icons-glyph — иконки интерфейса; точная версия и версии вложенных пакетов — в `frontend/package-lock.json`.
+- @alfalab/icons-logotype 2.37.3 (MIT, https://github.com/core-ds/ui-primitives) — векторный знак Альфа-Банка в шапке аналитики. Уже входил в дерево Core Components, теперь указан как прямая зависимость.
 
 Сборка, тесты и проверки стиля:
 
