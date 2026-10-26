@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, fetchCompanies, fetchOptions } from "../api";
 import { WelcomeBackdrop, WelcomeTicker, WelcomeVisual } from "../components/WelcomeVisual";
+import { WelcomeTeam } from "../components/WelcomeTeam";
 import { companyChoiceLabel, companyTitle } from "../companyName";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
@@ -149,7 +150,13 @@ export function WelcomePage() {
           <p className="welcome-badge">{copy.welcomeBadge}</p>
           <h1 id="welcome-title">{copy.welcomeTitle}</h1>
           <p className="lede">{copy.welcomeLede}</p>
-          <p className="welcome-hackathon">{copy.welcomeHackathon}</p>
+          <p className="welcome-hackathon">
+            {copy.welcomeHackathon}{" "}
+            <a className="welcome-team-link" href="#team">
+              {copy.welcomeTeamLink}
+              <span aria-hidden="true"> ↘</span>
+            </a>
+          </p>
           <Button type="button" view="primary" size={48} onClick={onStart}>
             {copy.welcomeStart}
           </Button>
@@ -208,6 +215,7 @@ export function WelcomePage() {
           </Button>
         </form>
       </section>
+      <WelcomeTeam />
     </div>
   );
 }
