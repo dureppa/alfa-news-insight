@@ -20,6 +20,7 @@ class FetchState(AgentModel):
     kind: FetchKind
     checked_at: AwareDatetime
     next_check_at: AwareDatetime
+    parser_version: str | None = None
     etag: str | None = None
     last_modified: str | None = None
     source_id: str | None = None

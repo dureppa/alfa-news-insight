@@ -4,7 +4,13 @@ import re
 from datetime import datetime
 
 from agent.contracts import AgentModel, AudienceRole
-from recommendations.article_filters import activity_text, facet_strength, normalized
+from recommendations.article_filters import (
+    FILTER_VERSION,
+    activity_text,
+    facet_strength,
+    is_roundup,
+    normalized,
+)
 from recommendations.article_models import PreparedArticle, RankedArticle
 from recommendations.article_ordering import order_articles
 from recommendations.article_recommendations import (
@@ -17,7 +23,7 @@ from recommendations.lexical import HYBRID_LEXICAL_VERSION, BM25Search
 from recommendations.models import CompanyRecord
 from recommendations.semantic import SemanticSearch
 
-HYBRID_VERSION = "article-hybrid-rrf-v1:" + HYBRID_LEXICAL_VERSION
+HYBRID_VERSION = "article-hybrid-rrf-v1:" + HYBRID_LEXICAL_VERSION + ":" + FILTER_VERSION
 RETRIEVER_LIMIT = 40
 CANDIDATE_LIMIT = 30
 RRF_K = 60
@@ -33,6 +39,8 @@ class HybridCandidate(AgentModel):
 def outside_company_scope(company: CompanyRecord, item: PreparedArticle) -> bool:
     """Only explicit audience mismatches; a country mention alone is not jurisdiction."""
     source = item.article.source
+    if is_roundup(source.title):
+        return True
     focus = normalized(source.title + " " + item.card.preview)
     activity = normalized(activity_text(company))
     # A leasing company is not a bank, broker or confirmed securities investor.

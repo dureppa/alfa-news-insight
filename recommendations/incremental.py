@@ -20,6 +20,7 @@ from recommendations.models import Article
 from recommendations.news import (
     FEEDS,
     MAX_BYTES,
+    RETAIL_PARSER_VERSION,
     NewsCollector,
     canonical_url,
     parse_article,
@@ -222,12 +223,14 @@ class IncrementalCollector(NewsCollector):
                 next_check_at=self.now,
                 published_at=entry.published_at,
             )
-        if previous and previous.next_check_at > self.now:
+        parser_version = RETAIL_PARSER_VERSION if publisher_entry("retail", url) else None
+        needs_reparse = previous.parser_version != parser_version
+        if previous.next_check_at > self.now and (not needs_reparse or previous.error_code):
             self._count(skipped_recent=1)
             return None
         self._count(article_requests=1)
         try:
-            response = await self.fetch_conditional(url, previous)
+            response = await self.fetch_conditional(url, None if needs_reparse else previous)
             if (
                 response.not_modified
                 and await asyncio.to_thread(self.repository.latest_article_reference, url) is None
@@ -255,6 +258,7 @@ class IncrementalCollector(NewsCollector):
             published = entry.published_at or (previous.published_at if previous else None)
             article = parse_article(response.body.decode("utf-8-sig"), url, published, self.now)
             self.pending[article.source.source_id] = FetchState(
+                parser_version=parser_version,
                 url=url,
                 kind="article",
                 checked_at=self.now,

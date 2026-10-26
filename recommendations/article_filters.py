@@ -5,7 +5,7 @@ import re
 from recommendations.article_models import ArticleQuery
 from recommendations.models import CompanyRecord
 
-FILTER_VERSION = "facet-anchors-v3-business-channels"
+FILTER_VERSION = "facet-anchors-v4-source-topic-scope"
 FINANCING = r"ключев\w*\s+ставк|ставк\w*.{0,100}кредит|кредит\w*.{0,100}ставк|лизинг|денежно.кредитн|\bдкп\b|стоимост\w*.{0,60}заимств"
 DEPOSITS = r"депозит|вклад|\bссв\b|ключев\w*\s+ставк|денежно.кредитн|\bдкп\b"
 SECTOR_ANCHORS = {
@@ -68,8 +68,16 @@ def activity_text(company: CompanyRecord) -> str:
     )
 
 
+def is_roundup(text: str) -> bool:
+    return bool(
+        re.match(r"дайджест\b|главное за\b|итоги недели\b|обзор новостей\b", normalized(text))
+    )
+
+
 def outside_scope(company: CompanyRecord, label: str, focus: str) -> bool:
     """Conservative source-scope heuristics, not a geographic or legal classifier."""
+    if is_roundup(focus):
+        return True
     foreign = re.search(
         r"\bсша\b|американ|европ|\bес\b|\bкнр\b|кита[йяею]|казахстан|армени|сири|великобрит|германи|франци|азербайджан|финлянд|узбекистан|таджикистан|япони|индии|индия|канад|австрали",
         focus,
@@ -96,9 +104,12 @@ def outside_scope(company: CompanyRecord, label: str, focus: str) -> bool:
     ):
         return True
     return bool(
-        company.sector in {"retail", "wholesale"}
-        and re.search(r"налог\w*.{0,60}маркетплейс", focus)
-        and not re.search(r"продавц|поставщик|селлер", focus)
+        not re.search(r"маркетплейс", normalized(activity_text(company)))
+        and re.search(r"налог\w*.{0,80}маркетплейс|маркетплейс\w*.{0,80}налог", focus)
+        and not (
+            company.sector in {"retail", "wholesale"}
+            and re.search(r"продавц|поставщик|селлер", focus)
+        )
     )
 
 
@@ -167,6 +178,8 @@ def facet_strength(
             else 0
         )
     if query.label == "зарплатные расходы":
+        if re.match(r"рубль\b|доллар\b|юань\b|индекс\w*\b|нефть\b", focus):
+            return 0
         payroll = r"\bмрот\b|минимальн\w*.{0,35}оплат\w*\s+труд|\bндфл\b|страхов\w*\s+взнос|зарплатн\w*\s+проект|правил\w*.{0,45}выплат\w*.{0,20}зарплат"
         if re.search(payroll, focus):
             return 2
@@ -225,6 +238,26 @@ def facet_strength(
             return min(1, facet_strength(company, activity_query, text, focus=focus))
         return 0
     activity = activity_text(company)
+    if re.search(r"ресторан|общественн\w*\s+питани", normalized(activity)) or (
+        company.okved or ""
+    ).startswith("56."):
+        # Groceries, hotel stays and parcel delivery do not establish food-service relevance.
+        # Shared words such as "продукты питания" must not become a specific match.
+        direct = re.search(
+            r"ресторан|общепит|\bкафе\b|кафетер|столов\w*|кейтеринг|доставк\w*.{0,35}(?:блюд|готов\w*\s+ед|питани)|(?:блюд|готов\w*\s+ед).{0,35}доставк",
+            focus,
+        )
+        if direct:
+            private_metrics = re.match(
+                r"(?:за\s+\d+\s+месяцев\s+)?(?:оборот|выручк\w*|прибыл\w*|продаж\w*).*?(?:сервис|компани|сети)",
+                focus,
+            )
+            return 0 if private_metrics else 3
+        return (
+            1
+            if re.search(r"готов\w*\s+ед", focus) and re.search(r"спрос|рынок|продаж|расход", focus)
+            else 0
+        )
     words = re.findall(r"[а-яё]+", normalized(activity).split("кроме", 1)[0])
     specific = {word[:6] for word in words if len(word) >= 5 and word not in GENERIC_ACTIVITY}
     # Short inflected nouns otherwise disappear from the activity anchors.

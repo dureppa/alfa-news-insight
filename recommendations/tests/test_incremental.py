@@ -283,3 +283,50 @@ def test_conditional_redirect_rejects_foreign_hosts_and_unconditional_304() -> N
                     ).fetch_conditional(URL)
 
     asyncio.run(scenario())
+
+
+def test_retail_parser_upgrade_fetches_full_body_once_and_preserves_old_article() -> None:
+    from recommendations.collection_models import FeedEntry
+    from recommendations.news import RETAIL_PARSER_VERSION
+
+    repo = CollectionMemory()
+    url = "https://www.retail.ru/news/reparse/"
+    old = article("Основной текст. Чужая новость про рестораны.", url=url)
+    repo.save_article(old)
+    repo.save_fetch_state(
+        FetchState(
+            url=url,
+            kind="article",
+            checked_at=NOW,
+            next_check_at=NOW + timedelta(hours=6),
+            source_id=old.source.source_id,
+            published_at=NOW,
+            etag='"old"',
+        )
+    )
+    requests = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        assert "if-none-match" not in request.headers
+        return httpx2.Response(
+            200,
+            text='<h1>Заголовок</h1><div class="contain__description-material"><p>Основной текст.</p><h4><a href="/news/other/">Чужая новость про рестораны</a></h4></div>',
+            headers={"etag": '"new"'},
+        )
+
+    async def run() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            collector = IncrementalCollector(client, repo, now=NOW + timedelta(minutes=5))
+            updated = await collector._article(FeedEntry(url=url, published_at=NOW))
+            assert updated is not None and updated.source.source_id != old.source.source_id
+            assert "Чужая новость" not in updated.source.text
+            # Parser metadata is acknowledged only after durable storage.
+            assert repo.get_fetch_state(url).parser_version is None  # type: ignore[union-attr]
+            repo.save_article(updated)
+            await collector.acknowledge(updated)
+            assert repo.get_fetch_state(url).parser_version == RETAIL_PARSER_VERSION  # type: ignore[union-attr]
+            assert await collector._article(FeedEntry(url=url, published_at=NOW)) is None
+
+    asyncio.run(run())
+    assert len(requests) == 1 and len(repo.articles) == 2
