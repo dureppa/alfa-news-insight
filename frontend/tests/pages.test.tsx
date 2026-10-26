@@ -1934,7 +1934,7 @@ describe("pages", () => {
     );
     expect(screen.getByRole("article")).not.toHaveTextContent("Новость в группе");
     await actor.click(screen.getByRole("button", { name: "Закрыть" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
     await actor.click(screen.getByRole("button", { name: "Добавить в группу" }));
     await actor.click((await screen.findAllByRole("button", { name: "Группа 1" }))[0]);
     expect(await screen.findByRole("status")).toHaveTextContent(

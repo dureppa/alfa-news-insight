@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -65,3 +66,33 @@ it.each([undefined, null, -1, 10, 2.5, "3", NaN])(
     expect(profileAvatar(avatarId as number | undefined)).toBe(profileAvatars[0]);
   },
 );
+
+it("centers the visible avatar in a snug black circle without the browser button border", async () => {
+  const file = decodeURIComponent(import.meta.url.slice("file://".length));
+  const frontendDir = file.slice(0, file.lastIndexOf("/tests/"));
+  const stylesheet = document.createElement("style");
+  stylesheet.textContent = readFileSync(`${frontendDir}/src/styles.css`, "utf8");
+  document.head.append(stylesheet);
+  mockProfile(2);
+  const page = render(
+    <MemoryRouter initialEntries={["/home"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  try {
+    const avatar = await screen.findByRole("button", { name: copy.profileMenu });
+    const buttonStyle = getComputedStyle(avatar);
+    const imageStyle = getComputedStyle(within(avatar).getByRole("presentation"));
+    expect(buttonStyle.width).toBe(buttonStyle.height);
+    expect(buttonStyle.borderTopWidth).toBe("0px");
+    expect(buttonStyle.display).toBe("grid");
+    expect(buttonStyle.placeItems).toBe("center");
+    expect(buttonStyle.backgroundColor).toBe("rgb(13, 7, 16)");
+    const scale = Number(imageStyle.transform.match(/scale\(([^)]+)\)/)?.[1]);
+    const disk = Number.parseFloat(buttonStyle.width) * (220 / 256) * scale;
+    expect(Math.abs(disk - Number.parseFloat(buttonStyle.width))).toBeLessThan(1);
+  } finally {
+    page.unmount();
+    stylesheet.remove();
+  }
+});
