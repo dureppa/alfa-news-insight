@@ -21,6 +21,7 @@ from recommendations.article_models import (
 )
 from recommendations.article_ordering import order_articles
 from recommendations.encoder import LocalE5Encoder
+from recommendations.impact import assess_company_article
 from recommendations.models import CompanyRecord
 from recommendations.news import digest
 from recommendations.pagination import (
@@ -450,11 +451,14 @@ class ArticleRecommendationService:
             company_id, source_id, role, as_of=as_of, min_score=min_score
         )
         source = item.article.source
+        company = self._company(company_id)
+        assessment = assess_company_article(company.profile, source)
         quotes = tuple(
             dict.fromkeys(
                 (
                     source.text[item.card.excerpt_start : item.card.excerpt_end],
                     ranked.semantic.matched_text,
+                    *(effect.evidence.quote for effect in assessment.effects),
                 )
             )
         )
@@ -477,7 +481,7 @@ class ArticleRecommendationService:
                 )
             )
         return AgentContext(
-            company=self._company(company_id).profile,
+            company=company.profile,
             event=EventContext(
                 event_id=source_id,
                 facts=tuple(facts),
@@ -487,8 +491,13 @@ class ArticleRecommendationService:
             ),
             audience_role=role,
             relevance_reasons=(
-                "Смысловой кандидат из исходной статьи; бизнес-событие и влияние на компанию ещё не подтверждены.",
+                "Кандидат отобран по известным признакам компании. Тематическое совпадение само по себе не подтверждает персональный эффект.",
                 ranked.company_reason,
+                *(
+                    ("Предварительный условный механизм по правилам: " + assessment.reason,)
+                    if assessment.effects
+                    else ()
+                ),
                 *((ranked.role_reason,) if ranked.role_reason else ()),
             ),
         )

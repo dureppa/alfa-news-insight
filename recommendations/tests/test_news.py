@@ -203,3 +203,16 @@ def test_listing_failure_keeps_available_rss_articles() -> None:
         assert len(items) == 1 and errors == ("interfax: business_listing_unavailable",)
 
     asyncio.run(scenario())
+
+
+def test_retail_inline_related_headings_are_not_event_facts_but_prose_links_survive() -> None:
+    html = """<h1>Продажи сети</h1><div class="contain__description-material">
+    <p>Основной текст о спросе.</p><h5><p>Photo/Shutterstock/Fotodom</p></h5>
+    <h4>Настоящий подзаголовок</h4><p>Ссылка на <a href="/news/report/">исследование</a> в основном тексте.</p>
+    <h4><p><a href="https://www.retail.ru/cases/delivery/">Доставка готовой еды соседней компании</a></p></h4>
+    <h4><p><a href="/news/another/">Налоги для ресторанов: другой материал</a></p></h4></div>"""
+    source = parse_article(html, "https://www.retail.ru/news/main/", NOW, NOW).source
+    assert "Основной текст" in source.text and "Настоящий подзаголовок" in source.text
+    assert "исследование" in source.text
+    assert "Доставка готовой еды" not in source.text and "Налоги для ресторанов" not in source.text
+    assert "Shutterstock" not in source.text

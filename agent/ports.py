@@ -24,7 +24,12 @@ class AnalysisModel(Protocol):
     ) -> AnalysisDraft: ...
 
     async def verify(
-        self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
+        self,
+        context: AgentContext,
+        draft: AnalysisDraft,
+        grounding: GroundingReport,
+        *,
+        retry_after_truncation: bool = False,
     ) -> ReviewResult: ...
 
 
@@ -52,3 +57,7 @@ class ModelBudgetExceededError(RuntimeError):
 
 class ModelOutputError(ValueError):
     """The model returned an unusable structured result, without exposing it."""
+
+
+class ModelTruncatedOutputError(ModelOutputError):
+    """Provider explicitly reported length; partial output must never be accepted."""

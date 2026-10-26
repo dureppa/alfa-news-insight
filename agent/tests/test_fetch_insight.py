@@ -60,7 +60,12 @@ class OfflineBankModel:
         )
 
     async def verify(
-        self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
+        self,
+        context: AgentContext,
+        draft: AnalysisDraft,
+        grounding: GroundingReport,
+        *,
+        retry_after_truncation: bool = False,
     ) -> ReviewResult:
         assert context.audience_role == self.expected_role
         assert grounding.passed

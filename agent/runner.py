@@ -35,7 +35,13 @@ from agent.execution import (
     Stage,
     TraceEvent,
 )
-from agent.ports import AnalysisModel, BankTools, ModelBudgetExceededError, ModelOutputError
+from agent.ports import (
+    AnalysisModel,
+    BankTools,
+    ModelBudgetExceededError,
+    ModelOutputError,
+    ModelTruncatedOutputError,
+)
 from agent.publication_checks import publication_checks
 from agent.verification import decide_after_verify, verify_hypotheses
 
@@ -43,8 +49,9 @@ logger = logging.getLogger(__name__)
 
 
 class _RunError(Exception):
-    def __init__(self, code: ErrorCode) -> None:
+    def __init__(self, code: ErrorCode, *, truncated: bool = False) -> None:
         self.code = code
+        self.truncated = truncated
         super().__init__(code)
 
 
@@ -58,6 +65,7 @@ class _State:
     model_calls: int = 0
     tool_calls: int = 0
     correction_used: bool = False
+    verify_recovery_used: bool = False
     trace: list[TraceEvent] = field(default_factory=list)
 
 
@@ -120,13 +128,7 @@ async def _execute(state: _State, model: AnalysisModel, tools: BankTools) -> Run
             )
         )
         _check_size(state, state.context, draft, grounding)
-        raw_review = await _invoke(
-            state,
-            "VERIFY",
-            "verify",
-            "model",
-            partial(model.verify, state.context, draft, grounding),
-        )
+        raw_review = await _verify(state, model, draft, grounding)
         review = ReviewResult.model_validate(raw_review.model_dump())
         _check_size(state, review)
         decision = decide_after_verify(
@@ -160,6 +162,43 @@ async def _execute(state: _State, model: AnalysisModel, tools: BankTools) -> Run
             feedback=RevisionFeedback(decision=decision, grounding=grounding),
         )
     raise RuntimeError("The verification gate allowed more than one correction")
+
+
+async def _verify(
+    state: _State, model: AnalysisModel, draft: AnalysisDraft, grounding: GroundingReport
+) -> ReviewResult:
+    try:
+        return await _invoke(
+            state,
+            "VERIFY",
+            "verify",
+            "model",
+            partial(model.verify, state.context, draft, grounding),
+        )
+    except _RunError as error:
+        if (
+            not error.truncated
+            or state.verify_recovery_used
+            or state.model_calls >= state.limits.max_model_calls
+        ):
+            raise
+        state.verify_recovery_used = True
+        state.trace.append(
+            TraceEvent(
+                stage="VERIFY",
+                operation="verify",
+                status="failed",
+                issue_codes=("truncated_output",),
+            )
+        )
+        logger.info("[VERIFY] truncated_output retry=1 same_draft=true operation=verify_recovery")
+        return await _invoke(
+            state,
+            "VERIFY",
+            "verify_recovery",
+            "model",
+            partial(model.verify, state.context, draft, grounding, retry_after_truncation=True),
+        )
 
 
 async def _analyze(
@@ -282,6 +321,8 @@ async def _invoke[T](
         raise _RunError("timeout") from None
     except ModelBudgetExceededError:
         raise _RunError("budget_exceeded") from None
+    except ModelTruncatedOutputError:
+        raise _RunError("invalid_response", truncated=True) from None
     except (ValidationError, ModelOutputError):
         raise _RunError("invalid_response") from None
     except Exception:

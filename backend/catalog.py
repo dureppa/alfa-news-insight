@@ -6,9 +6,9 @@ from pathlib import Path
 
 import psycopg
 
+from backend.catalog_import import import_company_rows
 from backend.database import connect, database_url, ensure_password, initialize
 from backend.models import CompanyHit, CompanySearchOut, Option
-from recommendations.companies import read_companies
 from recommendations.storage import PostgresRepository
 
 COMPANY_FILE = "df_Uid_data_hack.csv"
@@ -213,9 +213,8 @@ def import_companies(path: Path) -> int:
     ensure_password()
     repository = PostgresRepository(url)
     repository.initialize()
-    digest, records = read_companies(path)
-    repository.save_companies(digest, records)
-    return len(records)
+    with connect() as connection:
+        return import_company_rows(path, connection)
 
 
 def bundled_catalog_dir() -> Path:

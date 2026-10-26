@@ -78,7 +78,7 @@ class RevisionFeedback(AgentModel):
 class RunLimits(AgentModel):
     """Trusted application settings, never arguments selected by the model."""
 
-    max_model_calls: Annotated[int, Field(strict=True, ge=1, le=5)] = 5
+    max_model_calls: Annotated[int, Field(strict=True, ge=1, le=6)] = 5
     max_tool_calls: Annotated[int, Field(strict=True, ge=1, le=8)] = 8
     max_context_chars: Annotated[int, Field(strict=True, ge=1)] = 40_000
     call_timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60.0

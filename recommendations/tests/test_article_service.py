@@ -158,7 +158,7 @@ def test_source_context_preserves_exact_quotes_and_scope() -> None:
     assert context.event.event_id == source_id
     assert context.audience_role == "finance" and context.bank_materials == ()
     assert all(fact.text in repo.get_source(fact.source_id).text for fact in context.event.facts)
-    assert "ещё не подтверждены" in context.relevance_reasons[0]
+    assert "не подтверждает персональный эффект" in context.relevance_reasons[0]
     assert context.event.occurred_at is None
 
 
@@ -287,3 +287,51 @@ def test_article_cursor_rejects_an_updated_company_snapshot() -> None:
     )
     with pytest.raises(InvalidCursorError):
         service.recommend_articles("U_UNIT", "finance", cursor=first.next_cursor)
+
+
+def test_agent_context_includes_supported_mechanism_and_its_exact_source_quote() -> None:
+    repo, _, service = article_setup(0)
+    item = article("Банк России повысил ключевую ставку до 15%. Подробности решения.")
+    item = item.model_copy(
+        update={
+            "source": item.source.model_copy(
+                update={"title": "Банк России повысил ключевую ставку до 15%."}
+            )
+        }
+    )
+    repo.save_article(item)
+    asyncio.run(prepare_cycle(repo, service.semantic, PipelineSettings()))
+    context = service.build_agent_context("U_UNIT", item.source.source_id, "finance", as_of=NOW)
+    assert any("При новом заимствовании" in reason for reason in context.relevance_reasons)
+    assert any("Банк России повысил" in fact.text for fact in context.event.facts)
+    assert all(f.text in item.source.text for f in context.event.facts)
+    assert context.event.occurred_at is None
+
+
+def test_restaurant_feed_prioritizes_known_payroll_channel_without_grocery_filler() -> None:
+    repo, _, service = article_setup(0)
+    repo.companies["U_UNIT"] = company(
+        MAINOKVED_CODE="56.10",
+        MAINOKVED_NAME="Деятельность ресторанов и услуги по доставке продуктов питания",
+        CL_PRODUCT_LOA_MARK="0.0",
+        CL_PRODUCT_ZPP_MARK="1.0",
+        FTS_FLAG="0.0",
+        FTS_COUNTRY_NAME="",
+    )
+    for key, title in (
+        ("grocery", "Сеть магазинов: выросли продажи продуктов питания"),
+        ("wages", "В России повысили МРОТ для работодателей"),
+    ):
+        item = article(title, url="https://www.cbr.ru/press/" + key)
+        item = item.model_copy(update={"source": item.source.model_copy(update={"title": title})})
+        repo.save_article(item)
+    asyncio.run(prepare_cycle(repo, service.semantic, PipelineSettings()))
+    from recommendations.impact import assess_company_article
+
+    roles: tuple[AudienceRole, ...] = ("management", "finance", "risk")
+    for role in roles:
+        result = service.recommend_articles("U_UNIT", role, as_of=NOW)
+        assert len(result.articles) == 1
+        source = repo.get_card(result.articles[0].source_id).article.source
+        assert "МРОТ" in source.title
+        assert assess_company_article(repo.get_company("U_UNIT").profile, source).kind == "risk"

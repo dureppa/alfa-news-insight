@@ -60,7 +60,12 @@ class ScriptedModel:
         return self.drafts[len(self.analyze_contexts) - 1]
 
     async def verify(
-        self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
+        self,
+        context: AgentContext,
+        draft: AnalysisDraft,
+        grounding: GroundingReport,
+        *,
+        retry_after_truncation: bool = False,
     ) -> ReviewResult:
         self.groundings.append(grounding)
         return self.reviews[len(self.groundings) - 1]

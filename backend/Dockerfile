@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY agent /app/agent
 COPY recommendations /app/recommendations
 COPY backend /app/backend
+COPY pdf_ingestion/src/alfa_pdf_ingestion/sql /app/pdf_ingestion/src/alfa_pdf_ingestion/sql
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /var/lib/alfa-agent /var/lib/alfa-news/models \

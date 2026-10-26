@@ -276,3 +276,75 @@ def test_deposit_provider_name_and_other_sector_benefits_do_not_create_exposure(
         facet_strength(trade_company, trade, "Производитель вина нарастил экспорт вина в Китай.")
         == 0
     )
+
+
+def test_restaurant_scope_does_not_promote_grocery_words_or_related_story() -> None:
+    record = company(
+        MAINOKVED_CODE="56.10",
+        MAINOKVED_NAME="Деятельность ресторанов и услуги по доставке продуктов питания",
+    )
+    query = next(q for q in article_queries(record) if q.label == "деятельность компании")
+    headline = "«ВкусВилл»: россияне стали чаще приобретать продукты для поддержки иммунитета"
+    body = (
+        headline
+        + "\nПродажи продуктов сети выросли.\nСоседняя статья: доставка готовой еды и ресторан."
+    )
+    assert facet_strength(record, query, body, focus=headline) == 0
+    assert (
+        facet_strength(
+            record, query, "Рост спроса на услуги отелей", focus="Рост спроса на услуги отелей"
+        )
+        == 0
+    )
+    assert (
+        facet_strength(record, query, "Доставка посылок выросла", focus="Доставка посылок выросла")
+        == 0
+    )
+    assert (
+        facet_strength(
+            record,
+            query,
+            "Для ресторанов изменены правила работы",
+            focus="Для ресторанов изменены правила работы",
+        )
+        == 3
+    )
+    assert (
+        facet_strength(
+            record, query, "Рынок готовой еды: рост спроса", focus="Рынок готовой еды: рост спроса"
+        )
+        == 1
+    )
+
+
+def test_payroll_is_not_created_by_tax_list_inside_currency_report() -> None:
+    record = retail(CL_PRODUCT_ZPP_MARK="1.0")
+    query = next(q for q in article_queries(record) if q.label == "зарплатные расходы")
+    focus = "Рубль утром растет к юаню. Экспортеры перечислят НДФЛ и страховые взносы."
+    assert facet_strength(record, query, focus, focus=focus) == 0
+
+
+def test_roundups_and_marketplace_operator_tax_news_are_not_restaurant_recommendations() -> None:
+    record = company(
+        MAINOKVED_CODE="56.10",
+        MAINOKVED_NAME="Деятельность ресторанов и услуги по доставке продуктов питания",
+    )
+    queries = {q.label: q for q in article_queries(record)}
+    roundup = "Дайджест недели: новая касса для ресторанов, фондовый рынок и погода"
+    assert all(facet_strength(record, q, roundup, focus=roundup) == 0 for q in queries.values())
+    operators = "Wildberries возразил против передачи маркетплейсам функций налогового контроля"
+    assert facet_strength(record, queries["условия бизнеса"], operators, focus=operators) == 0
+    seller_focus = operators + " В компании сослались на продавцов и их налоговые обязанности."
+    assert facet_strength(record, queries["условия бизнеса"], seller_focus, focus=seller_focus) == 0
+
+
+def test_named_delivery_service_revenue_does_not_prove_restaurant_effect() -> None:
+    record = company(
+        MAINOKVED_CODE="56.10",
+        MAINOKVED_NAME="Деятельность ресторанов и услуги по доставке продуктов питания",
+    )
+    query = next(q for q in article_queries(record) if q.label == "деятельность компании")
+    focus = "За 9 месяцев оборот сервиса доставки сети вырос. Заказы принимаются из ресторанов."
+    assert facet_strength(record, query, focus, focus=focus) == 0
+    sector = "В России вырос оборот ресторанного рынка"
+    assert facet_strength(record, query, sector, focus=sector) == 3

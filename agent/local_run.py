@@ -70,6 +70,9 @@ async def analyze_prepared(
     started_at = datetime.now(UTC)
     prompt_version = prompts.PROMPT_VERSION
     limits = RunLimits(
+        # One length recovery must not consume the existing semantic correction.
+        # The controller still permits only one correction and one VERIFY recovery.
+        max_model_calls=RunLimits().max_model_calls + 1,
         call_timeout_seconds=settings.timeout_seconds,
         run_timeout_seconds=max(240, settings.timeout_seconds * RunLimits().max_model_calls + 30),
     )

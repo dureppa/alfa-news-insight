@@ -10,7 +10,7 @@ from agent.contracts import AgentModel, CompanyProfile, NonBlank, SourceFragment
 from recommendations.models import SourceRecord
 from recommendations.news import digest
 
-FEATURE_VERSION = "article-signals-v3-future-guard"
+FEATURE_VERSION = "article-signals-v4-payroll-verbs"
 IMPACT_VERSION = "company-impact-v1"
 FOREIGN_SCOPE = r"\bсша\b|кита|казахстан|армени|сири|германи|франци|европ|\bес\b|япони|индии|индия|канад|австрали|узбекистан|азербайджан|финлянд|белорус"
 ImpactKind = Literal["risk", "opportunity", "watch"]
@@ -159,7 +159,7 @@ def _signals(title: str, text: str, archival: bool) -> tuple[Stage, tuple[Articl
     ):
         # A positive numeric indexation is explicit; mere 'unlinking' is not a rise.
         for match in re.finditer(
-            r"[^\n.!?]{0,180}(?:повыш\w*|увелич\w*|сниж\w*|индексаци\w*)[^\n.!?]{0,180}",
+            r"[^\n.!?]{0,180}(?:повыш\w*|повыс\w*|увелич\w*|сниж\w*|сниз\w*|индексаци\w*)[^\n.!?]{0,180}",
             text[:5000],
             re.IGNORECASE,
         ):
@@ -173,7 +173,7 @@ def _signals(title: str, text: str, archival: bool) -> tuple[Stage, tuple[Articl
             signals.append(
                 ArticleSignal(
                     topic="payroll",
-                    direction="decrease" if "сниж" in clause else "increase",
+                    direction="decrease" if re.search(r"сниж|сниз", clause) else "increase",
                     evidence=_span(text, match),
                 )
             )
