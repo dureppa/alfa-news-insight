@@ -9,11 +9,15 @@ import {
 } from "react";
 import { ApiError, fetchChatHistory, stopChat, streamChat } from "../api";
 import { copy } from "../copy";
-import type { ChatSend, ChatTurn } from "../types";
+import { newChatMessageId } from "../chat";
+import type { ChatKind, ChatSend, ChatTurn } from "../types";
 import { EvidenceLine } from "./EvidenceLine";
 
 type ViewTurn = Omit<ChatTurn, "status"> & { status: ChatTurn["status"] | "queued" };
-type ChatValue = { askFragment: (text: string, sectionId?: string) => void };
+type ChatValue = {
+  askFragment: (text: string, sectionId?: string) => void;
+  summarizeGroup: () => void;
+};
 const ChatContext = createContext<ChatValue | null>(null);
 
 export function useInsightChat(): ChatValue {
@@ -41,11 +45,13 @@ export function InsightChat({
   insightId,
   available,
   autoOpen = false,
+  kind = "insights",
   children,
 }: {
   insightId: string;
   available: boolean;
   autoOpen?: boolean;
+  kind?: ChatKind;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -66,6 +72,8 @@ export function InsightChat({
   const pumpRef = useRef<() => void>(() => {});
   const logRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const summaryPending = useRef(false);
+  const title = kind === "groups" ? copy.groupChatTitle : copy.chatTitle;
   useEffect(() => {
     if (available && autoOpen && !autoOpened.current) {
       autoOpened.current = true;
@@ -130,6 +138,7 @@ export function InsightChat({
             }
           },
           controller.signal,
+          kind,
         );
       } catch (reason: unknown) {
         if (!mounted.current || settled) return;
@@ -156,7 +165,7 @@ export function InsightChat({
         }
       }
     })();
-  }, [insightId, update, upsert]);
+  }, [insightId, kind, update, upsert]);
 
   useEffect(() => {
     pumpRef.current = pump;
@@ -172,7 +181,7 @@ export function InsightChat({
   useEffect(() => {
     if (!available) return;
     const controller = new AbortController();
-    fetchChatHistory(insightId, controller.signal)
+    fetchChatHistory(insightId, controller.signal, kind)
       .then((history) => {
         if (controller.signal.aborted) return;
         update((local) => mergeHistory(history.turns, local));
@@ -189,7 +198,7 @@ export function InsightChat({
           setFailure(reason instanceof ApiError ? reason.message : copy.chatHistoryFailed);
       });
     return () => controller.abort();
-  }, [available, attempt, insightId, update]);
+  }, [available, attempt, insightId, kind, update]);
 
   const generating = turns.some((turn) => turn.status === "generating");
   useEffect(() => {
@@ -204,7 +213,7 @@ export function InsightChat({
     if (open && log && nearBottom.current) log.scrollTop = log.scrollHeight;
   }, [open, turns]);
 
-  function enqueue(message: string, fragment?: string, sectionId?: string) {
+  function enqueue(message: string, fragment?: string, sectionId?: string, brief = false) {
     const text = message.trim();
     if (!text) return;
     setOpen(true);
@@ -213,8 +222,12 @@ export function InsightChat({
       setNotice(copy.askAgentTooLong);
       return;
     }
-    const clientMessageId = crypto.randomUUID();
-    const pending = { clientMessageId, message: text, fragment, sectionId };
+    if (readyRef.current && !enabledRef.current) {
+      setNotice(copy.chatUnavailable);
+      return;
+    }
+    const clientMessageId = newChatMessageId();
+    const pending = { clientMessageId, message: text, fragment, sectionId, brief };
     const now = new Date().toISOString();
     upsert({
       id: clientMessageId,
@@ -229,6 +242,7 @@ export function InsightChat({
       createdAt: now,
       updatedAt: now,
       reviewId: "",
+      brief,
     });
     queue.current.push(pending);
     pumpRef.current();
@@ -248,6 +262,7 @@ export function InsightChat({
       fragment: turn.fragment ?? undefined,
       sectionId: turn.sectionId ?? undefined,
       retry: true,
+      brief: turn.brief,
     });
     pumpRef.current();
   }
@@ -263,7 +278,7 @@ export function InsightChat({
     active.current?.controller.abort();
     if (!id) return;
     try {
-      const stopped = await stopChat(insightId, id);
+      const stopped = await stopChat(insightId, id, kind);
       if (mounted.current) upsert(stopped);
     } catch (reason: unknown) {
       if (mounted.current) setNotice(reason instanceof ApiError ? reason.message : copy.chatFailed);
@@ -276,19 +291,54 @@ export function InsightChat({
     setDraft("");
   }
 
+  async function summarizeGroup() {
+    setOpen(true);
+    if (summaryPending.current) return;
+    summaryPending.current = true;
+    try {
+      const history = await fetchChatHistory(insightId, undefined, kind);
+      if (!mounted.current) return;
+      update((local) => mergeHistory(history.turns, local));
+      readyRef.current = true;
+      enabledRef.current = history.enabled;
+      setLoaded(true);
+      setEnabled(history.enabled);
+      setFailure(null);
+      setNotice(history.notice);
+      if (!history.enabled) return;
+      const existing = turnsRef.current.some(
+        (turn) =>
+          turn.brief &&
+          (turn.status === "queued" ||
+            turn.status === "generating" ||
+            (turn.status === "completed" && turn.reviewId === history.contextId)),
+      );
+      if (!existing) enqueue(copy.groupBriefMessage, undefined, undefined, true);
+    } catch (reason: unknown) {
+      if (mounted.current)
+        setFailure(reason instanceof ApiError ? reason.message : copy.chatHistoryFailed);
+    } finally {
+      summaryPending.current = false;
+    }
+  }
+  const layoutActive = available && (kind === "insights" || open || turns.length > 0);
+
   return (
     <ChatContext.Provider
-      value={{ askFragment: (text, sectionId) => enqueue(copy.chatExplain(text), text, sectionId) }}
+      value={{
+        askFragment: (text, sectionId) => enqueue(copy.chatExplain(text), text, sectionId),
+        summarizeGroup: () => void summarizeGroup(),
+      }}
     >
-      <div className={available ? "insight-workspace" : "insight-workspace is-inactive"}>
+      <div className={layoutActive ? "insight-workspace" : "insight-workspace is-inactive"}>
         {children}
-        {available ? (
+        {layoutActive ? (
           <div className="insight-chat-column">
             {open ? (
-              <aside className="insight-chat" aria-label={copy.chatTitle}>
+              <aside className="insight-chat" aria-label={title}>
                 <header className="insight-chat-head">
                   <div>
-                    <h2>{copy.chatTitle}</h2>
+                    <h2>{title}</h2>
                     <p>{copy.chatModel}</p>
                   </div>
                   <button
@@ -303,7 +353,7 @@ export function InsightChat({
                 <div
                   className="insight-chat-log"
                   role="log"
-                  aria-label={copy.chatTitle}
+                  aria-label={title}
                   ref={logRef}
                   onScroll={() => {
                     const log = logRef.current;
@@ -313,7 +363,9 @@ export function InsightChat({
                 >
                   {!loaded && !failure ? <p className="chat-hint">{copy.chatLoading}</p> : null}
                   {loaded && turns.length === 0 ? (
-                    <p className="chat-hint">{copy.chatEmpty}</p>
+                    <p className="chat-hint">
+                      {kind === "groups" ? copy.groupChatEmpty : copy.chatEmpty}
+                    </p>
                   ) : null}
                   {failure ? (
                     <div className="chat-error">
@@ -342,7 +394,11 @@ export function InsightChat({
                         {turn.error ? <p className="chat-error">{turn.error}</p> : null}
                         {turn.status === "completed"
                           ? turn.evidence.map((evidence, index) => (
-                              <EvidenceLine key={index} evidence={evidence} insightId={insightId} />
+                              <EvidenceLine
+                                key={index}
+                                evidence={evidence}
+                                insightId={kind === "insights" ? insightId : undefined}
+                              />
                             ))
                           : null}
                         {(turn.status === "failed" || turn.status === "cancelled") && enabled ? (
@@ -399,7 +455,7 @@ export function InsightChat({
             ) : (
               <button className="chat-reopen" type="button" onClick={() => setOpen(true)}>
                 <ChatIcon />
-                {copy.chatOpen}
+                {kind === "groups" ? copy.groupChatOpen : copy.chatOpen}
               </button>
             )}
           </div>

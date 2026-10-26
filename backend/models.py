@@ -178,9 +178,15 @@ class UsefulnessMark(ApiModel):
     useful: bool
 
 
+class InsightAlias(ApiModel):
+    insight_id: str = Field(alias="insightId")
+    canonical_id: str = Field(alias="canonicalId")
+
+
 class InsightMarks(ApiModel):
     favorites: tuple[str, ...] = ()
     usefulness: tuple[UsefulnessMark, ...] = ()
+    aliases: tuple[InsightAlias, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class InsightNote(ApiModel):
@@ -223,6 +229,7 @@ class ChatSendIn(ApiModel):
     fragment: str | None = Field(default=None, max_length=400)
     section_id: str | None = Field(default=None, alias="sectionId", max_length=100)
     retry: bool = False
+    brief: bool = False
 
 
 class ChatTurn(ApiModel):
@@ -238,12 +245,14 @@ class ChatTurn(ApiModel):
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
     review_id: str = Field(alias="reviewId")
+    brief: bool = False
 
 
 class ChatHistory(ApiModel):
     turns: tuple[ChatTurn, ...] = ()
     enabled: bool
     notice: str | None = None
+    context_id: str | None = Field(default=None, alias="contextId")
 
 
 class ChatReservation(ApiModel):

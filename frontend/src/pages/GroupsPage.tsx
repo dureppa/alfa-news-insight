@@ -1,25 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, createGroup, fetchGroups, fetchInsight, fetchNotes, updateGroup } from "../api";
+import { ApiError, createGroup, fetchGroups, fetchInsight, updateGroup } from "../api";
 import { BackLink } from "../components/BackLink";
 import { FeedCard } from "../components/FeedCard";
 import { GroupCreateDialog } from "../components/GroupCreateDialog";
-import { MeetingChat } from "../components/MeetingChat";
+import { InsightChat, useInsightChat } from "../components/InsightChat";
 import { RetryNotice } from "../components/RetryNotice";
 import { copy } from "../copy";
 import { useProfile } from "../profile";
-import type { InsightCard, InsightNote, NewsGroup } from "../types";
+import type { InsightCard, NewsGroup } from "../types";
 
 export function GroupsPage() {
   const { groupId } = useParams();
   const { profile } = useProfile();
   const directionId = profile?.directionId ?? "";
   const [groups, setGroups] = useState<NewsGroup[] | null>(null);
-  const [notes, setNotes] = useState<InsightNote[]>([]);
   const [cards, setCards] = useState<Record<string, InsightCard>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [meeting, setMeeting] = useState<NewsGroup | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<NewsGroup | null>(null);
@@ -30,11 +28,10 @@ export function GroupsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchGroups(), fetchNotes()])
-      .then(([nextGroups, nextNotes]) => {
+    fetchGroups()
+      .then((nextGroups) => {
         if (!active) return;
         setGroups(nextGroups);
-        setNotes(nextNotes);
         setFailure(null);
       })
       .catch((reason: unknown) => {
@@ -99,7 +96,6 @@ export function GroupsPage() {
           ? (current ?? []).map((item) => (item.id === group.id ? group : item))
           : [...(current ?? []), group],
       );
-      setMeeting((current) => (current?.id === group.id ? group : current));
       setName("");
       setPurpose("");
       setCreating(false);
@@ -117,114 +113,111 @@ export function GroupsPage() {
   }
 
   return (
-    <main className="page">
-      {groupId ? (
-        <BackLink to="/groups">{copy.groupBack}</BackLink>
-      ) : (
-        <BackLink to="/home">{copy.backToCards}</BackLink>
-      )}
-      {failure ? (
-        <RetryNotice message={failure} onRetry={() => setAttempt((value) => value + 1)} />
-      ) : null}
-      {opened ? (
-        <GroupDetail
-          group={opened}
-          cards={cards}
-          meeting={meeting}
-          onMeeting={setMeeting}
-          onEdit={() => openForm(opened)}
-        />
-      ) : null}
-      {missingGroup ? <p className="lede">{copy.groupMissing}</p> : null}
-      {groupId ? null : (
-        <>
-          <div className="groups-toolbar">
-            <h1>{copy.sideGroups}</h1>
-            <button
-              className="group-create-button"
-              type="button"
-              aria-label={copy.groupNew}
-              aria-expanded={creating}
-              aria-haspopup="dialog"
-              onClick={() => openForm(null)}
-            >
-              <PlusIcon />
-            </button>
-          </div>
-          {groups && groups.length === 0 ? <p className="lede">{copy.groupsEmpty}</p> : null}
-          {groups && groups.length > 0 ? (
-            <section className="group-grid" aria-label={copy.sideGroups}>
-              {groups.map((group) => (
-                <GroupFlip
-                  key={group.id}
-                  group={group}
-                  onEdit={() => openForm(group)}
-                  flipped={flippedId === group.id}
-                  onFlip={() => setFlippedId((current) => (current === group.id ? null : group.id))}
-                />
-              ))}
-            </section>
-          ) : null}
-        </>
-      )}
-      {creating ? (
-        <GroupCreateDialog
-          onClose={() => setCreating(false)}
-          pending={pending}
-          title={editing ? copy.groupEditTitle : copy.groupNew}
-          closeLabel={editing ? copy.groupEditClose : copy.groupClose}
-        >
-          <form className="group-create-form" onSubmit={(event) => void onSubmit(event)}>
-            <label>
-              {editing ? copy.groupEditName : copy.groupName}
-              <input
-                value={name}
-                maxLength={80}
-                required
-                disabled={pending}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label>
-              {copy.groupPurpose}
-              <textarea
-                value={purpose}
-                maxLength={400}
-                disabled={pending}
-                onChange={(event) => setPurpose(event.target.value)}
-              />
-            </label>
-            {createError ? (
-              <p className="form-error" role="alert">
-                {createError}
-              </p>
+    <InsightChat
+      key={`${profile?.id ?? ""}:${directionId}:${groupId ?? "list"}`}
+      kind="groups"
+      insightId={groupId ?? ""}
+      available={Boolean(opened)}
+    >
+      <main className={groupId ? "page article group-detail-page" : "page"}>
+        {groupId ? (
+          <BackLink to="/groups">{copy.groupBack}</BackLink>
+        ) : (
+          <BackLink to="/home">{copy.backToCards}</BackLink>
+        )}
+        {failure ? (
+          <RetryNotice message={failure} onRetry={() => setAttempt((value) => value + 1)} />
+        ) : null}
+        {opened ? (
+          <GroupDetail group={opened} cards={cards} onEdit={() => openForm(opened)} />
+        ) : null}
+        {missingGroup ? <p className="lede">{copy.groupMissing}</p> : null}
+        {groupId ? null : (
+          <>
+            <div className="groups-toolbar">
+              <h1>{copy.sideGroups}</h1>
+              <button
+                className="group-create-button"
+                type="button"
+                aria-label={copy.groupNew}
+                aria-expanded={creating}
+                aria-haspopup="dialog"
+                onClick={() => openForm(null)}
+              >
+                <PlusIcon />
+              </button>
+            </div>
+            {groups && groups.length === 0 ? <p className="lede">{copy.groupsEmpty}</p> : null}
+            {groups && groups.length > 0 ? (
+              <section className="group-grid" aria-label={copy.sideGroups}>
+                {groups.map((group) => (
+                  <GroupFlip
+                    key={group.id}
+                    group={group}
+                    onEdit={() => openForm(group)}
+                    flipped={flippedId === group.id}
+                    onFlip={() =>
+                      setFlippedId((current) => (current === group.id ? null : group.id))
+                    }
+                  />
+                ))}
+              </section>
             ) : null}
-            <button type="submit" disabled={pending || name.trim().length === 0}>
-              {editing ? copy.groupSave : copy.groupCreate}
-            </button>
-          </form>
-        </GroupCreateDialog>
-      ) : null}
-      {meeting ? (
-        <MeetingChat group={meeting} notes={notes} onClose={() => setMeeting(null)} />
-      ) : null}
-    </main>
+          </>
+        )}
+        {creating ? (
+          <GroupCreateDialog
+            onClose={() => setCreating(false)}
+            pending={pending}
+            title={editing ? copy.groupEditTitle : copy.groupNew}
+            closeLabel={editing ? copy.groupEditClose : copy.groupClose}
+          >
+            <form className="group-create-form" onSubmit={(event) => void onSubmit(event)}>
+              <label>
+                {editing ? copy.groupEditName : copy.groupName}
+                <input
+                  value={name}
+                  maxLength={80}
+                  required
+                  disabled={pending}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label>
+                {copy.groupPurpose}
+                <textarea
+                  value={purpose}
+                  maxLength={400}
+                  disabled={pending}
+                  onChange={(event) => setPurpose(event.target.value)}
+                />
+              </label>
+              {createError ? (
+                <p className="form-error" role="alert">
+                  {createError}
+                </p>
+              ) : null}
+              <button type="submit" disabled={pending || name.trim().length === 0}>
+                {editing ? copy.groupSave : copy.groupCreate}
+              </button>
+            </form>
+          </GroupCreateDialog>
+        ) : null}
+      </main>
+    </InsightChat>
   );
 }
 
 function GroupDetail({
   group,
   cards,
-  meeting,
-  onMeeting,
   onEdit,
 }: {
   group: NewsGroup;
   cards: Record<string, InsightCard>;
-  meeting: NewsGroup | null;
-  onMeeting: (group: NewsGroup | null) => void;
   onEdit: () => void;
 }) {
+  const { summarizeGroup } = useInsightChat();
   return (
     <>
       <div className="groups-toolbar group-detail-toolbar">
@@ -234,10 +227,11 @@ function GroupDetail({
         </div>
 
         <button
-          className="meeting-button"
+          className="group-analysis-button"
           type="button"
-          aria-label={copy.meetingAsk}
-          onClick={() => onMeeting(meeting?.id === group.id ? null : group)}
+          aria-label={copy.groupAnalyze}
+          onClick={summarizeGroup}
+          disabled={group.items.length === 0}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -248,7 +242,7 @@ function GroupDetail({
               strokeLinejoin="round"
             />
           </svg>
-          <span>{copy.meetingAsk}</span>
+          <span>{copy.groupAnalyze}</span>
         </button>
       </div>
       {group.purpose ? <p className="lede">{group.purpose}</p> : null}

@@ -275,3 +275,69 @@ def test_stop_and_disconnect_cancel_generation_and_preserve_partial_answer(monke
     assert cancelled == [True]
     stored = chat_store.get(scope, "stop-me")
     assert stored.status == "cancelled" and stored.answer == "Часть ответа"
+
+
+def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_setup):
+    calls, reply, _, directory = chat_setup
+    reply["citations"][0]["source_id"] = "g1"
+    reply["answer"] = (
+        "1. Условия финансирования требуют уточнения.\n2. Проверьте действующий договор."
+    )
+    group = client.post(
+        "/api/groups", json={"name": "Рабочие новости", "purpose": "Следить за изменениями"}
+    ).json()
+    group_id = group["id"]
+    assert (
+        client.post(f"/api/groups/{group_id}/items", json={"insightId": "scoped"}).status_code
+        == 200
+    )
+    history = client.get(f"/api/groups/{group_id}/chat").json()
+    assert history["enabled"] is True and history["contextId"].startswith("group:")
+    payload = {
+        "clientMessageId": "brief-1",
+        "message": "Собери главное по этим новостям.",
+        "brief": True,
+    }
+    result = client.post(f"/api/groups/{group_id}/chat/messages", json=payload)
+    assert result.status_code == 200
+    frames = events(result)
+    assert frames[-1]["type"] == "done"
+    assert "".join(frame["text"] for frame in frames if frame["type"] == "delta") == reply["answer"]
+    assert frames[-1]["turn"]["reviewId"] == history["contextId"]
+    assert frames[-1]["turn"]["brief"] is True
+    assert calls[0]["context"]["title"] == "Рабочие новости"
+    assert calls[0]["context"]["news"][0]["text"].startswith("Стоимость финансирования")
+    assert calls[0]["context"]["covered_news"] == calls[0]["context"]["total_news"] == 1
+    assert calls[0]["brief"] is True
+    repeated = client.post(f"/api/groups/{group_id}/chat/messages", json=payload)
+    assert events(repeated)[-1]["type"] == "done" and len(calls) == 1
+    assert client.get("/api/insights/scoped/chat").json()["turns"] == []
+    records = [
+        UsageRecord.model_validate_json(line)
+        for path in (directory / "usage").glob("*.jsonl")
+        for line in path.read_text().splitlines()
+    ]
+    assert records[0].prompt_version == "group-chat-1"
+    original_revision = history["contextId"]
+    client.put(
+        f"/api/groups/{group_id}", json={"name": "Рабочие новости", "purpose": "Другая задача"}
+    )
+    assert client.get(f"/api/groups/{group_id}/chat").json()["contextId"] != original_revision
+    client.post("/api/profile", json={"name": "Другой пользователь", "directionId": "risk"})
+    assert client.get(f"/api/groups/{group_id}/chat").status_code == 404
+    assert client.post(f"/api/groups/{group_id}/chat/messages", json=payload).status_code == 404
+    assert len(calls) == 1
+
+
+def test_empty_group_cannot_start_generation_and_long_brief_is_not_completed(client, chat_setup):
+    calls, reply, _, _ = chat_setup
+    group_id = client.post("/api/groups", json={"name": "Пустая"}).json()["id"]
+    assert client.get(f"/api/groups/{group_id}/chat").json()["enabled"] is False
+    payload = {"clientMessageId": "brief", "message": "Собери главное.", "brief": True}
+    assert client.post(f"/api/groups/{group_id}/chat/messages", json=payload).status_code == 400
+    assert calls == []
+    client.post(f"/api/groups/{group_id}/items", json={"insightId": "scoped"})
+    reply["answer"] = "я" * 900
+    result = client.post(f"/api/groups/{group_id}/chat/messages", json=payload)
+    assert events(result)[-1]["type"] == "error"
+    assert client.get(f"/api/groups/{group_id}/chat").json()["turns"][0]["status"] == "failed"

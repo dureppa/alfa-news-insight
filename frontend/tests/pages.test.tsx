@@ -1755,71 +1755,65 @@ describe("pages", () => {
     );
   });
 
-  it("sends group news and notes to the meeting stub", async () => {
-    installFetch(async (path: string, init?: RequestInit) => {
-      const method = (init?.method ?? "GET").toUpperCase();
+  it("opens a streaming group brief at the top without depending on the notes endpoint", async () => {
+    let briefCalls = 0;
+    let saved: unknown[] = [];
+    installFetch((path, init) => {
       if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
-      if (route(path) === "/api/groups" && method === "GET") {
+      if (route(path) === "/api/groups")
         return json({
           groups: [
             {
               id: "g1",
-              name: "Совещание",
-              purpose: "Подготовить вопросы к совещанию",
-              items: [
-                { insightId: "rate", title: "Ставка" },
-                { insightId: "rate-copy", title: "Ставка" },
-              ],
+              name: "Рабочие новости",
+              purpose: "Ключевые изменения",
+              items: [{ insightId: "rate", title: "Ставка" }],
             },
           ],
         });
-      }
-      if (route(path) === "/api/notes") {
-        return json({
-          notes: [
-            {
-              insightId: "rate",
-              title: "Ставка",
-              fragments: ["ключевую ставку"],
-              body: "Проверить договор.",
-            },
-          ],
-        });
-      }
       if (route(path) === "/api/insights/rate") return json(detail);
-      if (route(path) === "/api/groups/g1/meeting") {
-        expect(JSON.parse(String(init?.body))).toEqual({
-          message: "Собрать важное для совещания",
-          news: [
-            {
-              insightId: "rate",
-              title: "Ставка",
-              notes: { fragments: ["ключевую ставку"], body: "Проверить договор." },
-            },
-          ],
+      if (route(path) === "/api/notes") return json({ error: "Заметки недоступны." }, 503);
+      if (route(path) === "/api/groups/g1/chat")
+        return json({ turns: saved, enabled: true, notice: null, contextId: "revision-1" });
+      if (route(path) === "/api/groups/g1/chat/messages") {
+        briefCalls += 1;
+        const body = JSON.parse(String(init?.body));
+        expect(body.message).toBe(copy.groupBriefMessage);
+        expect(body.brief).toBe(true);
+        expect(body.news).toBeUndefined();
+        const turn = {
+          id: "t1",
+          clientMessageId: body.clientMessageId,
+          message: body.message,
+          answer: "1. Проверить условия кредита.",
+          status: "completed",
+          evidence: [],
+          brief: true,
+          reviewId: "revision-1",
+        };
+        saved = [turn];
+        return new Response(`data: ${JSON.stringify({ type: "done", turn })}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
         });
-        return json({ reply: "Сводка для совещания появится здесь." });
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
     const actor = userEvent.setup();
-    renderAt("/groups");
-
-    expect(await screen.findByRole("heading", { name: "Совещание" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Ставка" })).not.toBeInTheDocument();
-    await actor.click(screen.getByRole("button", { name: "Совещание, 1 новость" }));
-    expect(screen.getByText("Подготовить вопросы к совещанию")).toBeInTheDocument();
-    await actor.click(screen.getByRole("link", { name: "Перейти к группе" }));
+    renderAt("/groups/g1");
     expect(await screen.findByRole("heading", { name: "Ставка" })).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Ставка" })).toHaveLength(1);
-    const meetingButton = screen.getByRole("button", { name: "Собрать важное для совещания" });
     expect(
-      meetingButton.compareDocumentPosition(screen.getByRole("heading", { name: "Ставка" })) &
+      screen.queryByRole("complementary", { name: copy.groupChatTitle }),
+    ).not.toBeInTheDocument();
+    const action = screen.getByRole("button", { name: copy.groupAnalyze });
+    expect(
+      action.compareDocumentPosition(screen.getByRole("heading", { name: "Ставка" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    await actor.click(meetingButton);
-    expect(await screen.findByText("Сводка для совещания появится здесь.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Совещание")).toBeInTheDocument();
+    await actor.click(action);
+    expect(await screen.findByText("1. Проверить условия кредита.")).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: copy.groupChatTitle })).toBeInTheDocument();
+    await actor.click(action);
+    expect(briefCalls).toBe(1);
   });
 
   it("checks a group membership and announces it beside the page", async () => {
@@ -2706,4 +2700,76 @@ it("keeps a valid header offset through zero measurements and route changes", as
     if (previous) style.setProperty("--topbar-height", previous);
     else style.removeProperty("--topbar-height");
   }
+});
+
+it("serializes rapid favorite clicks across aliases and updates both visible stars", async () => {
+  const cards = ["news:one", "saved-review"].map((id) => ({ ...feed[0], id }));
+  let writes = 0;
+  let release: (response: Response) => void = () => {};
+  installFetch((path) => {
+    if (route(path) === "/api/insights") return json(feedPage(cards));
+    if (route(path) === "/api/insights/marks")
+      return json({
+        favorites: [],
+        usefulness: [],
+        aliases: cards.map((card) => ({ insightId: card.id, canonicalId: "news:one" })),
+      });
+    if (path.endsWith("/favorite")) {
+      writes += 1;
+      return writes === 1
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : json({ ok: true });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  const buttons = await screen.findAllByRole("button", { name: copy.cardFavorite });
+  await actor.click(buttons[0]);
+  await actor.click(buttons[1]);
+  expect(writes).toBe(1);
+  expect(buttons[0]).toBeDisabled();
+  expect(buttons[1]).toBeDisabled();
+  await act(async () => release(json({ ok: true })));
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: copy.cardFavoriteOn })).toHaveLength(2),
+  );
+  await actor.click(screen.getAllByRole("button", { name: copy.cardFavoriteOn })[1]);
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: copy.cardFavorite })).toHaveLength(2),
+  );
+  expect(writes).toBe(2);
+});
+
+it("records only one usefulness vote while repeated clicks are pending", async () => {
+  let writes = 0;
+  let release: (response: Response) => void = () => {};
+  installFetch((path) => {
+    if (route(path) === "/api/insights") return json(feedPage(feed));
+    if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (path.endsWith("/usefulness")) {
+      writes += 1;
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  const useful = await screen.findByRole("button", { name: copy.cardUsefulName });
+  const useless = screen.getByRole("button", { name: copy.cardNotUsefulName });
+  await actor.click(useful);
+  await actor.click(useless);
+  await actor.click(useful);
+  expect(writes).toBe(1);
+  expect(useful).toBeDisabled();
+  expect(useless).toBeDisabled();
+  await act(async () => release(json({ ok: true })));
+  expect(await screen.findByText(copy.cardUsefulThanks)).toBeInTheDocument();
+  expect(useful).toHaveAttribute("aria-pressed", "true");
+  await actor.click(useless);
+  expect(writes).toBe(1);
 });

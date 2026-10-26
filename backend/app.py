@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import hashlib
 import json
 import secrets
 from collections.abc import AsyncIterator
@@ -21,7 +22,14 @@ from backend.agent_bridge import ExplanationUnavailableError, explain_selection
 from backend.agent_insights import feed_page, insight_for, published_insights, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
-from backend.chat import ChatAccess, chat_enabled, chat_events, prepare_chat, stop_chat
+from backend.chat import (
+    ChatAccess,
+    GroupChatEntry,
+    chat_enabled,
+    chat_events,
+    prepare_chat,
+    stop_chat,
+)
 from backend.chat_store import ChatConflictError, chat_store
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
@@ -45,6 +53,7 @@ from backend.models import (
     GroupsOut,
     HistoryItem,
     Insight,
+    InsightAlias,
     InsightCard,
     InsightFeed,
     InsightMarks,
@@ -60,6 +69,7 @@ from backend.models import (
     PersonalNoteIn,
     SourceDocument,
     StoredProfile,
+    UsefulnessMark,
     UsefulnessRecord,
     User,
 )
@@ -268,9 +278,44 @@ def insight_title(request: Request, insight_id: str) -> str | None:
     return card_title(item)
 
 
+def mark_aliases(request: Request) -> dict[str, str]:
+    company_id, role = profile_company(request)
+    if not company_id:
+        return {}
+    aliases: dict[str, str] = {}
+    for published in published_insights(company_id, role):
+        canonical = published.news_source_id or published.event_id
+        for key in (published.insight.id, published.event_id, published.news_source_id):
+            if key:
+                aliases[key] = canonical
+    return aliases
+
+
+def marks_for_view(request: Request) -> InsightMarks:
+    aliases = mark_aliases(request)
+    marks = store.marks(mark_owner(request), aliases)
+    favorites = list(marks.favorites)
+    useful = {mark.insight_id: mark.useful for mark in marks.usefulness}
+    for alias, canonical in aliases.items():
+        if canonical in favorites and alias not in favorites:
+            favorites.append(alias)
+        if canonical in useful:
+            useful[alias] = useful[canonical]
+    return InsightMarks(
+        favorites=tuple(favorites),
+        aliases=tuple(
+            InsightAlias(insight_id=alias, canonical_id=canonical)
+            for alias, canonical in aliases.items()
+        ),
+        usefulness=tuple(
+            UsefulnessMark(insight_id=key, useful=value) for key, value in useful.items()
+        ),
+    )
+
+
 def favorite_visits(request: Request, owner: str) -> tuple[HistoryItem, ...]:
     visits: list[HistoryItem] = []
-    for insight_id in current_marks(owner).favorites:
+    for insight_id in store.marks(owner, mark_aliases(request)).favorites:
         title = insight_title(request, insight_id)
         visits.append(HistoryItem(insight_id=insight_id, title=title or ""))
     return tuple(visits)
@@ -418,12 +463,9 @@ def save_history(request: Request, body: HistoryIn) -> DemoProfile | JSONRespons
     title = insight_title(request, body.insight_id)
     if title is None:
         return error("Такой карточки нет.", 404)
-    visits = [item for item in store.history(stored_id) if item.insight_id != body.insight_id]
-    visits.insert(
-        0,
-        HistoryItem(insight_id=body.insight_id, title=title, opened_at=datetime.now(UTC)),
+    store.record_history(
+        stored_id, HistoryItem(insight_id=body.insight_id, title=title, opened_at=datetime.now(UTC))
     )
-    store.save_history(stored_id, visits)
     return profile_view(request, stored_id)
 
 
@@ -531,7 +573,7 @@ def insight_action(request: Request, insight_id: str, body: ActionIn) -> OkOut |
 
 @app.get("/api/insights/marks", response_model=InsightMarks)
 def insight_marks(request: Request) -> InsightMarks:
-    return current_marks(mark_owner(request))
+    return marks_for_view(request)
 
 
 @app.post("/api/insights/{insight_id}/favorite", response_model=OkOut)
@@ -539,7 +581,11 @@ def insight_favorite(request: Request, insight_id: str, body: FavoriteIn) -> OkO
     if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
     store.add_favorite(
-        FavoriteRecord(insight_id=insight_id, user_id=mark_owner(request), saved=body.saved)
+        FavoriteRecord(
+            insight_id=mark_aliases(request).get(insight_id, insight_id),
+            user_id=mark_owner(request),
+            saved=body.saved,
+        )
     )
     return OkOut()
 
@@ -551,7 +597,11 @@ def insight_usefulness(
     if insight_title(request, insight_id) is None:
         return error("Такой карточки нет.", 404)
     store.add_usefulness(
-        UsefulnessRecord(insight_id=insight_id, user_id=mark_owner(request), useful=body.useful)
+        UsefulnessRecord(
+            insight_id=mark_aliases(request).get(insight_id, insight_id),
+            user_id=mark_owner(request),
+            useful=body.useful,
+        )
     )
     return OkOut()
 
@@ -837,6 +887,7 @@ def insight_chat(request: Request, insight_id: str) -> ChatHistory | JSONRespons
             turns=tuple(chat_store.history(access.scope)),
             enabled=enabled,
             notice=None if enabled else "Чат агента сейчас недоступен.",
+            context_id=access.review_id,
         )
     except (psycopg.Error, ValueError):
         return error("История чата временно недоступна.", 503)
@@ -849,6 +900,12 @@ async def insight_chat_message(
     access = await asyncio.to_thread(chat_access, request, insight_id)
     if isinstance(access, JSONResponse):
         return access
+    return await chat_message_response(access, body)
+
+
+async def chat_message_response(
+    access: ChatAccess, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
     if not body.message.strip() or not body.client_message_id.strip():
         return error("Введите вопрос.", 400)
     if not chat_enabled():
@@ -871,7 +928,8 @@ async def insight_chat_message(
             section_id=body.section_id,
             created_at=now,
             updated_at=now,
-            review_id=access.insight.id,
+            review_id=access.review_id,
+            brief=body.brief,
         )
         reservation = await asyncio.to_thread(chat_store.reserve, access.scope, turn, body.retry)
     except ChatConflictError as exc:
@@ -902,6 +960,119 @@ async def insight_chat_stop(
     request: Request, insight_id: str, client_message_id: str
 ) -> ChatTurn | JSONResponse:
     access = await asyncio.to_thread(chat_access, request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    try:
+        turn = await stop_chat(access.scope, client_message_id)
+    except psycopg.Error:
+        return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
+    return turn if turn is not None else error("Такого сообщения нет.", 404)
+
+
+def group_chat_access(request: Request, group_id: str) -> ChatAccess | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    profile = store.get_profile(stored_id)
+    group = store.get_group(stored_id, group_id)
+    if profile is None or group is None:
+        return error("Такой группы нет.", 404)
+    notes = [note for note in store.notes(stored_id) if isinstance(note, InsightNote)]
+    entries = []
+    for item in group.items:
+        insight = known_insight(
+            request, item.insight_id, profile.direction_name, profile.direction_id
+        )
+        note = next(
+            (
+                note
+                for note in notes
+                if note.insight_id == item.insight_id
+                or " ".join(note.title.casefold().split())
+                == " ".join(item.title.casefold().split())
+            ),
+            None,
+        )
+        entries.append(
+            GroupChatEntry(
+                insight_id=item.insight_id,
+                title=item.title,
+                insight=insight,
+                note=note.body if note else "",
+                analysis_ready=insight is not None
+                and analysis_status(
+                    profile.company_id,
+                    profile.direction_id,
+                    item.insight_id,
+                    profile.direction_name,
+                )
+                == "ready",
+            )
+        )
+    revision = hashlib.sha256(
+        json.dumps(
+            {
+                "group": group.model_dump(mode="json"),
+                "entries": [entry.model_dump(mode="json") for entry in entries],
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    return ChatAccess(
+        scope=ChatScope(
+            profile_id=stored_id, direction_id=profile.direction_id, insight_id="group:" + group_id
+        ),
+        company_id=profile.company_id,
+        analysis_ready=False,
+        group=group,
+        entries=tuple(entries),
+        context_id="group:" + revision,
+    )
+
+
+@app.get("/api/groups/{group_id}/chat", response_model=ChatHistory)
+def group_chat(request: Request, group_id: str) -> ChatHistory | JSONResponse:
+    access = group_chat_access(request, group_id)
+    if isinstance(access, JSONResponse):
+        return access
+    has_texts = any(entry.insight is not None for entry in access.entries)
+    enabled = chat_enabled() and has_texts
+    notice = (
+        None
+        if enabled
+        else (
+            "Чат агента сейчас недоступен."
+            if has_texts
+            else "Добавьте доступные новости в группу для анализа."
+        )
+    )
+    try:
+        return ChatHistory(
+            turns=tuple(chat_store.history(access.scope)),
+            enabled=enabled,
+            notice=notice,
+            context_id=access.review_id,
+        )
+    except (psycopg.Error, ValueError):
+        return error("История чата временно недоступна.", 503)
+
+
+@app.post("/api/groups/{group_id}/chat/messages", response_model=None)
+async def group_chat_message(
+    request: Request, group_id: str, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
+    access = await asyncio.to_thread(group_chat_access, request, group_id)
+    if isinstance(access, JSONResponse):
+        return access
+    return await chat_message_response(access, body)
+
+
+@app.post("/api/groups/{group_id}/chat/messages/{client_message_id}/stop", response_model=ChatTurn)
+async def group_chat_stop(
+    request: Request, group_id: str, client_message_id: str
+) -> ChatTurn | JSONResponse:
+    access = await asyncio.to_thread(group_chat_access, request, group_id)
     if isinstance(access, JSONResponse):
         return access
     try:

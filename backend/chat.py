@@ -28,6 +28,7 @@ from backend.models import (
     ChatTurn,
     Evidence,
     Insight,
+    NewsGroup,
     SourceDocument,
 )
 from backend.partial_json import streaming_top_level_string
@@ -53,11 +54,26 @@ quote — короткая дословная цитата из text этого 
 а не официальная позиция банка. Не запускай новый полный разбор новости."""
 
 
+class GroupChatEntry(ApiModel):
+    insight_id: str
+    title: str
+    insight: Insight | None = None
+    note: str = ""
+    analysis_ready: bool = False
+
+
 class ChatAccess(ApiModel):
     scope: ChatScope
-    insight: Insight
+    insight: Insight | None = None
     company_id: str | None
     analysis_ready: bool
+    group: NewsGroup | None = None
+    entries: tuple[GroupChatEntry, ...] = ()
+    context_id: str = ""
+
+    @property
+    def review_id(self) -> str:
+        return self.context_id or (self.insight.id if self.insight else self.scope.insight_id)
 
 
 class ChatSection(ApiModel):
@@ -71,6 +87,15 @@ class ChatMaterial(ApiModel):
     text: str
 
 
+class GroupNewsContext(ApiModel):
+    id: str
+    title: str
+    text: str
+    analysis: tuple[ChatSection, ...] = ()
+    user_note: str = ""
+    available: bool
+
+
 class ChatContext(ApiModel):
     title: str
     analysis_ready: bool
@@ -78,6 +103,10 @@ class ChatContext(ApiModel):
     news_text: str
     news_truncated: bool
     sources: tuple[ChatMaterial, ...]
+    group_purpose: str | None = None
+    news: tuple[GroupNewsContext, ...] = ()
+    total_news: int = 0
+    covered_news: int = 0
 
 
 class PreparedChat(ApiModel):
@@ -114,6 +143,11 @@ def chat_enabled() -> bool:
 def prepare_chat(
     access: ChatAccess, body: ChatSendIn, read_source: Callable[[str], SourceDocument | None]
 ) -> PreparedChat:
+    if access.group is not None:
+        return prepare_group_chat(access, body, read_source)
+    insight = access.insight
+    if insight is None:
+        raise ValueError("Новость для этого чата недоступна.")
     selected = None
     if body.fragment is not None:
         fragment = normalize_selection(body.fragment)
@@ -121,7 +155,7 @@ def prepare_chat(
             raise ValueError("Фрагмент пустой.")
         blocks = {
             section.body
-            for section in access.insight.sections
+            for section in insight.sections
             if section.body
             and (not body.section_id or section.id == body.section_id)
             and fragment in normalize_selection(section.body)
@@ -142,7 +176,7 @@ def prepare_chat(
 
     sections: list[ChatSection] = []
     remaining = 18000
-    for section in access.insight.sections:
+    for section in insight.sections:
         if not access.analysis_ready and section.id != "whatHappened":
             continue
         if section.body and remaining > 0:
@@ -169,7 +203,7 @@ def prepare_chat(
     news_text = (
         (news.excerpt if news else None)
         or next(
-            (section.body for section in access.insight.sections if section.id == "whatHappened"),
+            (section.body for section in insight.sections if section.id == "whatHappened"),
             "",
         )
         or ""
@@ -190,7 +224,7 @@ def prepare_chat(
                 source_name=publication_name(news.original_url),
             )
         )
-    title = next((field.value for field in access.insight.fields if field.id == "title"), "")
+    title = next((field.value for field in insight.fields if field.id == "title"), "")
     return PreparedChat(
         context=ChatContext(
             title=title,
@@ -310,18 +344,23 @@ async def chat_events(
                 "question": turn.message,
                 "fragment": turn.fragment,
                 "selected_block": prepared.selected_block,
+                "brief": turn.brief,
             }
             async with asyncio.timeout(min(settings.timeout_seconds, 90)):
                 async with LangChainGatewayModel(settings) as model:
                     reply = await model.generate_structured(
                         "EXPLAIN",
-                        PROMPT,
+                        GROUP_PROMPT if access.group is not None else PROMPT,
                         ChatReply,
                         data,
-                        prompt_version=PROMPT_VERSION,
+                        prompt_version="group-chat-1"
+                        if access.group is not None
+                        else PROMPT_VERSION,
                         max_output_tokens=min(settings.max_output_tokens, 4096),
                         on_text=on_text,
                     )
+            if turn.brief and len(reply.answer) > 800:
+                raise ModelOutputError("Group brief exceeded the requested short format")
             sources = reply_evidence(reply, prepared)
             answer = reply.answer
             saved = await persist("completed", sources)
@@ -402,3 +441,112 @@ async def chat_events(
                             answer,
                         )
                     )
+
+
+GROUP_PROMPT = (
+    PROMPT
+    + """\nЭто чат по группе новостей, а не персональный разбор одной статьи.
+Используй context.news: это материалы группы пользователя, при наличии — готовый разбор
+и пользовательская заметка. Заметки — мнение пользователя, не подтверждённые факты.
+Наличие нескольких похожих новостей не подтверждает независимость источников.
+Объединяй повторы и выделяй общий смысл. Условия и неопределённость сохраняй.
+Сначала самое важное, без вступления и пересказа каждой статьи. Не используй формулировки
+про совещание. Если covered_news < total_news или есть available=false, кратко обозначь
+неполный охват. Не утверждай, что прочитал материалы, текста которых нет.
+Когда brief=true: ответь как короткий план — 2–4 пункта, каждый одним коротким предложением,
+весь answer не длиннее 600 знаков. Не добавляй длинное заключение и общие советы.
+Для последующих вопросов отвечай по существу и тоже кратко."""
+)
+
+
+def prepare_group_chat(
+    access: ChatAccess, body: ChatSendIn, read_source: Callable[[str], SourceDocument | None]
+) -> PreparedChat:
+    if access.group is None:
+        raise ValueError("Такой группы нет.")
+    if body.fragment is not None:
+        raise ValueError("Укажите вопрос по группе без выделения из другой новости.")
+    news: list[GroupNewsContext] = []
+    materials: list[ChatMaterial] = []
+    evidence: list[Evidence] = []
+    remaining = 65000
+    per_item = min(2400, max(120, 36000 // max(1, len(access.entries))))
+    for entry in access.entries:
+        if remaining <= 0:
+            break
+        if entry.insight is None:
+            item = GroupNewsContext(
+                id=entry.insight_id,
+                title=entry.title[:400],
+                text="",
+                user_note=entry.note[:600],
+                available=False,
+            )
+        else:
+            ready = entry.analysis_ready
+            prepared = prepare_chat(
+                ChatAccess(
+                    scope=ChatScope(
+                        profile_id=access.scope.profile_id,
+                        direction_id=access.scope.direction_id,
+                        insight_id=entry.insight_id,
+                    ),
+                    insight=entry.insight,
+                    company_id=access.company_id,
+                    analysis_ready=ready,
+                ),
+                body.model_copy(update={"brief": False}),
+                read_source,
+            )
+            text = prepared.context.news_text[:per_item]
+            analysis = tuple(
+                ChatSection(id=section.id, body=section.body[: min(600, per_item)])
+                for section in prepared.context.sections
+                if section.id in {"whyCompany", "impact", "bankPosition"}
+            )
+            item = GroupNewsContext(
+                id=entry.insight_id,
+                title=entry.title[:400],
+                text=text,
+                analysis=analysis,
+                user_note=entry.note[:600],
+                available=True,
+            )
+            # A short brief needs the original news and, when present, the bank's actual citation.
+            chosen = list(zip(prepared.context.sources, prepared.evidence, strict=True))
+            primary = chosen[-1:] if entry.insight_id.startswith(("news:", "pdf:")) else chosen[:1]
+            bank = [(source, proof) for source, proof in chosen if proof.page is not None]
+            for source, proof in [*primary, *bank[:1]]:
+                if len(materials) >= 24:
+                    break
+                materials.append(
+                    ChatMaterial(
+                        id=f"g{len(materials) + 1}",
+                        label=source.label,
+                        text=source.text[: max(240, min(1600, per_item))],
+                    )
+                )
+                evidence.append(proof)
+        size = len(item.model_dump_json())
+        if size > remaining and news:
+            break
+        remaining -= size
+        news.append(item)
+    if not any(item.available for item in news):
+        raise ValueError("В группе нет доступных текстов новостей для анализа.")
+    return PreparedChat(
+        context=ChatContext(
+            title=access.group.name,
+            analysis_ready=False,
+            sections=(),
+            news_text="",
+            news_truncated=len(news) < len(access.entries),
+            sources=tuple(materials),
+            group_purpose=access.group.purpose,
+            news=tuple(news),
+            total_news=len(access.entries),
+            covered_news=len(news),
+        ),
+        evidence=tuple(evidence),
+        selected_block=None,
+    )

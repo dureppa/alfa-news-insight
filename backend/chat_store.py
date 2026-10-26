@@ -34,10 +34,11 @@ def _reservation(turns: list[ChatTurn], proposed: ChatTurn, retry: bool) -> Chat
     current = next(
         (turn for turn in turns if turn.client_message_id == proposed.client_message_id), None
     )
-    if current and (current.message, current.fragment, current.section_id) != (
+    if current and (current.message, current.fragment, current.section_id, current.brief) != (
         proposed.message,
         proposed.fragment,
         proposed.section_id,
+        proposed.brief,
     ):
         raise ChatConflictError("Этот ID уже принадлежит другому сообщению.")
     if current and current.status != "generating" and (current.status == "completed" or not retry):

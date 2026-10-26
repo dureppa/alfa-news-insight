@@ -2774,7 +2774,7 @@ a.group-open {
   flex-wrap: wrap;
 }
 
-button.meeting-button {
+button.group-analysis-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2791,60 +2791,14 @@ button.meeting-button {
   cursor: pointer;
 }
 
-button.meeting-button svg {
+button.group-analysis-button svg {
   flex: 0 0 22px;
   width: 22px;
   height: 22px;
 }
 
-button.meeting-button:hover {
+button.group-analysis-button:hover {
   background: #f4f5f7;
-}
-
-.meeting-chat {
-  position: fixed;
-  top: var(--topbar-height, 73px);
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(360px, 100%);
-  padding: 16px;
-  background: #fff;
-  box-shadow: -8px 0 30px rgba(22, 22, 22, 0.12);
-}
-
-.meeting-chat header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.meeting-chat h2,
-.meeting-lines {
-  margin: 0;
-}
-
-.meeting-lines {
-  display: grid;
-  gap: 8px;
-  overflow: auto;
-}
-
-.meeting-form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  margin-top: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .meeting-chat {
-    transition: none;
-  }
 }
 
 .app-main:has(.history-page) {

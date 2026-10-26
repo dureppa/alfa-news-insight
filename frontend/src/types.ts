@@ -54,12 +54,6 @@ export type NewsGroup = {
   items: GroupItem[];
 };
 
-export type MeetingNews = {
-  insightId: string;
-  title: string;
-  notes: { fragments: string[]; body: string };
-};
-
 export type ChatTurn = {
   id: string;
   clientMessageId: string;
@@ -73,15 +67,23 @@ export type ChatTurn = {
   createdAt: string;
   updatedAt: string;
   reviewId: string;
+  brief: boolean;
 };
 
-export type ChatHistory = { turns: ChatTurn[]; enabled: boolean; notice: string | null };
+export type ChatHistory = {
+  turns: ChatTurn[];
+  enabled: boolean;
+  notice: string | null;
+  contextId: string | null;
+};
+export type ChatKind = "insights" | "groups";
 export type ChatSend = {
   clientMessageId: string;
   message: string;
   fragment?: string;
   sectionId?: string;
   retry?: boolean;
+  brief?: boolean;
 };
 export type ChatEvent =
   { type: "accepted" | "done" | "error"; turn: ChatTurn } | { type: "delta"; text: string };
