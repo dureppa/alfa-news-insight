@@ -285,3 +285,5 @@ HTTP-демо использует `APP_HTTP_BIND=0.0.0.0`, `APP_HTTP_PORT=80`.
 Ограниченный офлайн-пилот персонального reranking: `python -m recommendations.quality_pilot --input cases.json --output result.json --max-llm-calls 3`. По умолчанию новых LLM-вызовов нет; выдача сайта не переключается. [План улучшения, продуктовые метрики и мониторинг качества](docs/recommendations/quality-improvement.md).
 
 Персональный поиск v3 учитывает деятельность и отмеченные банковские продукты, проверяет область применения и разнообразие тем без LLM. Курсор связан с версией профиля и правил. [Алгоритм и ограничения](docs/recommendations/local-pipeline.md), [оценка и мониторинг](docs/recommendations/quality-improvement.md).
+
+Офлайн-проверка ранжирования и экспорт 20 слепых пар без API-вызовов: [гайд](docs/recommendations/quality-suite.md).
