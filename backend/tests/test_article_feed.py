@@ -64,6 +64,35 @@ def test_prepared_articles_render_preview_and_paginate_without_events(client, mo
         assert source.json()["originalUrl"] == repo.articles[card["id"]].source.url
 
 
+def test_personal_type_matches_latest_detail_and_all_roles_without_llm(client, monkeypatch):
+    repo, _, service = setup_articles(monkeypatch, count=0)
+    item = article("Банк России повысил ключевую ставку до 15%. Подробности решения.")
+    item = item.model_copy(
+        update={
+            "source": item.source.model_copy(
+                update={"title": "Банк России повысил ключевую ставку до 15%."}
+            )
+        }
+    )
+    repo.save_article(item)
+    asyncio.run(prepare_cycle(repo, service.semantic, PipelineSettings()))
+    for role in ("finance", "management", "risk"):
+        for feed in ("relevant", "latest"):
+            response = client.get("/api/insights", params={"directionId": role, "feed": feed})
+            assert response.status_code == 200
+            fields = {f["id"]: f["value"] for f in response.json()["cards"][0]["fields"]}
+            assert (
+                fields["impactKind"] == "risk"
+                and "При новом заимствовании" in fields["impactReason"]
+            )
+        detail = client.get("/api/insights/" + item.source.source_id, params={"directionId": role})
+        assert detail.status_code == 200
+        assert (
+            next(f["value"] for f in detail.json()["fields"] if f["id"] == "impactKind") == "risk"
+        )
+    assert len(repo.assessments) == 1 and len(repo.features) == 1
+
+
 def test_personal_cursor_keeps_scope_and_public_source_is_readable(client, monkeypatch):
     setup_articles(monkeypatch)
     first = client.get("/api/insights", params={"directionId": "finance"}).json()

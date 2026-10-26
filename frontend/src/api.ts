@@ -265,9 +265,13 @@ export type LiveEvent =
 
 function readField(value: unknown): CardField | null {
   if (!value || typeof value !== "object") return null;
-  const field = value as { id?: unknown; value?: unknown };
+  const field = value as { id?: unknown; value?: unknown; href?: unknown };
   if (typeof field.id !== "string" || typeof field.value !== "string") return null;
-  return { id: field.id, value: field.value };
+  return {
+    id: field.id,
+    value: field.value,
+    ...(field.id === "sourceName" && typeof field.href === "string" ? { href: field.href } : {}),
+  };
 }
 
 function readCard(value: unknown): InsightCard | null {

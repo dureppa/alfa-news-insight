@@ -7,6 +7,7 @@ import psycopg
 from recommendations.article_recommendations import ArticleRecommendationService
 from recommendations.collection_models import FetchState
 from recommendations.diagnostics import pipeline_status
+from recommendations.impact import assess_company_article
 from recommendations.pipeline import (
     PIPELINE_LOCK,
     PipelineReport,
@@ -21,6 +22,31 @@ from recommendations.tests.conftest import NOW, article, company
 from recommendations.tests.test_article_service import TopicEncoder
 
 pytest_plugins = ["recommendations.tests.test_postgres"]
+
+
+def test_personal_impact_cache_survives_restart_and_separates_profiles(
+    postgres: PostgresRepository,
+) -> None:
+    source = article("Банк России повысил ключевую ставку до 15%.")
+    source = source.model_copy(
+        update={
+            "source": source.source.model_copy(
+                update={"title": "Банк России повысил ключевую ставку до 15%."}
+            )
+        }
+    )
+    postgres.save_article(source)
+    first = assess_company_article(company().profile, source.source, postgres)
+    assert first.kind == "risk"
+    restarted = PostgresRepository(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert restarted.get_assessment(first.key) == first
+    assert restarted.get_article_features(source.source.source_id) is not None
+    assert assess_company_article(company().profile, source.source, restarted) == first
+    changed = company(CL_PRODUCT_LOA_MARK="0.0", CL_PRODUCT_DEP_MARK="1.0").profile
+    second = assess_company_article(changed, source.source, restarted)
+    assert second.kind == "opportunity" and second.key != first.key
+    restarted.initialize()
+    assert restarted.get_assessment(first.key) == first
 
 
 def test_postgres_backlog_preparation_repeat_and_source_context(

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
 import type { InsightCard } from "../types";
 import { CardContent } from "./CardContent";
 import { CardMarks } from "./CardMarks";
@@ -65,9 +64,15 @@ export function FeedCard({
         dismissOnUseless={collapsible}
         showRating={showRating}
       >
-        <Link className="card-open" to={`/insights/${card.id}`} state={linkState}>
-          <CardContent fields={card.fields} surface="feed" titleAs="h2" hideMeta />
-        </Link>
+        <div className="card-open">
+          <CardContent
+            fields={card.fields}
+            surface="feed"
+            titleAs="h2"
+            hideMeta
+            navigation={{ to: `/insights/${card.id}`, state: linkState }}
+          />
+        </div>
       </CardMarks>
     </article>
   );

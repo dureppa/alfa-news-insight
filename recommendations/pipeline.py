@@ -18,6 +18,7 @@ from pydantic import Field, SecretStr
 from agent.contracts import AgentModel
 from recommendations.article_models import CardPresentation
 from recommendations.encoder import DEFAULT_ENCODER_DIR, LocalE5Encoder, download_encoder
+from recommendations.impact import ArticleFeatures, extract_features
 from recommendations.incremental import IncrementalCollector
 from recommendations.models import Article
 from recommendations.news import FEEDS, NewsCollector
@@ -33,6 +34,8 @@ class CardWriter(Protocol):
     def pending_cards(self, version: str, model: str, limit: int) -> tuple[Article, ...]: ...
     def save_card(self, card: CardPresentation) -> None: ...
     def save_card_failure(self, source_id: str, version: str, model: str, code: str) -> None: ...
+    def pending_article_features(self, limit: int) -> tuple[Article, ...]: ...
+    def save_article_features(self, features: ArticleFeatures) -> None: ...
 
 
 class PipelineSettings(AgentModel):
@@ -83,6 +86,7 @@ class PipelineReport(AgentModel):
     inserted: int = 0
     reused: int = 0
     prepared: int = 0
+    features_prepared: int = 0
     preparation_failed: int = 0
     errors: tuple[str, ...] = ()
     elapsed_ms: int = 0
@@ -152,6 +156,11 @@ async def prepare_cycle(
                 search.encoder.model_id,
                 type(error).__name__,
             )
+    feature_articles = await asyncio.to_thread(
+        repository.pending_article_features, settings.preparation_limit
+    )
+    for article in feature_articles:
+        await asyncio.to_thread(repository.save_article_features, extract_features(article.source))
     return report.model_copy(
         update={
             "state": "partial" if errors else "completed",
@@ -159,6 +168,7 @@ async def prepare_cycle(
             "inserted": inserted,
             "reused": reused,
             "prepared": prepared,
+            "features_prepared": len(feature_articles),
             "preparation_failed": failed,
             "errors": tuple(errors),
             "elapsed_ms": round((perf_counter() - started) * 1000),

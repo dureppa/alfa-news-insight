@@ -302,9 +302,48 @@ def export_blind(suite: QualitySuite, corpus: FrozenCorpus, output: Path) -> Non
             )
 
 
+def review_impacts(suite: QualitySuite, corpus: FrozenCorpus) -> dict[str, object]:
+    from recommendations.impact import IMPACT_VERSION, assess_company_article
+
+    validate_corpus(suite, corpus)
+    companies = {c.company_id: c for c in corpus.companies}
+    sources = {c.article.source.source_id: c.article.source for c in corpus.cards}
+    matrix = {
+        expected: {actual: 0 for actual in ("risk", "opportunity", "watch")}
+        for expected in ("risk", "opportunity", "watch")
+    }
+    mismatches: list[dict[str, str]] = []
+    for label in suite.judgments:
+        result = assess_company_article(
+            companies[label.company_id].profile, sources[label.source_id]
+        )
+        matrix[label.impact_kind][result.kind] += 1
+        if label.impact_kind != result.kind:
+            mismatches.append(
+                {
+                    "company_id": label.company_id,
+                    "source_id": label.source_id,
+                    "expected": label.impact_kind,
+                    "actual": result.kind,
+                    "reason": result.reason,
+                }
+            )
+    return {
+        "suite_version": suite.version,
+        "suite_sha256": digest(suite.model_dump_json()),
+        "impact_version": IMPACT_VERSION,
+        "reviewer": suite.reviewer,
+        "pairs": len(suite.judgments),
+        "confusion_matrix_expected_actual": matrix,
+        "mismatches": mismatches,
+        "llm_calls": 0,
+        "limitation": "Author-labelled diagnostic set, not independent validation. Rules abstain on unsupported topics.",
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("baseline", "blind"))
+    parser.add_argument("command", choices=("baseline", "blind", "impacts"))
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -319,9 +358,13 @@ def main() -> None:
     if args.command == "blind":
         export_blind(suite, corpus, args.out)
     else:
-        if args.encoder_dir is None:
+        if args.command == "baseline" and args.encoder_dir is None:
             parser.error("baseline requires --encoder-dir")
-        result = run_baseline(suite, corpus, args.encoder_dir, args.split)
+        result = (
+            review_impacts(suite, corpus)
+            if args.command == "impacts"
+            else run_baseline(suite, corpus, args.encoder_dir, args.split)
+        )
         with args.out.open("x", encoding="utf-8") as stream:
             stream.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 

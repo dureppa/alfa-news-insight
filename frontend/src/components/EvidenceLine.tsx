@@ -6,7 +6,7 @@ function sourceSuffix(evidence: Evidence) {
   return `${evidence.page ? ` · стр. ${evidence.page}` : ""}${evidence.publishedAt ? ` · ${evidence.publishedAt}` : ""}`;
 }
 
-function externalHref(url: string | null | undefined): string | null {
+export function externalHref(url: string | null | undefined): string | null {
   if (!url || /\s/.test(url) || Array.from(url).some((char) => char < " " || char === "\\"))
     return null;
   try {

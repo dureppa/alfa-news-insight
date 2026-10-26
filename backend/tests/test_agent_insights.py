@@ -93,6 +93,37 @@ def test_saved_run_for_another_role_is_not_shown(snapshot: RunSnapshot) -> None:
     assert project_snapshot(saved, "finance", lambda source_id: _source(source_id, "news")) is None
 
 
+def test_saved_adapter_watch_is_replaced_by_current_personal_type(snapshot: RunSnapshot) -> None:
+    from recommendations.tests.conftest import company
+
+    saved = _with_role(snapshot, "finance")
+    company_id = saved.input_context.company.company_id
+    profile = company(company_id).profile
+
+    def read_source(source_id: str) -> SourceRecord:
+        source = _source(source_id, "news" if source_id == "unit-test-event" else "company_csv")
+        if source_id == "unit-test-event":
+            source = source.model_copy(
+                update={
+                    "title": "Банк России повысил ключевую ставку",
+                    "text": "Банк России повысил ключевую ставку до 15%.",
+                }
+            )
+        return source
+
+    ready = project_snapshot(saved, "finance", read_source, profile)
+    assert ready is not None
+    fields = {f.id: f.value for f in ready.insight.fields}
+    assert fields["impactKind"] == "risk" and "При новом заимствовании" in fields["impactReason"]
+    deposit = company(company_id, CL_PRODUCT_LOA_MARK="0.0", CL_PRODUCT_DEP_MARK="1.0").profile
+    changed = project_snapshot(saved, "finance", read_source, deposit)
+    assert changed is not None
+    assert next(f.value for f in changed.insight.fields if f.id == "impactKind") == "opportunity"
+    assert "содержание разбора не пересчитано" in next(
+        s.body or "" for s in changed.insight.sections if s.id == "limitations"
+    )
+
+
 def test_event_link_resolves_to_ready_analysis_and_sources(client, monkeypatch, snapshot):
     saved = _with_role(snapshot, "finance")
     company = saved.input_context.company.company_id

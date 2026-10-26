@@ -804,6 +804,15 @@ button.direction-picker {
     border-color 0.2s ease;
 }
 
+.card-text-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-text-link:hover {
+  text-decoration: underline;
+}
+
 .card-open {
   display: block;
   color: inherit;
