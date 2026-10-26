@@ -30,6 +30,7 @@ type DetailSnapshot =
 export function InsightPage() {
   const { insightId = "" } = useParams();
   const location = useLocation();
+  const shared = new URLSearchParams(location.search).get("shared") === "1";
   const feedTracking = (
     location.state as { feedTracking?: { requestId?: string; cardId?: string } } | null
   )?.feedTracking;
@@ -38,14 +39,14 @@ export function InsightPage() {
   const backToNotes = (location.state as { backTo?: string } | null)?.backTo === "notes";
   const { profile, replaceProfile } = useProfile();
   const directionId = profile?.directionId ?? "";
-  const profileKey = directionId;
+  const profileKey = `${profile?.id}:${profile?.companyId}:${directionId}:${shared}`;
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<DetailSnapshot | null>(null);
   const requestKey = `${insightId}:${attempt}:${profileKey}`;
 
   useEffect(() => {
     let active = true;
-    fetchInsight(insightId, directionId)
+    fetchInsight(insightId, directionId, shared)
       .then((result) => {
         if (!active) return;
         setSnapshot(
@@ -86,7 +87,7 @@ export function InsightPage() {
     return () => {
       active = false;
     };
-  }, [directionId, insightId, replaceProfile, requestKey]);
+  }, [directionId, insightId, replaceProfile, requestKey, shared]);
 
   function retry() {
     setAttempt((current) => current + 1);
@@ -172,6 +173,7 @@ export function InsightPage() {
             ) : null}
             <FragmentAsk insightId={current.insight.id}>
               <WatchInsight
+                shared={shared}
                 insight={current.insight}
                 directionId={directionId}
                 initialUnavailable={current.status === "unavailable" ? current.outcome : null}

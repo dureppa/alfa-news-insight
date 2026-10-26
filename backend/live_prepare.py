@@ -28,7 +28,8 @@ from agent.run_records import RunSnapshot
 from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository
 from backend.database import database_url, ensure_password
-from backend.feed import _local_service, _min_score, as_role
+from backend.feed import _article_repository, _local_service, _min_score, as_role
+from backend.shared_news import shared_article_context
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.news import NewsCollector
 from recommendations.service import RecommendationService
@@ -155,10 +156,17 @@ async def _prepare(company_id: str, role: AudienceRole) -> None:
 
 
 def _event_context(
-    service: RecommendationService, company_id: str, event_id: str, role: AudienceRole
+    service: RecommendationService,
+    company_id: str,
+    event_id: str,
+    role: AudienceRole,
+    *,
+    shared: bool = False,
 ) -> AgentContext:
     now = datetime.now(UTC)
-    if event_id.startswith(("news:", "pdf:")):
+    if shared and event_id.startswith(("news:", "pdf:")):
+        context = shared_article_context(_article_repository(), company_id, event_id, role)
+    elif event_id.startswith(("news:", "pdf:")):
         context = _local_service().build_agent_context(
             company_id, event_id, role, as_of=now, min_score=_min_score()
         )
@@ -178,6 +186,8 @@ async def review_event(
     role: AudienceRole,
     event_id: str,
     progress: AnalysisProgress | None = None,
+    *,
+    shared: bool = False,
 ) -> RunResult:
     """Return a saved or newly computed outcome, including semantic abstention."""
     saved_result = await asyncio.to_thread(_saved_review, company_id, event_id, role)
@@ -188,7 +198,9 @@ async def review_event(
         raise RuntimeError("review_unconfigured")
     ensure_password()
     service = recommendation_service(os.environ)
-    context = await asyncio.to_thread(_event_context, service, company_id, event_id, role)
+    context = await asyncio.to_thread(
+        _event_context, service, company_id, event_id, role, shared=shared
+    )
     repository = PostgresRunRepository(SecretStr(_dsn()))
     await repository.initialize()
     bank_tools = configured_bank_tools()

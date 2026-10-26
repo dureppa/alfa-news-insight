@@ -26,18 +26,21 @@ export function WatchInsight({
   onReady,
   onUnavailable,
   initialUnavailable = null,
+  shared = false,
 }: {
   insight: Insight;
   directionId: string;
   onReady: (insight: Insight) => void;
   onUnavailable: (status: AnalysisUnavailableStatus) => void;
   initialUnavailable?: AnalysisUnavailableStatus | null;
+  shared?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const fact = insight.sections.find((section) => section.id === "whatHappened");
   const happened = fact?.body ?? null;
   return (
     <LivePass
+      shared={shared}
       key={attempt}
       insightId={insight.id}
       title={insight.fields.find((field) => field.id === "title")?.value ?? ""}
@@ -53,6 +56,7 @@ export function WatchInsight({
 }
 
 function LivePass({
+  shared,
   insightId,
   title,
   directionId,
@@ -63,6 +67,7 @@ function LivePass({
   initialUnavailable,
   onRetry,
 }: {
+  shared: boolean;
   insightId: string;
   title: string;
   directionId: string;
@@ -92,7 +97,7 @@ function LivePass({
     const controller = new AbortController();
     let active = true;
     let settled = false;
-    streamInsight(insightId, directionId, apply, controller.signal)
+    streamInsight(insightId, directionId, apply, controller.signal, shared)
       .then(() => {
         if (active && !settled) fail(copy.analysisMissing);
       })
@@ -148,7 +153,7 @@ function LivePass({
       active = false;
       controller.abort();
     };
-  }, [directionId, insightId, initialUnavailable]);
+  }, [directionId, insightId, initialUnavailable, shared]);
 
   return (
     <section className="blocks">

@@ -159,8 +159,8 @@ function readOption(value: unknown): Option | null {
   return { id: option.id, name: option.name };
 }
 
-export async function fetchCompanies(query: string): Promise<CompanySearch> {
-  const data = await request<unknown>(`/api/companies?q=${encodeURIComponent(query)}`);
+export async function fetchCompanies(query: string, signal?: AbortSignal): Promise<CompanySearch> {
+  const data = await request<unknown>(`/api/companies?q=${encodeURIComponent(query)}`, { signal });
   if (!data || typeof data !== "object") {
     throw new ApiError(copy.companiesMissing);
   }
@@ -400,9 +400,13 @@ export async function fetchInsights(
   return { cards, partial: skipped > 0, nextCursor: skipped > 0 ? null : nextCursor, notice };
 }
 
-export async function fetchInsight(id: string, directionId: string): Promise<InsightLoad> {
+export async function fetchInsight(
+  id: string,
+  directionId: string,
+  shared = false,
+): Promise<InsightLoad> {
   const response = await fetch(
-    `/api/insights/${encodeURIComponent(id)}?directionId=${encodeURIComponent(directionId)}`,
+    `/api/insights/${encodeURIComponent(id)}?directionId=${encodeURIComponent(directionId)}${shared ? "&shared=true" : ""}`,
     { credentials: "include" },
   );
   const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -467,9 +471,10 @@ export async function streamInsight(
   directionId: string,
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal,
+  shared = false,
 ): Promise<void> {
   const response = await fetch(
-    `/api/insights/${encodeURIComponent(id)}/live?directionId=${encodeURIComponent(directionId)}`,
+    `/api/insights/${encodeURIComponent(id)}/live?directionId=${encodeURIComponent(directionId)}${shared ? "&shared=true" : ""}`,
     { credentials: "include", signal, headers: { Accept: "text/event-stream" } },
   );
   if (!response.ok || !response.body) {
@@ -595,6 +600,14 @@ export async function fetchMarks(): Promise<InsightMarks> {
       return [{ insightId: mark.insightId, useful: mark.useful }];
     }),
   };
+}
+
+export async function fetchSharePath(id: string): Promise<string> {
+  const data = await request<{ path?: unknown }>(`/api/insights/${encodeURIComponent(id)}/share`);
+  if (typeof data.path !== "string" || !data.path.startsWith("/insights/")) {
+    throw new ApiError(copy.cardShareFailed);
+  }
+  return data.path;
 }
 
 export function saveFavorite(

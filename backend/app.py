@@ -12,6 +12,7 @@ import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from time import perf_counter
+from urllib.parse import quote
 from uuid import UUID
 
 import psycopg
@@ -38,7 +39,7 @@ from backend.chat_copy import public_chat_turn
 from backend.chat_store import ChatConflictError, chat_store
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
-from backend.live_prepare import prepare_company
+from backend.live_prepare import prepare_company, saved_semantic_outcome
 from backend.live_review import analysis_status, iter_card_review
 from backend.models import (
     ActionRecord,
@@ -63,6 +64,7 @@ from backend.models import (
     InsightFeed,
     InsightMarks,
     InsightNote,
+    InsightShare,
     MeetingIn,
     MeetingOut,
     NewsGroup,
@@ -257,6 +259,14 @@ def profile_company(request: Request) -> tuple[str | None, str]:
     if stored is None:
         return None, ""
     return stored.company_id, stored.direction_id
+
+
+def require_profile(request: Request) -> StoredProfile | JSONResponse:
+    key = profile_key(request)
+    if isinstance(key, JSONResponse):
+        return key
+    profile = store.get_profile(key)
+    return profile if profile is not None else error("Сначала создайте профиль.", 401)
 
 
 def card_title(item: Insight) -> str:
@@ -830,12 +840,36 @@ def insight_explain(
         return error(str(exc), 503)
 
 
+@app.get("/api/insights/{insight_id}/share", response_model=InsightShare)
+def insight_share(request: Request, insight_id: str) -> InsightShare | JSONResponse:
+    profile = require_profile(request)
+    if isinstance(profile, JSONResponse):
+        return profile
+    if known_insight(request, insight_id, profile.direction_name, profile.direction_id) is None:
+        return error("Такой карточки нет.", 404)
+    source_id = insight_id
+    if get_insight(insight_id, profile.direction_name) is None:
+        for item in published_insights(profile.company_id, profile.direction_id):
+            if insight_id in (item.insight.id, item.event_id, item.news_source_id):
+                source_id = item.news_source_id or ""
+                break
+        if not source_id.startswith(("news:", "pdf:")) or catalog_item(source_id) is None:
+            return error("Исходная новость для общей ссылки недоступна.", 409)
+    return InsightShare(path=f"/insights/{quote(source_id, safe='')}?shared=1")
+
+
 @app.get("/api/insights/{insight_id}", response_model=Insight)
 def insight(
     request: Request,
     insight_id: str,
     direction_id: str = Query("", alias="directionId"),
+    shared: bool = False,
 ) -> Insight | JSONResponse:
+    if shared:
+        profile = require_profile(request)
+        if isinstance(profile, JSONResponse):
+            return profile
+        direction_id = profile.direction_id
     direction = direction_name(request, direction_id)
     if isinstance(direction, JSONResponse):
         return direction
@@ -844,7 +878,10 @@ def insight(
         return error("Такой карточки нет.", 404)
     company_id, profile_role = profile_company(request)
     role_id = direction_id or profile_role
-    headers = {"X-Analysis": analysis_status(company_id, role_id, insight_id, direction)}
+    status = analysis_status(company_id, role_id, insight_id, direction)
+    if shared and status == "preview" and insight_id.startswith(("news:", "pdf:")):
+        status = saved_semantic_outcome(company_id, insight_id, role_id) or "pending"
+    headers = {"X-Analysis": status}
     return JSONResponse(item.model_dump(mode="json", by_alias=True), headers=headers)
 
 
@@ -853,7 +890,18 @@ async def insight_live(
     request: Request,
     insight_id: str,
     direction_id: str = Query("", alias="directionId"),
+    shared: bool = False,
 ) -> StreamingResponse | JSONResponse:
+    if shared:
+        profile = require_profile(request)
+        if isinstance(profile, JSONResponse):
+            return profile
+        direction_id = profile.direction_id
+        if (
+            not insight_id.startswith(("news:", "pdf:"))
+            and get_insight(insight_id, profile.direction_name) is None
+        ):
+            return error("Такой карточки нет.", 404)
     direction = direction_name(request, direction_id)
     if isinstance(direction, JSONResponse):
         return direction
@@ -861,7 +909,12 @@ async def insight_live(
     role_id = direction_id or profile_role
 
     async def events() -> AsyncIterator[bytes]:
-        async for payload in iter_card_review(company_id, role_id, insight_id, direction):
+        stream = (
+            iter_card_review(company_id, role_id, insight_id, direction, shared=True)
+            if shared
+            else iter_card_review(company_id, role_id, insight_id, direction)
+        )
+        async for payload in stream:
             if payload is None:
                 yield b": ping\n\n"
             else:

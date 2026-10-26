@@ -1,4 +1,5 @@
 export const copy = {
+  companiesLoading: "Ищем компании…",
   brandName: "News Insight",
   homeEyebrow: "Аналитика для вашего бизнеса",
   homeTitle: "Что важно сейчас",
