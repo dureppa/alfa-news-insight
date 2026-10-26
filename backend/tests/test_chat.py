@@ -132,7 +132,7 @@ def test_chat_streams_real_gateway_deltas_saves_sources_and_replays_without_new_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert len(records) == 1 and records[0].prompt_version == "insight-chat-4"
+    assert len(records) == 1 and records[0].prompt_version == "insight-chat-5"
     assert records[0].total_tokens == 16
 
 
@@ -328,7 +328,7 @@ def test_group_chat_builds_owned_context_and_streams_a_short_brief(client, chat_
         for path in (directory / "usage").glob("*.jsonl")
         for line in path.read_text().splitlines()
     ]
-    assert records[0].prompt_version == "group-chat-3"
+    assert records[0].prompt_version == "group-chat-4"
     original_revision = history["contextId"]
     client.put(
         f"/api/groups/{group_id}", json={"name": "Рабочие новости", "purpose": "Другая задача"}
