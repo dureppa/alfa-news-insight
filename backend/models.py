@@ -211,6 +211,52 @@ class PersonalNoteIn(ApiModel):
     body: str = ""
 
 
+class ChatScope(ApiModel):
+    profile_id: str
+    direction_id: str
+    insight_id: str
+
+
+class ChatSendIn(ApiModel):
+    client_message_id: str = Field(alias="clientMessageId", min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=2000)
+    fragment: str | None = Field(default=None, max_length=400)
+    section_id: str | None = Field(default=None, alias="sectionId", max_length=100)
+    retry: bool = False
+
+
+class ChatTurn(ApiModel):
+    id: str
+    client_message_id: str = Field(alias="clientMessageId")
+    message: str
+    fragment: str | None = None
+    section_id: str | None = Field(default=None, alias="sectionId")
+    answer: str = ""
+    status: Literal["generating", "completed", "failed", "cancelled"] = "generating"
+    evidence: tuple[Evidence, ...] = ()
+    error: str | None = None
+    created_at: datetime = Field(alias="createdAt")
+    updated_at: datetime = Field(alias="updatedAt")
+    review_id: str = Field(alias="reviewId")
+
+
+class ChatHistory(ApiModel):
+    turns: tuple[ChatTurn, ...] = ()
+    enabled: bool
+    notice: str | None = None
+
+
+class ChatReservation(ApiModel):
+    turn: ChatTurn
+    fresh: bool
+
+
+class ChatEvent(ApiModel):
+    type: Literal["accepted", "delta", "done", "error"]
+    turn: ChatTurn | None = None
+    text: str | None = None
+
+
 class GroupItem(ApiModel):
     insight_id: str = Field(alias="insightId")
     title: str

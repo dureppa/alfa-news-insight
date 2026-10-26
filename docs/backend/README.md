@@ -116,6 +116,9 @@ LLM. Пустая первая персональная порция содер�
 | `GET /api/insights/{id}/live?directionId=` | SSE: `phase`, `section`, `reset`, `ready`, `unavailable`, `error`, комментарии `: ping` |
 | `GET /api/sources/{id}` | `SourceDocument`: название, дата, страница, цитата, при наличии качество/геометрия |
 | `POST /api/insights/{id}/explain` | `{fragment}` → `{explanation}`; отдельный EXPLAIN |
+| `GET /api/insights/{id}/chat` | История чата текущего профиля и доступность генерации |
+| `POST /api/insights/{id}/chat/messages` | Вопрос с idempotency ID → SSE ответа |
+| `POST /api/insights/{id}/chat/messages/{clientMessageId}/stop` | Остановить генерацию |
 
 `known_insight` сначала проверяет демо-карточку, затем персональную рекомендацию
 или сохранённый разбор и, наконец, подготовленную публичную статью (`catalog_item`)

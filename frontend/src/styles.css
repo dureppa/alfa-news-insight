@@ -3492,3 +3492,252 @@ button.note-retry {
   font-size: 14px;
   cursor: pointer;
 }
+
+.insight-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 24px;
+  width: min(1140px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.insight-workspace > .page.article {
+  width: 100%;
+  min-width: 0;
+}
+
+.insight-workspace.is-inactive {
+  display: block;
+  width: 100%;
+}
+
+.insight-workspace.is-inactive > .page.article {
+  width: min(760px, calc(100% - 32px));
+}
+
+.insight-chat-column {
+  position: sticky;
+  top: calc(var(--topbar-height, 73px) + 20px);
+  min-width: 0;
+  padding-top: 24px;
+}
+
+.insight-chat {
+  display: flex;
+  flex-direction: column;
+  height: min(760px, calc(100dvh - var(--topbar-height, 73px) - 44px));
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.insight-chat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.insight-chat-head h2 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.insight-chat-head p,
+.chat-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+button.chat-icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #f3f4f6;
+  color: var(--ink);
+  font-size: 26px;
+  cursor: pointer;
+}
+
+.insight-chat-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 14px;
+}
+
+.chat-turn + .chat-turn {
+  margin-top: 18px;
+}
+
+.chat-user,
+.chat-answer {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-user {
+  margin-left: 18px;
+  padding: 10px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: #f8eceb;
+}
+
+.chat-agent {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0 2px;
+}
+
+.chat-agent .evidence {
+  font-size: 12px;
+}
+
+.chat-agent .cited-evidence blockquote {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.insight-chat-form {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.insight-chat-form textarea {
+  width: 100%;
+  min-height: 76px;
+  max-height: 180px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.chat-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chat-form-actions button {
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+button.chat-stop,
+button.chat-retry {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button.chat-retry {
+  justify-self: start;
+  padding: 6px 10px;
+}
+
+.chat-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.chat-error button {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+button.chat-reopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.chat-reopen svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+@media (min-width: 1280px) {
+  .insight-chat-column {
+    margin-left: 16px;
+    margin-right: -16px;
+  }
+  .app-main:has(.insight-workspace:not(.is-inactive)) {
+    padding-left: 232px;
+  }
+}
+
+@media (max-width: 1279px) {
+  .insight-workspace {
+    display: block;
+    width: 100%;
+  }
+  .insight-workspace > .page.article {
+    width: min(760px, calc(100% - 32px));
+  }
+  .insight-chat-column {
+    position: fixed;
+    top: calc(var(--topbar-height, 73px) + 12px);
+    right: 12px;
+    bottom: 12px;
+    z-index: 24;
+    width: min(360px, calc(100vw - 24px));
+    padding-top: 0;
+    pointer-events: none;
+  }
+  .insight-chat,
+  button.chat-reopen {
+    pointer-events: auto;
+  }
+  .insight-chat {
+    height: 100%;
+    min-height: 0;
+  }
+  button.chat-reopen {
+    float: right;
+  }
+}

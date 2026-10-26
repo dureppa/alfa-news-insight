@@ -1,6 +1,10 @@
 import { copy } from "./copy";
 import type {
   CardField,
+  ChatEvent,
+  ChatHistory,
+  ChatSend,
+  ChatTurn,
   CompanyHit,
   CompanySearch,
   DemoProfile,
@@ -793,4 +797,128 @@ export async function requestMeeting(
   const reply = (data as { reply?: unknown }).reply;
   if (typeof reply !== "string" || !reply.trim()) throw new ApiError(copy.meetingFailed);
   return reply;
+}
+
+function readChatTurn(value: unknown): ChatTurn | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.id !== "string" ||
+    typeof data.clientMessageId !== "string" ||
+    typeof data.message !== "string" ||
+    typeof data.answer !== "string" ||
+    !["generating", "completed", "failed", "cancelled"].includes(String(data.status))
+  )
+    return null;
+  return {
+    id: data.id,
+    clientMessageId: data.clientMessageId,
+    message: data.message,
+    answer: data.answer,
+    fragment: typeof data.fragment === "string" ? data.fragment : null,
+    sectionId: typeof data.sectionId === "string" ? data.sectionId : null,
+    status: data.status as ChatTurn["status"],
+    evidence: Array.isArray(data.evidence)
+      ? data.evidence.flatMap((item) => {
+          const evidence = readEvidence(item);
+          return evidence ? [evidence] : [];
+        })
+      : [],
+    error: typeof data.error === "string" ? data.error : null,
+    createdAt: typeof data.createdAt === "string" ? data.createdAt : "",
+    updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
+    reviewId: typeof data.reviewId === "string" ? data.reviewId : "",
+  };
+}
+
+export async function fetchChatHistory(id: string, signal?: AbortSignal): Promise<ChatHistory> {
+  const data = await request<{ turns?: unknown; enabled?: unknown; notice?: unknown }>(
+    `/api/insights/${encodeURIComponent(id)}/chat`,
+    { signal },
+  );
+  if (!Array.isArray(data.turns)) throw new ApiError(copy.chatHistoryFailed);
+  const turns = data.turns.map(readChatTurn);
+  if (turns.some((turn) => turn === null)) throw new ApiError(copy.chatHistoryFailed);
+  return {
+    turns: turns.filter((turn): turn is ChatTurn => turn !== null),
+    enabled: data.enabled === true,
+    notice: typeof data.notice === "string" ? data.notice : null,
+  };
+}
+
+export async function stopChat(id: string, clientId: string): Promise<ChatTurn> {
+  const turn = readChatTurn(
+    await request(
+      `/api/insights/${encodeURIComponent(id)}/chat/messages/${encodeURIComponent(clientId)}/stop`,
+      { method: "POST" },
+    ),
+  );
+  if (!turn) throw new ApiError(copy.chatFailed);
+  return turn;
+}
+
+function readChatEvent(part: string): ChatEvent | null {
+  const text = part
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .join("\n");
+  if (!text) return null;
+  const data = JSON.parse(text) as Record<string, unknown>;
+  if (data.type === "delta" && typeof data.text === "string")
+    return { type: "delta", text: data.text };
+  if (["accepted", "done", "error"].includes(String(data.type))) {
+    const turn = readChatTurn(data.turn);
+    if (turn) return { type: data.type as "accepted" | "done" | "error", turn };
+  }
+  throw new ApiError(copy.chatFailed);
+}
+
+export async function streamChat(
+  id: string,
+  message: ChatSend,
+  onEvent: (event: ChatEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api/insights/${encodeURIComponent(id)}/chat/messages`, {
+    method: "POST",
+    body: JSON.stringify(message),
+    credentials: "include",
+    signal,
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+  });
+  if (!response.ok || !response.body) {
+    const error = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(error.error ?? copy.chatFailed);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let ended = false;
+  function consume(part: string) {
+    const event = readChatEvent(part);
+    if (!event) return;
+    onEvent(event);
+    if (event.type === "done" || event.type === "error") ended = true;
+  }
+  try {
+    while (!ended) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        consume(part);
+        if (ended) break;
+      }
+      if (done) {
+        if (buffer.trim() && !ended) consume(buffer);
+        break;
+      }
+    }
+    if (!ended) throw new ApiError(copy.chatFailed);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }

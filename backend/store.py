@@ -5,6 +5,7 @@ from datetime import datetime
 import psycopg
 
 from backend.catalog import ensure_bundled_catalog
+from backend.chat_store import MemoryChatStore, chat_store
 from backend.database import connect, database_url, initialize
 from backend.models import (
     ActionRecord,
@@ -121,6 +122,8 @@ class MemoryStore:
         self._usefulness.clear()
 
     def clear_profiles(self) -> None:
+        if isinstance(chat_store, MemoryChatStore):
+            chat_store.clear()
         self._profiles.clear()
         self._history.clear()
         self._service_ratings.clear()

@@ -83,7 +83,10 @@ function installFetch(handler: (path: string, init?: RequestInit) => Promise<Res
       const method = (init?.method ?? "GET").toUpperCase();
       if (route(path) === "/api/profile" && method === "GET") return json(demoProfile);
       if (route(path) === "/api/profile/history") return json(demoProfile);
-      return handler(path, init);
+      const response = await handler(path, init);
+      if (method === "GET" && route(path).endsWith("/chat") && response.status === 404)
+        return json({ turns: [], enabled: false, notice: copy.chatUnavailable });
+      return response;
     }),
   );
 }
@@ -370,7 +373,7 @@ describe("pages", () => {
     expect(screen.getByText("Гипотеза")).toBeInTheDocument();
     expect(screen.queryByText("Официальная позиция банка")).not.toBeInTheDocument();
     expect(screen.getByText("Ограничение")).toBeInTheDocument();
-    expect(screen.getByText(/не официальная позиция банка/)).toBeInTheDocument();
+    expect(screen.getAllByText(/не официальная позиция банка/).length).toBeGreaterThan(0);
     expect(
       screen.queryByText("Подходящей позиции банка для этой карточки нет."),
     ).not.toBeInTheDocument();
@@ -1145,14 +1148,38 @@ describe("pages", () => {
     expect(screen.getByRole("link", { name: "Пошлина" })).toHaveAttribute("href", "/insights/duty");
   });
 
-  it("explains one selected fragment without a chat box", async () => {
+  it("sends a selected fragment to the shared chat", async () => {
     installFetch(async (path: string, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
       if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
       if (route(path) === "/api/insights/rate" && method === "GET") return json(detail);
-      if (route(path) === "/api/insights/rate/explain") {
-        expect(JSON.parse(String(init?.body))).toEqual({ fragment: "Регулятор повысил ставку." });
-        return json({ explanation: "Это демо-объяснение." });
+      if (route(path) === "/api/insights/rate/chat")
+        return json({ turns: [], enabled: true, notice: null });
+      if (route(path) === "/api/insights/rate/chat/messages") {
+        const body = JSON.parse(String(init?.body));
+        expect(body.fragment).toBe("Регулятор повысил ставку.");
+        expect(body.sectionId).toBe("whatHappened");
+        const turn = {
+          id: "t1",
+          clientMessageId: body.clientMessageId,
+          message: body.message,
+          answer: "",
+          status: "generating",
+          evidence: [],
+        };
+        return new Response(
+          [
+            { type: "accepted", turn },
+            { type: "delta", text: "Это демо-объяснение." },
+            {
+              type: "done",
+              turn: { ...turn, answer: "Это демо-объяснение.", status: "completed" },
+            },
+          ]
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
       }
       return json({ error: "Нет такого запроса." }, 404);
     });
@@ -1175,13 +1202,9 @@ describe("pages", () => {
     fireEvent.mouseUp(paragraph);
     await actor.click(await screen.findByRole("button", { name: "Уточнить у агента" }));
 
-    expect(
-      screen.getByText("Объясни мне этот фрагмент «Регулятор повысил ставку.»"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Агент думает…")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText(copy.chatExplain("Регулятор повысил ставку."))).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.chatInput })).toBeInTheDocument();
     expect(await screen.findByText("Это демо-объяснение.")).toBeInTheDocument();
-    expect(screen.queryByText("Агент думает…")).not.toBeInTheDocument();
   });
 
   it("shows the source fragment from the response", async () => {

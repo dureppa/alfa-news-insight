@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS app.service_ratings (
     stars integer NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS app.insight_chat_turns (
+    profile_id text NOT NULL REFERENCES app.profiles (id) ON DELETE CASCADE,
+    direction_id text NOT NULL,
+    insight_id text NOT NULL,
+    client_message_id text NOT NULL,
+    position bigint GENERATED ALWAYS AS IDENTITY,
+    payload jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
+    PRIMARY KEY (profile_id, direction_id, insight_id, client_message_id)
+);
+
 CREATE TABLE IF NOT EXISTS app.payments (
     beneficiary text NOT NULL,
     payer text NOT NULL,

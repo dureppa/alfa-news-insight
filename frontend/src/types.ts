@@ -60,6 +60,32 @@ export type MeetingNews = {
   notes: { fragments: string[]; body: string };
 };
 
+export type ChatTurn = {
+  id: string;
+  clientMessageId: string;
+  message: string;
+  fragment: string | null;
+  sectionId: string | null;
+  answer: string;
+  status: "generating" | "completed" | "failed" | "cancelled";
+  evidence: Evidence[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reviewId: string;
+};
+
+export type ChatHistory = { turns: ChatTurn[]; enabled: boolean; notice: string | null };
+export type ChatSend = {
+  clientMessageId: string;
+  message: string;
+  fragment?: string;
+  sectionId?: string;
+  retry?: boolean;
+};
+export type ChatEvent =
+  { type: "accepted" | "done" | "error"; turn: ChatTurn } | { type: "delta"; text: string };
+
 /** Демонстрационный пользователь вкладки. Почты и пароля нет. */
 export type DemoProfile = {
   id: string;

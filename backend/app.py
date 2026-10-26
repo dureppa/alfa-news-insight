@@ -4,6 +4,7 @@
 подключаются здесь, без изменения страниц.
 """
 
+import asyncio
 import json
 import secrets
 from collections.abc import AsyncIterator
@@ -17,9 +18,11 @@ from pydantic import Field
 from agent.explanation import ExplanationRequest, normalize_selection
 from backend.accounts import authenticate, get_user, register, update_profile
 from backend.agent_bridge import ExplanationUnavailableError, explain_selection
-from backend.agent_insights import feed_page, insight_for, source_for
+from backend.agent_insights import feed_page, insight_for, published_insights, source_for
 from backend.catalog import catalog_ready, find_company
 from backend.catalog import search_companies as search_catalog
+from backend.chat import ChatAccess, chat_enabled, chat_events, prepare_chat, stop_chat
+from backend.chat_store import ChatConflictError, chat_store
 from backend.database import database_url
 from backend.feed import UNMATCHED_NOTICE, catalog_item, chronological_page
 from backend.live_prepare import prepare_company
@@ -27,6 +30,10 @@ from backend.live_review import analysis_status, iter_card_review
 from backend.models import (
     ActionRecord,
     ApiModel,
+    ChatHistory,
+    ChatScope,
+    ChatSendIn,
+    ChatTurn,
     CompanySearchOut,
     DemoProfile,
     FavoriteRecord,
@@ -788,3 +795,117 @@ async def insight_live(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def chat_access(request: Request, insight_id: str) -> ChatAccess | JSONResponse:
+    stored_id = profile_key(request)
+    if isinstance(stored_id, JSONResponse):
+        return stored_id
+    profile = store.get_profile(stored_id)
+    if profile is None:
+        return error("Пользователь ещё не создан.", 404)
+    item = known_insight(request, insight_id, profile.direction_name, profile.direction_id)
+    if item is None:
+        return error("Такой карточки нет.", 404)
+    subject = insight_id
+    if profile.company_id:
+        for published in published_insights(profile.company_id, profile.direction_id):
+            if insight_id in (published.insight.id, published.event_id, published.news_source_id):
+                subject = published.news_source_id or published.event_id
+                break
+    return ChatAccess(
+        scope=ChatScope(
+            profile_id=stored_id, direction_id=profile.direction_id, insight_id=subject
+        ),
+        insight=item,
+        company_id=profile.company_id,
+        analysis_ready=analysis_status(
+            profile.company_id, profile.direction_id, insight_id, profile.direction_name
+        )
+        == "ready",
+    )
+
+
+@app.get("/api/insights/{insight_id}/chat", response_model=ChatHistory)
+def insight_chat(request: Request, insight_id: str) -> ChatHistory | JSONResponse:
+    access = chat_access(request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    enabled = chat_enabled()
+    try:
+        return ChatHistory(
+            turns=tuple(chat_store.history(access.scope)),
+            enabled=enabled,
+            notice=None if enabled else "Чат агента сейчас недоступен.",
+        )
+    except (psycopg.Error, ValueError):
+        return error("История чата временно недоступна.", 503)
+
+
+@app.post("/api/insights/{insight_id}/chat/messages", response_model=None)
+async def insight_chat_message(
+    request: Request, insight_id: str, body: ChatSendIn
+) -> StreamingResponse | JSONResponse:
+    access = await asyncio.to_thread(chat_access, request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    if not body.message.strip() or not body.client_message_id.strip():
+        return error("Введите вопрос.", 400)
+    if not chat_enabled():
+        return error("Чат агента сейчас недоступен.", 503)
+    authorized = access
+
+    def read_chat_source(source_id: str) -> SourceDocument | None:
+        return get_source(source_id) or source_for(
+            authorized.company_id, authorized.scope.direction_id, source_id
+        )
+
+    try:
+        prepared = await asyncio.to_thread(prepare_chat, access, body, read_chat_source)
+        now = datetime.now(UTC)
+        turn = ChatTurn(
+            id=secrets.token_hex(16),
+            client_message_id=body.client_message_id,
+            message=body.message.strip(),
+            fragment=body.fragment,
+            section_id=body.section_id,
+            created_at=now,
+            updated_at=now,
+            review_id=access.insight.id,
+        )
+        reservation = await asyncio.to_thread(chat_store.reserve, access.scope, turn, body.retry)
+    except ChatConflictError as exc:
+        return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 400)
+    except psycopg.Error:
+        return error("Не удалось сохранить вопрос. Попробуйте позже.", 503)
+
+    async def events() -> AsyncIterator[bytes]:
+        async for event in chat_events(authorized, reservation.turn, prepared, reservation.fresh):
+            if event is None:
+                yield b": ping\n\n"
+            else:
+                yield f"data: {event.model_dump_json(by_alias=True)}\n\n".encode()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post(
+    "/api/insights/{insight_id}/chat/messages/{client_message_id}/stop", response_model=ChatTurn
+)
+async def insight_chat_stop(
+    request: Request, insight_id: str, client_message_id: str
+) -> ChatTurn | JSONResponse:
+    access = await asyncio.to_thread(chat_access, request, insight_id)
+    if isinstance(access, JSONResponse):
+        return access
+    try:
+        turn = await stop_chat(access.scope, client_message_id)
+    except psycopg.Error:
+        return error("Не удалось остановить ответ. Попробуйте ещё раз.", 503)
+    return turn if turn is not None else error("Такого сообщения нет.", 404)
