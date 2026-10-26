@@ -23,6 +23,7 @@
 ## Сбор и подбор новостей
 
 - [Карта рекомендаций](recommendations/README.md) и [CLI](recommendations/guide.md).
+- [Контрольный набор качества](recommendations/quality-suite.md) — 120 авторских пар, хронология/v3 и слепой экспорт.
 - [Подготовка коротких карточек](recommendations/local-pipeline.md) — текущий `news-worker` без LLM.
 - [Инкрементальный сбор](recommendations/incremental.md) — интервалы, HTTP-кеш и диагностика.
 - [PDF и веб-статьи](recommendations/pdf-corpus.md) — адаптер готовых PDF, происхождение и архивный поиск.
