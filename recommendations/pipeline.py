@@ -45,7 +45,7 @@ class PipelineSettings(AgentModel):
     article_limit: int = Field(default=200, ge=1, le=500)
     preparation_limit: int = Field(default=500, ge=1, le=2000)
     listing_pages: int = Field(default=3, ge=0, le=5)
-    sources: tuple[str, ...] = ("cbr", "interfax")
+    sources: tuple[str, ...] = ("cbr", "interfax", "retail")
     encoder_dir: Path = DEFAULT_ENCODER_DIR
     http_proxy: SecretStr | None = None
 
@@ -64,7 +64,9 @@ class PipelineSettings(AgentModel):
                 "article_limit": values.get("NEWS_PIPELINE_ARTICLE_LIMIT", "200"),
                 "preparation_limit": values.get("NEWS_PIPELINE_PREPARATION_LIMIT", "500"),
                 "listing_pages": values.get("NEWS_PIPELINE_LISTING_PAGES", "3"),
-                "sources": tuple(values.get("NEWS_PIPELINE_SOURCES", "cbr interfax").split()),
+                "sources": tuple(
+                    values.get("NEWS_PIPELINE_SOURCES", "cbr interfax retail").split()
+                ),
                 "encoder_dir": values.get("RECOMMENDATIONS_ENCODER_DIR", str(DEFAULT_ENCODER_DIR)),
                 "http_proxy": values.get("NEWS_HTTP_PROXY") or None,
             }

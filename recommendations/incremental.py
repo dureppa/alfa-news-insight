@@ -25,6 +25,7 @@ from recommendations.news import (
     parse_article,
     parse_feed,
 )
+from recommendations.publishers import publisher_entry
 
 
 class SourceCooldownError(RuntimeError):
@@ -153,7 +154,7 @@ class IncrementalCollector(NewsCollector):
         previous = await asyncio.to_thread(self.repository.get_fetch_state, url)
         if previous and previous.next_check_at > self.now:
             self._count(cached_discoveries=1)
-            return previous.entries
+            return tuple(entry for entry in previous.entries if publisher_entry(name, entry.url))
         try:
             if listing:
                 entries = tuple(
@@ -168,7 +169,7 @@ class IncrementalCollector(NewsCollector):
                     else tuple(
                         FeedEntry(url=u, published_at=d)
                         for u, d in parse_feed(response.body)
-                        if name != "interfax" or urlsplit(u).path.startswith("/business/")
+                        if publisher_entry(name, u)
                     )
                 )
             await self._save(
@@ -315,11 +316,10 @@ class IncrementalCollector(NewsCollector):
                         self.repository.get_fetch_state, "https://www.interfax.ru/business/"
                     )
                     entries += cached_listing.entries if cached_listing else ()
-            host = "cbr.ru" if name == "cbr" else "interfax.ru"
             entries += tuple(
                 FeedEntry(url=s.url, published_at=s.published_at)
                 for s in due
-                if (urlsplit(s.url).hostname or "").removeprefix("www.") == host
+                if publisher_entry(name, s.url)
             )
             attempted = 0
             for entry in entries:

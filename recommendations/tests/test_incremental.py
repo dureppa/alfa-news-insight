@@ -47,6 +47,48 @@ class CollectionMemory(ArticleMemoryRepository):
         )[:limit]
 
 
+def test_retail_revalidates_known_article_after_it_disappears_from_rss() -> None:
+    repo = CollectionMemory()
+    encoder = TopicEncoder()
+    search = SemanticSearch(encoder, repo)
+    stage = 0
+    requested: list[str] = []
+    url = "https://www.retail.ru/news/one/"
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requested.append(str(request.url))
+        if str(request.url) == FEEDS["retail"]:
+            feed = (
+                '<rss xmlns="http://backend.userland.com/rss2"><channel>'
+                + (
+                    f"<item><link>{url}</link><pubDate>Thu, 22 Oct 2026 00:00:00 +0000</pubDate></item>"
+                    if stage == 0
+                    else ""
+                )
+                + "</channel></rss>"
+            )
+            return httpx2.Response(200, text=feed)
+        return httpx2.Response(
+            200,
+            text='<h1>Тарифы</h1><div class="contain__description-material">Кредитные ставки для бизнеса.</div>',
+        )
+
+    async def cycle(when: datetime) -> PipelineReport:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            collector = IncrementalCollector(client, repo, listing_pages=0, now=when)
+            return await prepare_cycle(
+                repo, search, PipelineSettings(sources=("retail",)), collector
+            )
+
+    assert asyncio.run(cycle(NOW)).prepared == 1
+    count = len(encoder.calls)
+    stage = 1
+    repeat = asyncio.run(cycle(NOW + timedelta(hours=7)))
+    assert requested.count(url) == 2
+    assert repeat.inserted == repeat.prepared == 0
+    assert len(repo.cards) == 1 and len(encoder.calls) == count
+
+
 def test_incremental_restart_skips_known_pages_revalidates_and_prepares_changed_version() -> None:
     repo = CollectionMemory()
     encoder = TopicEncoder()

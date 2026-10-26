@@ -44,6 +44,7 @@ def test_publisher_names_follow_source_domains_without_inventing_a_bank() -> Non
     assert publication_name("https://www.interfax.ru/business/123") == "Интерфакс"
     assert publication_name("https://cbr.ru/news/?id=123") == "Банк России"
     assert publication_name("https://other.example/article") == "other.example"
+    assert publication_name("https://www.retail.ru/news/unit/") == "Retail.ru"
     assert publication_name(None) == "Источник"
 
 

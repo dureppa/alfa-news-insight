@@ -41,7 +41,7 @@ docker compose --env-file .env run --rm news-worker python -m recommendations ru
 | `NEWS_PIPELINE_ARTICLE_LIMIT` | `200` | Максимум публикаций за сбор, до 500 |
 | `NEWS_PIPELINE_PREPARATION_LIMIT` | `500` | Максимум подготовленных статей за цикл |
 | `NEWS_PIPELINE_LISTING_PAGES` | `3` | Страницы публичной деловой ленты Интерфакса, 0–5; дополняют RSS |
-| `NEWS_PIPELINE_SOURCES` | `cbr interfax` | Список RSS-источников |
+| `NEWS_PIPELINE_SOURCES` | `cbr interfax retail` | Список RSS-источников |
 | `NEWS_FEED_MODE` | `articles` | Короткие карточки статей; `events` сохраняет прежний отбор |
 | `NEWS_ARTICLE_MIN_SCORE` | `0.80` | Начальный порог cosine similarity, не вероятность релевантности |
 | `RECOMMENDATIONS_ENCODER_DIR` | путь из `.env.example` | Каталог закреплённой E5 для локального запуска |
@@ -163,3 +163,5 @@ Precision@5 на человеческой разметке, долю компа�
 пагинацию и отсутствие LLM. Общий прогон: `just project-check`. SQL-интеграции включаются отдельно
 через переменные тестовых БД; без них соответствующие тесты пропускаются.
 Где требуется суффикс, имя БД заканчивается на `_test`.
+
+Новый источник Retail.ru входит в стандартный набор `cbr interfax retail`; [сбор и сравнение гибридного поиска](hybrid-search.md).

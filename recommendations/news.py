@@ -12,12 +12,10 @@ import httpx2
 from bs4 import BeautifulSoup
 
 from recommendations.models import Article, SourceRecord
+from recommendations.publishers import PUBLISHERS, publisher_entry, publisher_for
 
-FEEDS = {
-    "cbr": "https://www.cbr.ru/rss/RssPress",
-    "interfax": "https://www.interfax.ru/rss.asp",
-}
-ALLOWED_HOSTS = {"cbr.ru", "www.cbr.ru", "interfax.ru", "www.interfax.ru"}
+FEEDS = {key: publisher.feed for key, publisher in PUBLISHERS.items()}
+ALLOWED_HOSTS = {host for publisher in PUBLISHERS.values() for host in publisher.hosts}
 MAX_BYTES = 2_000_000
 
 
@@ -67,13 +65,16 @@ def parse_feed(content: bytes) -> tuple[tuple[str, datetime | None], ...]:
         raise ValueError("Oversized or unsafe RSS")
     root = ElementTree.fromstring(content)
     results: list[tuple[str, datetime | None]] = []
-    for item in root.findall(".//item"):
-        link = (item.findtext("link") or "").strip()
+    for item in root.iter():
+        if item.tag.rsplit("}", 1)[-1] != "item":
+            continue
+        fields = {child.tag.rsplit("}", 1)[-1]: child.text for child in item}
+        link = (fields.get("link") or "").strip()
         try:
             url = canonical_url(link)
         except ValueError:
             continue
-        results.append((url, parse_date(item.findtext("pubDate"))))
+        results.append((url, parse_date(fields.get("pubDate"))))
     return tuple(dict.fromkeys(results))
 
 
@@ -83,11 +84,9 @@ def parse_article(
     url = canonical_url(url)
     soup = BeautifulSoup(html, "html.parser")
     # Publisher selectors avoid turning navigation or related stories into event facts.
-    selector = (
-        ".landing-text, .text_block"
-        if urlsplit(url).hostname in {"cbr.ru", "www.cbr.ru"}
-        else ".textMTitle"
-    )
+    publisher = publisher_for(url)
+    assert publisher is not None
+    selector = publisher.body_selector
     body = (
         soup.select_one(selector)
         or soup.select_one('[itemprop="articleBody"]')
@@ -195,12 +194,7 @@ class NewsCollector:
                 raise ValueError("Unknown news source")
             try:
                 entries = parse_feed(await self.fetch(FEEDS[name]))
-                if name == "interfax":
-                    entries = tuple(
-                        entry
-                        for entry in entries
-                        if urlsplit(entry[0]).path.startswith("/business/")
-                    )
+                entries = tuple(entry for entry in entries if publisher_entry(name, entry[0]))
             except (httpx2.HTTPError, ValueError, ElementTree.ParseError):
                 errors.append(f"{name}: feed_unavailable")
                 continue
