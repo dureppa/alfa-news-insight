@@ -40,7 +40,12 @@ from agent.explanation import (
     ExplanationRequest,
 )
 from agent.generation import CompactAnalysisPlan, InterpretationOutput, ReviewOutput, assemble_draft
-from agent.ports import AnalysisProgress, ModelBudgetExceededError, ModelOutputError
+from agent.ports import (
+    AnalysisProgress,
+    ModelBudgetExceededError,
+    ModelOutputError,
+    ModelTruncatedOutputError,
+)
 from agent.product_codes import agent_context_payload
 from agent.settings import GatewaySettings
 from agent.usage import CallUsage as CallUsage
@@ -145,13 +150,18 @@ class LangChainGatewayModel:
         return draft
 
     async def verify(
-        self, context: AgentContext, draft: AnalysisDraft, grounding: GroundingReport
+        self,
+        context: AgentContext,
+        draft: AnalysisDraft,
+        grounding: GroundingReport,
+        *,
+        retry_after_truncation: bool = False,
     ) -> ReviewResult:
         if self._progress is not None:
             await self._progress.begin_verification()
         generated = await self._structured(
             "VERIFY",
-            prompts.VERIFY,
+            prompts.VERIFY_RECOVERY if retry_after_truncation else prompts.VERIFY,
             ReviewOutput,
             {
                 **agent_context_payload(context),
@@ -397,7 +407,9 @@ class LangChainGatewayModel:
                 not str(response.text).strip(),
                 call_id,
             )
-            raise ModelOutputError("The model response was empty, truncated or refused")
+            if finish_reason == "length":
+                raise ModelTruncatedOutputError("The provider truncated the model response")
+            raise ModelOutputError("The model response was empty or refused")
         return response, usage, call_id
 
     async def _read_stream(
