@@ -112,6 +112,7 @@ export type FollowUp = {
 export type CardField = {
   id: string;
   value: string;
+  href?: string;
 };
 
 /** Экземпляр карточки: id новости и значения полей. */

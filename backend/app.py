@@ -250,7 +250,7 @@ def known_insight(
     item = insight_for(company_id, role_id or _profile_role, insight_id)
     if item is not None:
         return item
-    return catalog_item(insight_id)
+    return catalog_item(insight_id, company_id)
 
 
 def insight_title(request: Request, insight_id: str) -> str | None:
@@ -467,7 +467,7 @@ def insights(
     if database_url() is not None:
         try:
             personal = (
-                chronological_page(cursor.strip())
+                chronological_page(cursor.strip(), company_id)
                 if mode == "latest"
                 else feed_page(company_id, role_id, cursor.strip())
             )

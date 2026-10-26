@@ -11,6 +11,7 @@ import psycopg
 from agent.contracts import EventContext
 from recommendations.article_models import CardPresentation, PreparedArticle
 from recommendations.collection_models import ArticleReference, FetchState
+from recommendations.impact import FEATURE_VERSION, ArticleFeatures, CompanyArticleAssessment
 from recommendations.models import (
     Article,
     CompanyRecord,
@@ -43,6 +44,52 @@ class PostgresRepository:
     def initialize(self) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(Path(__file__).with_name("schema.sql").read_text())
+
+    def get_article_features(self, source_id: str) -> ArticleFeatures | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.article_features WHERE source_id=%s AND version=%s",
+                (source_id, FEATURE_VERSION),
+            ).fetchone()
+        return ArticleFeatures.model_validate_json(row[0]) if row else None
+
+    def save_article_features(self, features: ArticleFeatures) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.article_features VALUES (%s,%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                (features.source_id, features.version, features.model_dump_json()),
+            )
+
+    def pending_article_features(self, limit: int) -> tuple[Article, ...]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT a.payload::text FROM recommendations.articles a WHERE NOT EXISTS "
+                "(SELECT 1 FROM recommendations.article_features f WHERE f.source_id=a.source_id AND f.version=%s) "
+                "ORDER BY a.source_id LIMIT %s",
+                (FEATURE_VERSION, limit),
+            ).fetchall()
+        return tuple(Article.model_validate_json(row[0]) for row in rows)
+
+    def get_assessment(self, key: str) -> CompanyArticleAssessment | None:
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT payload::text FROM recommendations.company_article_assessments WHERE key=%s",
+                (key,),
+            ).fetchone()
+        return CompanyArticleAssessment.model_validate_json(row[0]) if row else None
+
+    def save_assessment(self, assessment: CompanyArticleAssessment) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                "INSERT INTO recommendations.company_article_assessments (key,company_id,source_id,payload) "
+                "VALUES (%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                (
+                    assessment.key,
+                    assessment.company_id,
+                    assessment.source_id,
+                    assessment.model_dump_json(),
+                ),
+            )
 
     def get_fetch_state(self, url: str) -> FetchState | None:
         with psycopg.connect(self._dsn) as c:

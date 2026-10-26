@@ -76,6 +76,7 @@ class CardField(ApiModel):
 
     id: str
     value: str
+    href: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Section(ApiModel):
