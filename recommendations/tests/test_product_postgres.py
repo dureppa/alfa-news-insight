@@ -89,3 +89,7 @@ def test_usage_reports_unknown_tokens_instead_of_zero(tmp_path: Path) -> None:
     assert isinstance(groups, dict)
     assert groups["recommendations"] == {"calls": 1, "unknown_usage_calls": 1}
     assert usage_summary(tmp_path / "missing", now, now)["available"] is False
+    naive = record.model_copy(update={"recorded_at": now.replace(tzinfo=None), "call_id": uuid4()})
+    (tmp_path / "naive.jsonl").write_text(naive.model_dump_json() + "\n")
+    damaged = usage_summary(tmp_path, now - timedelta(seconds=1), now + timedelta(seconds=1))
+    assert damaged["available"] is True and damaged["malformed_lines"] == 1

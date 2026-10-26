@@ -40,6 +40,9 @@ def usage_summary(directory: Path | None, start: datetime, end: datetime) -> dic
                 except ValidationError:
                     malformed += 1
                     continue
+                if record.recorded_at.tzinfo is None:
+                    malformed += 1
+                    continue
                 if record.call_id in seen or not start <= record.recorded_at < end:
                     continue
                 seen.add(record.call_id)

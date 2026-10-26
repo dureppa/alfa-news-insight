@@ -135,6 +135,7 @@ sudo docker compose --env-file .env build backend
 sudo docker compose --env-file .env build news-worker
 sudo docker compose --env-file .env build frontend
 sudo docker compose --env-file .env up -d --wait
+sudo docker compose --env-file .env restart frontend
 sudo docker compose --env-file .env ps
 sudo docker compose --env-file .env exec -T news-worker python -m recommendations pipeline-status
 ```
@@ -171,3 +172,5 @@ main и выполнить `docker compose up -d --build`. Перед обнов
 на `_test`, и `BACKUP_TEST_POSTGRES_CONTAINER`. Он сохраняет небольшую тестовую БД,
 восстанавливает в новую БД с UUID в имени, проверяет кириллицу, отказ перезаписи
 и испорченную контрольную сумму; затем удаляет только созданную им тестовую БД.
+
+После пересоздания backend перезапустите frontend: nginx при запуске разрешает адрес upstream. Это обновляет адрес API даже при неизменившемся образе страниц; затем проверьте `/api/options` через публичный порт.

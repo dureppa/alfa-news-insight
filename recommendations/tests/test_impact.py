@@ -163,3 +163,22 @@ def test_currency_and_trade_observations_do_not_infer_personal_direction() -> No
         features = extract_features(item.source)
         assert any(s.topic == topic for s in features.signals)
         assert assess_company_article(profile, item.source).kind == "watch"
+
+
+def test_future_tense_without_an_announcement_cannot_establish_personal_impact() -> None:
+    profile = company(CL_PRODUCT_ZPP_MARK="1.0").profile
+    for title in (
+        "Банк России снизит ключевую ставку",
+        "В России вырастет МРОТ",
+        "Эксперты: Банк России повысит ключевую ставку",
+    ):
+        source = news(title).source
+        assessment = assess_company_article(profile, source)
+        assert (
+            assessment.stage == "forecast" and assessment.kind == "watch" and not assessment.effects
+        )
+    announced = assess_company_article(
+        profile, news("Банк России объявил: повысит ключевую ставку").source
+    )
+    assert announced.stage == "announced" and announced.kind == "risk"
+    assert announced.effects[0].conditions[0].startswith("При вступлении меры в силу")
