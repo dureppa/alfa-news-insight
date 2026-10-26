@@ -84,6 +84,7 @@ it("centers the visible avatar in a snug black circle without the browser button
     const buttonStyle = getComputedStyle(avatar);
     const imageStyle = getComputedStyle(within(avatar).getByRole("presentation"));
     expect(buttonStyle.width).toBe("40px");
+    expect(buttonStyle.cursor).toBe("pointer");
     expect(buttonStyle.width).toBe(buttonStyle.height);
     expect(buttonStyle.borderTopWidth).toBe("0px");
     expect(buttonStyle.display).toBe("grid");

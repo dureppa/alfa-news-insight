@@ -357,3 +357,7 @@ class ActionRecord(ApiModel):
     user_id: str = Field(alias="userId")
     action_id: str = Field(alias="actionId")
     comment: str
+
+
+class InsightShare(ApiModel):
+    path: str

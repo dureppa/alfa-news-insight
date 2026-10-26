@@ -575,6 +575,7 @@ body:has(.service-prompt) .side-notice {
 }
 
 button.avatar {
+  cursor: pointer;
   display: grid;
   place-items: center;
   width: 40px;
@@ -854,6 +855,7 @@ button.avatar img {
 }
 
 .card {
+  position: relative;
   display: block;
   padding: 20px 24px;
   transition:
@@ -865,6 +867,24 @@ button.avatar img {
 .card-text-link {
   color: inherit;
   text-decoration: none;
+}
+
+.card h2 .card-text-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border-radius: inherit;
+}
+
+.card h2 .card-text-link:focus-visible::after {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+
+.card button,
+.card a:not(.card-text-link) {
+  position: relative;
+  z-index: 1;
 }
 
 .card-open {
@@ -1193,7 +1213,7 @@ button.explain-close svg {
 }
 
 .cat-spinner-mark {
-  width: 112px;
+  width: 88px;
   height: auto;
   animation: cat-spin 1.1s linear infinite;
 }

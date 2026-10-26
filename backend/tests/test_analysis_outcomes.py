@@ -188,7 +188,7 @@ def test_new_review_returns_its_saved_semantic_result(
     monkeypatch.setattr("backend.live_prepare._run_dir", lambda: tmp_path)
     monkeypatch.setattr("backend.live_prepare.recommendation_service", lambda *_args: object())
     monkeypatch.setattr(
-        "backend.live_prepare._event_context", lambda *_args: saved_outcome.input_context
+        "backend.live_prepare._event_context", lambda *_args, **_kwargs: saved_outcome.input_context
     )
     repository = MagicMock(initialize=AsyncMock())
     monkeypatch.setattr("backend.live_prepare.PostgresRunRepository", lambda *_args: repository)

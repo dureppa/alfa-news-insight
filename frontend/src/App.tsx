@@ -19,6 +19,7 @@ import { WelcomePage } from "./pages/WelcomePage";
 import { MarksProvider } from "./marks";
 import { ProfileProvider, useProfile } from "./profile";
 import { copy } from "./copy";
+import { sharedDestination } from "./sharedLink";
 
 function AppShell() {
   const location = useLocation();
@@ -43,11 +44,15 @@ function AppShell() {
 
 function RequireProfile() {
   const state = useProfile();
+  const location = useLocation();
   if (state.status === "loading") return <CatSpinner label={copy.profileOpening} />;
   if (state.status === "error") {
     return <RetryNotice message={state.message} onRetry={state.reloadProfile} />;
   }
-  if (state.status === "anonymous") return <Navigate to="/" replace />;
+  if (state.status === "anonymous") {
+    const next = sharedDestination(location.pathname + location.search);
+    return <Navigate to={next ? `/?next=${encodeURIComponent(next)}` : "/"} replace />;
+  }
   return <Outlet />;
 }
 

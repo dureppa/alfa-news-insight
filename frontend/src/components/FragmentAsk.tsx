@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { addNoteFragment, ApiError } from "../api";
 import { copy } from "../copy";
@@ -9,6 +9,7 @@ type SelectionAsk = {
   text: string;
   left: number;
   top: number;
+  bottom: number;
   sectionId?: string;
 };
 
@@ -17,6 +18,16 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
   const [selection, setSelection] = useState<SelectionAsk | null>(null);
   const { askFragment } = useInsightChat();
   const [notice, setNotice] = useState<string | null>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const popup = popupRef.current;
+    if (!popup || !selection) return;
+    const { width, height } = popup.getBoundingClientRect();
+    const top = selection.top - height - 10;
+    popup.style.left = `${clamp(selection.left, 8, Math.max(8, window.innerWidth - width - 8))}px`;
+    popup.style.top = `${top >= 8 ? top : selection.bottom + 10}px`;
+  }, [selection]);
 
   useEffect(() => {
     function onMouseUp(event: MouseEvent) {
@@ -26,7 +37,14 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
     }
 
     document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
+    const hide = () => setSelection(null);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      document.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
   }, []);
 
   function ask(text: string, sectionId?: string) {
@@ -58,6 +76,7 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
         ? createPortal(
             <div
               className="fragment-ask"
+              ref={popupRef}
               style={{ left: selection.left, top: selection.top }}
               onMouseDown={(event) => event.preventDefault()}
             >
@@ -114,7 +133,8 @@ function readAgentSelection(): SelectionAsk | null {
     text,
     sectionId: body.closest("article[id]")?.id,
     left: clamp(rect.left, 8, Math.max(8, window.innerWidth - 248)),
-    top: clamp(rect.top, 8, Math.max(8, window.innerHeight - 148)),
+    top: rect.top,
+    bottom: rect.bottom,
   };
 }
 

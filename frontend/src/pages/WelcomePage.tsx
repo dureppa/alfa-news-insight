@@ -1,7 +1,7 @@
 import { Button } from "@alfalab/core-components-button";
 import { Input } from "@alfalab/core-components-input";
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, fetchCompanies, fetchOptions } from "../api";
 import { WelcomeBackdrop, WelcomeTicker, WelcomeVisual } from "../components/WelcomeVisual";
 import { WelcomeTeam } from "../components/WelcomeTeam";
@@ -10,6 +10,7 @@ import { copy } from "../copy";
 import { useProfile } from "../profile";
 import type { CompanyHit, CompanySearch, Option } from "../types";
 import { useWelcomeMotion } from "../welcomeMotion";
+import { sharedDestination } from "../sharedLink";
 import "./welcome.css";
 
 type OptionSnapshot = { directions: Option[] } | { message: string };
@@ -30,6 +31,8 @@ export function WelcomePage() {
     toggleMotion,
   } = useWelcomeMotion();
   const navigate = useNavigate();
+  const location = useLocation();
+  const next = sharedDestination(new URLSearchParams(location.search).get("next"));
   const { createProfile } = useProfile();
   const [options, setOptions] = useState<OptionSnapshot | null>(null);
   const [companies, setCompanies] = useState<CompanySnapshot | null>(null);
@@ -99,7 +102,7 @@ export function WelcomePage() {
         companyId: catalog?.ready ? companyId || null : null,
         companyName: catalog?.ready ? null : (picked?.name ?? null),
       });
-      navigate("/business");
+      navigate(next ?? "/business");
     } catch (reason: unknown) {
       setMessage(reason instanceof ApiError ? reason.message : copy.profileCreateFailed);
       setPending(false);
@@ -305,31 +308,44 @@ function CompanyField({
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [results, setResults] = useState(options);
-  const [source, setSource] = useState(options);
-  if (source !== options) {
-    setSource(options);
-    setResults(options);
-  }
+  const [search, setSearch] = useState<
+    { query: string; companies: CompanyHit[]; error: boolean } | undefined
+  >();
   const needle = query.trim().toLocaleLowerCase("ru");
+  const searching = remote && open && !value && !!query && search?.query !== query;
+  const failed = remote && search?.query === query && search.error;
   const visible = remote
-    ? results
+    ? search?.query === query
+      ? search.companies
+      : value
+        ? (search?.companies ?? options)
+        : query
+          ? []
+          : options
     : options.filter((company) =>
         `${company.id} ${company.name}`.toLocaleLowerCase("ru").includes(needle),
       );
-  const choices = remote ? results : options;
+  const choices = visible;
 
   useEffect(() => {
-    if (!remote) return;
+    if (!remote || !open || value) return;
+    const controller = new AbortController();
     const handle = window.setTimeout(() => {
-      void fetchCompanies(query)
+      void fetchCompanies(query, controller.signal)
         .then((next) => {
-          if (next.ready) setResults(next.companies);
+          if (!controller.signal.aborted) {
+            setSearch({ query, companies: next.ready ? next.companies : [], error: !next.ready });
+          }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!controller.signal.aborted) setSearch({ query, companies: [], error: true });
+        });
     }, 200);
-    return () => window.clearTimeout(handle);
-  }, [query, remote]);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
+  }, [query, remote, open, value]);
 
   function choose(company: CompanyHit) {
     setQuery(companyTitle(company.name, company.id) || company.name);
@@ -348,6 +364,7 @@ function CompanyField({
             aria-expanded={open}
             aria-controls="company-options"
             aria-autocomplete="list"
+            aria-busy={searching}
             value={query}
             placeholder={copy.profileNoCompany}
             onFocus={() => setOpen(true)}
@@ -370,7 +387,11 @@ function CompanyField({
       </label>
       {open ? (
         <ul id="company-options" role="listbox">
-          {visible.length === 0 ? (
+          {searching ? (
+            <li role="status">{copy.companiesLoading}</li>
+          ) : failed ? (
+            <li role="alert">{copy.companiesMissing}</li>
+          ) : visible.length === 0 ? (
             <li>{copy.companyEmpty}</li>
           ) : (
             visible.map((company) => (

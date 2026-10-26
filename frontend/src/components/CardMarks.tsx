@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ApiError } from "../api";
+import { ApiError, fetchSharePath } from "../api";
 import { flushBeforeAction } from "../telemetry";
 import { copy } from "../copy";
 import { GroupAdd } from "./GroupAdd";
@@ -74,7 +74,13 @@ export function CardMarks({
   async function onShare() {
     setError(null);
     setCopied(false);
-    const url = new URL(`/insights/${insightId}`, window.location.origin).href;
+    let url: string;
+    try {
+      url = new URL(await fetchSharePath(insightId), window.location.origin).href;
+    } catch (reason: unknown) {
+      setError(reason instanceof ApiError ? reason.message : copy.cardShareFailed);
+      return;
+    }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ url });

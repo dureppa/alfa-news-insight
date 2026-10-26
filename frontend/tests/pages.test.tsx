@@ -113,6 +113,159 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("opens a personalized stream from a shared news URL", async () => {
+  installFetch((path) => {
+    if (route(path) === "/api/insights/rate") {
+      expect(path).toContain("directionId=finance&shared=true");
+      return new Response(JSON.stringify(detail), {
+        headers: { "Content-Type": "application/json", "X-Analysis": "pending" },
+      });
+    }
+    if (route(path) === "/api/insights/rate/live") {
+      expect(path).toContain("directionId=finance&shared=true");
+      return new Response(`data: ${JSON.stringify({ type: "ready", insight: detail })}\n\n`, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    }
+    return json({}, 404);
+  });
+  renderAt("/insights/rate?shared=1");
+  expect(await screen.findByText(copy.analysisCompleted)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Почему важно компании" })).toBeInTheDocument();
+});
+
+it("keeps the latest company search through late responses and form changes", async () => {
+  const requests = new Map<
+    string,
+    { resolve: (response: Response) => void; signal?: AbortSignal | null }
+  >();
+  const initial = { id: "U_10", name: "Обработка данных", roles: [] };
+  installFetch((path, init) => {
+    if (route(path) === "/api/options")
+      return json({ directions: [{ id: "finance", name: "Финансы" }] });
+    if (route(path) === "/api/companies") {
+      const query = new URL(path, window.location.origin).searchParams.get("q") ?? "";
+      if (!query) return json({ ready: true, companies: [initial] });
+      return new Promise<Response>((resolve) =>
+        requests.set(query, { resolve, signal: init?.signal }),
+      );
+    }
+    return json({}, 404);
+  });
+  renderAt("/");
+  const field = await screen.findByRole("combobox", { name: "Компания" });
+  await waitFor(() =>
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/companies")),
+    ).toBe(true),
+  );
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "рестора" } });
+  expect(await screen.findByText(copy.companiesLoading)).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /Обработка/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(requests.has("рестора")).toBe(true));
+  fireEvent.change(field, { target: { value: "строит" } });
+  await waitFor(() => expect(requests.has("строит")).toBe(true));
+  expect(requests.get("рестора")?.signal?.aborted).toBe(true);
+  await act(async () =>
+    requests
+      .get("строит")!
+      .resolve(json({ ready: true, companies: [{ id: "U_2", name: "Строительство", roles: [] }] })),
+  );
+  expect(await screen.findByRole("option", { name: "U_2 · Строительство" })).toBeInTheDocument();
+  await act(async () =>
+    requests
+      .get("рестора")!
+      .resolve(json({ ready: true, companies: [{ id: "U_1", name: "Рестораны", roles: [] }] })),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: copy.profileName }), {
+    target: { value: "Оля" },
+  });
+  expect(screen.getByRole("option", { name: "U_2 · Строительство" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /Рестораны|Обработка/ })).not.toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "" } });
+  expect(
+    await screen.findByRole("option", { name: "U_10 · Обработка данных" }),
+  ).toBeInTheDocument();
+});
+
+it("reports a failed company search and can search again", async () => {
+  installFetch((path) => {
+    if (route(path) === "/api/options") return json({ directions: [] });
+    if (route(path) === "/api/companies") {
+      const query = new URL(path, window.location.origin).searchParams.get("q");
+      if (query === "ошибка") return json({}, 503);
+      return json({ ready: true, companies: [{ id: "U_1", name: "Рестораны", roles: [] }] });
+    }
+    return json({}, 404);
+  });
+  renderAt("/");
+  const field = await screen.findByRole("combobox", { name: "Компания" });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "ошибка" } });
+  expect(await screen.findByRole("alert")).toHaveTextContent(copy.companiesMissing);
+  fireEvent.change(field, { target: { value: "рестора" } });
+  expect(await screen.findByRole("option", { name: "U_1 · Рестораны" })).toBeInTheDocument();
+});
+
+it.each([350, 15])("positions selection actions outside text at top %s", async (top) => {
+  installFetch((path) => (route(path) === "/api/insights/rate" ? json(detail) : json({}, 404)));
+  renderAt("/insights/rate");
+  const paragraph = await screen.findByText("Регулятор повысил ставку.");
+  const original = Element.prototype.getBoundingClientRect;
+  const measurement = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      if (this.classList.contains("fragment-ask")) return new DOMRect(0, 0, 250, 130);
+      if (this === paragraph) return new DOMRect(100, top, 400, 60);
+      return original.call(this);
+    });
+  try {
+    selectText(paragraph);
+    fireEvent.mouseUp(paragraph);
+    const popup = (await screen.findByRole("button", { name: copy.askAgent })).closest(
+      ".fragment-ask",
+    ) as HTMLElement;
+    const popupTop = Number.parseFloat(popup.style.top);
+    expect(popupTop + 130 <= top - 10 || popupTop >= top + 70).toBe(true);
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("button", { name: copy.askAgent })).not.toBeInTheDocument();
+  } finally {
+    measurement.mockRestore();
+  }
+});
+
+it("returns an anonymous shared-link recipient to the news after creating a profile", async () => {
+  let created = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (route(path) === "/api/profile") {
+        if (init?.method === "POST") created = true;
+        return created ? json(demoProfile) : json({}, 404);
+      }
+      if (route(path) === "/api/options")
+        return json({ directions: [{ id: "finance", name: "Финансы" }] });
+      if (route(path) === "/api/companies") return json({ ready: false, companies: [] });
+      if (route(path) === "/api/insights/rate") {
+        expect(path).toContain("shared=true");
+        return json(detail);
+      }
+      if (path.endsWith("/chat")) return json({ turns: [], enabled: false });
+      return json({}, 404);
+    }),
+  );
+  const actor = userEvent.setup();
+  renderAt("/insights/rate?shared=1");
+  await actor.type(await screen.findByRole("textbox", { name: copy.profileName }), "Получатель");
+  await actor.click(screen.getByRole("combobox", { name: "Компания" }));
+  await actor.click(screen.getByRole("option", { name: /Компания 1/ }));
+  await actor.click(screen.getByRole("button", { name: "Направление" }));
+  await actor.click(screen.getByRole("option", { name: "Финансы" }));
+  await actor.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+  expect(await screen.findByRole("heading", { name: "Что произошло" })).toBeInTheDocument();
+});
+
 describe("pages", () => {
   it("shows the bank logo link and the plain News Insight service name in the header", async () => {
     installFetch((path) => {
@@ -277,6 +430,8 @@ describe("pages", () => {
     vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
     installFetch(async (path: string) => {
       if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/insights/rate/share")
+        return json({ path: "/insights/news%3Apublic?shared=1" });
       return json({ error: "Нет такого запроса." }, 404);
     });
     const actor = userEvent.setup();
@@ -284,7 +439,11 @@ describe("pages", () => {
 
     await actor.click(await screen.findByRole("button", { name: "Поделиться" }));
 
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/insights/rate`);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/insights/news%3Apublic?shared=1`,
+      ),
+    );
     expect(await screen.findByText("Ссылка скопирована")).toBeInTheDocument();
   });
 
