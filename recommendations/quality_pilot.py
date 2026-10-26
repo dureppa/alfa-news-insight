@@ -50,7 +50,7 @@ class PilotCase(AgentModel):
     company: CompanyProfile
     role: AudienceRole
     as_of: AwareDatetime
-    articles: Annotated[tuple[PilotArticle, ...], Field(min_length=1, max_length=15)]
+    articles: Annotated[tuple[PilotArticle, ...], Field(min_length=1, max_length=10)]
     baseline: tuple[str, ...]
     # Labels are optional and never sent to the LLM.
     grades: dict[str, Annotated[int, Field(strict=True, ge=0, le=2)]] = Field(default_factory=dict)
@@ -195,8 +195,8 @@ async def evaluate(
     max_calls: int,
     cache_dir: Path | None = None,
 ) -> dict[str, object]:
-    if type(max_calls) is not int or not 0 <= max_calls <= 10:
-        raise ValueError("Explicit call budget must be 0..10")
+    if type(max_calls) is not int or not 0 <= max_calls <= 3:
+        raise ValueError("Explicit call budget must be 0..3")
     if output.exists():
         raise FileExistsError("Do not overwrite a pilot result")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -275,8 +275,8 @@ async def main_async(args: argparse.Namespace) -> None:
     cases: tuple[PilotCase, ...] = TypeAdapter(tuple[PilotCase, ...]).validate_json(
         args.input.read_text()
     )
-    if not cases or len(cases) > 10:
-        raise ValueError("Use 1..10 fixed cases")
+    if not cases or len(cases) > 3:
+        raise ValueError("Use 1..3 fixed cases")
     if args.output.exists():
         raise FileExistsError("Do not overwrite a pilot result")
     if args.max_llm_calls == 0:
@@ -308,7 +308,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Bounded offline Gemma reranking pilot")
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--max-llm-calls", type=int, choices=range(11), default=0)
+    parser.add_argument("--max-llm-calls", type=int, choices=range(4), default=0)
     asyncio.run(main_async(parser.parse_args()))
 
 

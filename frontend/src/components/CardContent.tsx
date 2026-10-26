@@ -5,7 +5,7 @@ import type { CardField, ImpactKind } from "../types";
 import { NewsTime } from "./NewsTime";
 import { externalHref } from "./EvidenceLine";
 
-type Navigation = { to: string; state?: unknown };
+type Navigation = { to: string; state?: unknown; onOpen?: () => void };
 
 function isImpactKind(value: string): value is ImpactKind {
   return value === "risk" || value === "opportunity" || value === "watch";
@@ -44,7 +44,12 @@ function FieldLine({
     return (
       <Title>
         {navigation ? (
-          <Link className="card-text-link" to={navigation.to} state={navigation.state}>
+          <Link
+            className="card-text-link"
+            to={navigation.to}
+            state={navigation.state}
+            onClick={navigation.onOpen}
+          >
             {field.value}
           </Link>
         ) : (
@@ -57,7 +62,12 @@ function FieldLine({
     return (
       <p>
         {navigation ? (
-          <Link className="card-text-link" to={navigation.to} state={navigation.state}>
+          <Link
+            className="card-text-link"
+            to={navigation.to}
+            state={navigation.state}
+            onClick={navigation.onOpen}
+          >
             {field.value}
           </Link>
         ) : (

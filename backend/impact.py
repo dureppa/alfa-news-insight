@@ -60,4 +60,6 @@ def with_company_impact(
             else section
             for section in sections
         )
-    return insight.model_copy(update={"fields": tuple(fields), "sections": sections})
+    return insight.model_copy(
+        update={"fields": tuple(fields), "sections": sections, "source_id": source.source_id}
+    )

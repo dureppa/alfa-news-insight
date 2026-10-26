@@ -10,7 +10,7 @@ from agent.contracts import AgentModel, CompanyProfile, NonBlank, SourceFragment
 from recommendations.models import SourceRecord
 from recommendations.news import digest
 
-FEATURE_VERSION = "article-signals-v1"
+FEATURE_VERSION = "article-signals-v2-mentions"
 IMPACT_VERSION = "company-impact-v1"
 FOREIGN_SCOPE = r"\bсша\b|кита|казахстан|армени|сири|германи|франци|европ|\bес\b|япони|индии|индия|канад|австрали|узбекистан|азербайджан|финлянд|белорус"
 ImpactKind = Literal["risk", "opportunity", "watch"]
@@ -24,7 +24,7 @@ class SourceSpan(AgentModel):
 
 
 class ArticleSignal(AgentModel):
-    topic: Literal["rate", "deposit", "payroll", "sector"]
+    topic: Literal["rate", "deposit", "payroll", "sector", "fx", "trade"]
     direction: Literal["increase", "decrease", "restriction", "support"]
     evidence: SourceSpan
     target: str | None = None
@@ -36,6 +36,8 @@ class ArticleFeatures(AgentModel):
     version: str = FEATURE_VERSION
     stage: Stage
     signals: tuple[ArticleSignal, ...] = ()
+    organization_mentions: tuple[SourceSpan, ...] = ()
+    territory_mentions: tuple[SourceSpan, ...] = ()
 
 
 class ImpactEffect(AgentModel):
@@ -210,13 +212,61 @@ def _signals(title: str, text: str, archival: bool) -> tuple[Stage, tuple[Articl
                     topic="sector", direction=direction, target=target, evidence=_span(text, quote)
                 )
             )
+    # These observations describe the article only. They never infer the company's
+    # settlement currency, trading direction or a personal risk/opportunity.
+    quote = re.search(re.escape(title), text, re.IGNORECASE)
+    if quote and not re.search(r"\bне\b|сохран|без измен", title_lower):
+        action = re.match(
+            r"(?P<subject>рубль|доллар|юань)\s+(?P<action>вырос\w*|укреп\w*|подорож\w*|сниз\w*|упал\w*|ослаб\w*|подешев\w*)",
+            title_lower,
+        )
+        if action:
+            signals.append(
+                ArticleSignal(
+                    topic="fx",
+                    target=action["subject"],
+                    direction="decrease"
+                    if re.match(r"сниз|упал|ослаб|подешев", action["action"])
+                    else "increase",
+                    evidence=_span(text, quote),
+                )
+            )
+        if (
+            re.search(r"пошлин|санкци|экспорт|импорт|внешн\w* торгов", title_lower)
+            and re.search(r"ввел\w*|введ\w*|повыс\w*|огранич|запрет", title_lower)
+            and not re.search(r"отмен|снят|смягч|сниз", title_lower)
+        ):
+            signals.append(
+                ArticleSignal(topic="trade", direction="restriction", evidence=_span(text, quote))
+            )
     return stage, tuple(signals)
 
 
 def extract_features(source: SourceRecord) -> ArticleFeatures:
     stage, signals = _signals(source.title[:600], source.text[:8000], source.pdf is not None)
+    lead = source.text[:1800]
+    # Mentions are not jurisdiction, operating geography or proof of an entity link.
+    organizations = tuple(
+        _span(lead, m)
+        for m in re.finditer(
+            r"Банк(?:а|ом)? России|Минфин\w*|Минтруд\w*|Росстат\w*", lead, re.IGNORECASE
+        )
+    )
+    territories = tuple(
+        _span(lead, m)
+        for m in re.finditer(
+            r"России|Российск\w* Федерац\w*|США|Япони\w*|Кита[йяею]|Санкт-Петербур\w*|Москв[аеу]",
+            lead,
+            re.IGNORECASE,
+        )
+    )
     return ArticleFeatures(
-        source_id=source.source_id, content_sha256=digest(source.text), stage=stage, signals=signals
+        source_id=source.source_id,
+        content_sha256=digest(source.text),
+        stage=stage,
+        signals=signals,
+        organization_mentions=organizations,
+        territory_mentions=territories,
     )
 
 
@@ -241,8 +291,12 @@ def _check_features(features: ArticleFeatures, source: SourceRecord) -> None:
         or features.content_sha256 != digest(source.text)
     ):
         raise ValueError("Article feature provenance mismatch")
-    for signal in features.signals:
-        span = signal.evidence
+    spans = (
+        *(s.evidence for s in features.signals),
+        *features.organization_mentions,
+        *features.territory_mentions,
+    )
+    for span in spans:
         if (
             not 0 <= span.start < span.end <= len(source.text)
             or source.text[span.start : span.end] != span.quote

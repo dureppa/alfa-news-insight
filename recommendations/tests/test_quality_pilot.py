@@ -223,3 +223,14 @@ def test_rejected_judgments_are_preserved_with_a_diagnostic_code_without_a_retry
     assert row["state"] == "failed" and row["error_code"] == "article_quote"
     assert row["rejected_judgments"] == rejected.model_dump(mode="json")
     assert "proposed" not in row and "proposed_metrics" not in row
+
+
+def test_pilot_is_capped_at_three_calls_and_ten_articles(tmp_path: Path) -> None:
+    judge = FakeJudge()
+    with pytest.raises(ValueError, match=r"0\.\.3"):
+        asyncio.run(evaluate((case(),), judge, tmp_path / "too-many.json", 4))
+    assert judge.calls == 0 and not (tmp_path / "too-many.json").exists()
+    values = case().model_dump()
+    values["articles"] = [values["articles"][0]] * 11
+    with pytest.raises(ValueError):
+        PilotCase.model_validate(values)

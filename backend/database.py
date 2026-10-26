@@ -31,3 +31,4 @@ def initialize() -> None:
     schema = Path(__file__).with_name("schema.sql").read_text()
     with connect() as connection:
         connection.execute(schema)
+        connection.execute(Path(__file__).with_name("telemetry_schema.sql").read_text())

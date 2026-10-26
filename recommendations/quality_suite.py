@@ -87,6 +87,7 @@ class RankingSample(AgentModel):
     role: AudienceRole
     source_ids: tuple[NonBlank, ...]
     impact_kinds: dict[str, ImpactKind] = Field(default_factory=dict)
+    topics: dict[str, str] = Field(default_factory=dict)
     elapsed_ms: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 
@@ -124,6 +125,19 @@ def score_sample(
         if positives
         else None,
         "returned": len(sample.source_ids),
+        "empty_feed": int(not sample.source_ids),
+        "five_returned": int(len(sample.source_ids) >= 5),
+        "five_useful": int(sum(g >= 2 for g in grades) >= 5),
+        "unique_known_topics_top5": len(
+            {
+                sample.topics[s]
+                for s in sample.source_ids[:5]
+                if sample.topics.get(s) not in {None, "unknown"}
+            }
+        ),
+        "unknown_topic_positions": sum(
+            sample.topics.get(s, "unknown") == "unknown" for s in sample.source_ids[:5]
+        ),
         "missing_top5": max(0, 5 - len(grades)),
         "impact_judged": len(typed),
         "impact_correct": sum(expected == actual for expected, actual in typed),
@@ -172,6 +186,7 @@ def run_baseline(
     )
     from recommendations.encoder import LocalE5Encoder
     from recommendations.hybrid import HybridArticleService, hybrid_candidates
+    from recommendations.impact import assess_company_article, extract_features
     from recommendations.refresh_settings import RefreshSettings
     from recommendations.reranker import LocalCrossEncoder, rerank_candidates
     from recommendations.reranker_models import MemoryPairScores
@@ -236,6 +251,19 @@ def run_baseline(
     for company in corpus.companies:
         if company.company_id not in suite.profile_versions:
             continue
+        types = {
+            c.article.source.source_id: assess_company_article(
+                company.profile, c.article.source
+            ).kind
+            for c in cards
+        }
+        topics = {
+            c.article.source.source_id: "+".join(
+                sorted({signal.topic for signal in extract_features(c.article.source).signals})
+            )
+            or "unknown"
+            for c in cards
+        }
         for role in ROLES:
             started = perf_counter()
             ranked = service._rank(company, role, cards, suite.as_of, 30, DEFAULT_MIN_SCORE)
@@ -248,6 +276,8 @@ def run_baseline(
                     company_id=company.company_id,
                     role=role,
                     source_ids=sources,
+                    impact_kinds={s: types[s] for s in sources},
+                    topics={s: topics[s] for s in sources},
                     elapsed_ms=elapsed if method != "chronological" else 0,
                 )
                 runs[method].append(
@@ -263,6 +293,8 @@ def run_baseline(
                     company_id=company.company_id,
                     role=role,
                     source_ids=tuple(r.source_id for r in found),
+                    impact_kinds={r.source_id: types[r.source_id] for r in found},
+                    topics={r.source_id: topics[r.source_id] for r in found},
                     elapsed_ms=(perf_counter() - started) * 1000,
                 )
                 runs[hybrid.ranking_version].append(
@@ -287,6 +319,8 @@ def run_baseline(
                     company_id=company.company_id,
                     role=role,
                     source_ids=tuple(r.source_id for r in reranked.articles),
+                    impact_kinds={r.source_id: types[r.source_id] for r in reranked.articles},
+                    topics={r.source_id: topics[r.source_id] for r in reranked.articles},
                     elapsed_ms=(perf_counter() - started) * 1000,
                 )
                 runs[cross_version].append(

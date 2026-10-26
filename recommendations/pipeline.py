@@ -211,6 +211,8 @@ async def run_pipeline(
     prepare_only: bool = False,
     download_model: bool = False,
 ) -> int:
+    from backend.telemetry import initialize as initialize_telemetry
+    from recommendations.monitoring import tick
     from recommendations.refresh import RefreshProcessor
     from recommendations.refresh_settings import RefreshSettings
 
@@ -224,6 +226,9 @@ async def run_pipeline(
             await asyncio.to_thread(download_encoder, settings.encoder_dir, client)
     repository = PostgresRepository(dsn)
     await asyncio.to_thread(repository.initialize)
+    monitoring = os.environ.get("NEWS_QUALITY_MONITORING", "true").lower() in {"true", "1"}
+    if monitoring:
+        await asyncio.to_thread(initialize_telemetry, dsn)
     await asyncio.to_thread(repository.bootstrap_fetch_states, settings.article_refresh_seconds)
     search = SemanticSearch(LocalE5Encoder(settings.encoder_dir, threads=1), repository)
     refresh_settings = RefreshSettings.from_env()
@@ -268,6 +273,11 @@ async def run_pipeline(
             if refresh_settings.engine != "v3":
                 with suppress(psycopg.Error):
                     await asyncio.to_thread(processor.enqueue_active, datetime.now(UTC))
+            if monitoring:
+                try:
+                    await asyncio.to_thread(tick, dsn)
+                except (psycopg.Error, OSError, ValueError) as failure:
+                    print('{"quality_monitor_error":"' + type(failure).__name__ + '"}', flush=True)
             if once:
                 return int(report.state not in {"completed", "locked"})
             deadline = started + settings.interval_seconds

@@ -272,7 +272,11 @@ def _event_recommendation_page(
                 logger.warning("recommendation_source_unavailable event=%s", ranked.event_id)
         next_cursor = result.next_cursor
         if len(items) >= FEED_PAGE_SIZE or next_cursor is None:
-            return InsightPage(items=tuple(items), next_cursor=next_cursor)
+            return InsightPage(
+                items=tuple(items),
+                next_cursor=next_cursor,
+                ranking_version=result.ranking_version + ":" + result.rules_version,
+            )
 
 
 class LatestArticleSnapshot(PageSnapshot):
@@ -384,6 +388,7 @@ def chronological_page(cursor: str, company_id: str | None = None) -> InsightPag
     return InsightPage(
         items=tuple(items),
         next_cursor=f"{key}.{offset}" if offset < len(source_ids) else None,
+        ranking_version="chronological-v1",
     )
 
 

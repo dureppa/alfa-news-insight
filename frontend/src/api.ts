@@ -276,10 +276,11 @@ function readField(value: unknown): CardField | null {
 
 function readCard(value: unknown): InsightCard | null {
   if (!value || typeof value !== "object") return null;
-  const card = value as { id?: unknown; fields?: unknown };
+  const card = value as { id?: unknown; fields?: unknown; sourceId?: unknown };
   if (typeof card.id !== "string" || !Array.isArray(card.fields)) return null;
   return {
     id: card.id,
+    ...(typeof card.sourceId === "string" ? { sourceId: card.sourceId } : {}),
     fields: card.fields.flatMap((item) => {
       const field = readField(item);
       return field ? [field] : [];
@@ -347,7 +348,12 @@ export async function fetchInsights(
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new ApiError(copy.cardsMissing);
   }
-  const record = data as { cards?: unknown; nextCursor?: unknown; notice?: unknown };
+  const record = data as {
+    cards?: unknown;
+    nextCursor?: unknown;
+    notice?: unknown;
+    requestId?: unknown;
+  };
   if (!Array.isArray(record.cards)) {
     throw new ApiError(copy.cardsMissing);
   }
@@ -362,7 +368,12 @@ export async function fetchInsights(
   let skipped = 0;
   for (const item of record.cards) {
     const card = readCard(item);
-    if (card) cards.push(card);
+    if (card)
+      cards.push(
+        typeof record.requestId === "string"
+          ? { ...card, tracking: { requestId: record.requestId, cardId: card.id } }
+          : card,
+      );
     else skipped += 1;
   }
   const nextCursor =
@@ -553,10 +564,14 @@ export async function fetchMarks(): Promise<InsightMarks> {
   };
 }
 
-export function saveFavorite(id: string, saved: boolean): Promise<{ ok: boolean }> {
+export function saveFavorite(
+  id: string,
+  saved: boolean,
+  requestId?: string,
+): Promise<{ ok: boolean }> {
   return request(`/api/insights/${encodeURIComponent(id)}/favorite`, {
     method: "POST",
-    body: JSON.stringify({ saved }),
+    body: JSON.stringify({ saved, ...(requestId ? { requestId } : {}) }),
   });
 }
 
@@ -575,10 +590,14 @@ export async function explainFragment(id: string, fragment: string): Promise<str
   return explanation;
 }
 
-export function saveUsefulness(id: string, useful: boolean): Promise<{ ok: boolean }> {
+export function saveUsefulness(
+  id: string,
+  useful: boolean,
+  requestId?: string,
+): Promise<{ ok: boolean }> {
   return request(`/api/insights/${encodeURIComponent(id)}/usefulness`, {
     method: "POST",
-    body: JSON.stringify({ useful }),
+    body: JSON.stringify({ useful, ...(requestId ? { requestId } : {}) }),
   });
 }
 

@@ -138,3 +138,28 @@ def test_registration_city_does_not_establish_regional_payroll_exposure() -> Non
         "В Москве повысили МРОТ", "Региональный МРОТ повысили на 10%. Законодательство РФ."
     ).source
     assert assess_company_article(profile, source).kind == "watch"
+
+
+def test_article_mentions_keep_exact_spans_without_inventing_jurisdiction() -> None:
+    from recommendations.impact import extract_features
+    from recommendations.tests.conftest import article
+
+    item = article("Росстат сообщил о ценах в России. Банк России сохранил ставку.")
+    features = extract_features(item.source)
+    assert features.organization_mentions and features.territory_mentions
+    for span in (*features.organization_mentions, *features.territory_mentions):
+        assert item.source.text[span.start : span.end] == span.quote
+    unknown = extract_features(article("Неизвестный участник обсуждает рынок.").source)
+    assert not unknown.organization_mentions and not unknown.territory_mentions
+
+
+def test_currency_and_trade_observations_do_not_infer_personal_direction() -> None:
+    profile = company().profile
+    for title, topic in (
+        ("Рубль вырос на Московской бирже", "fx"),
+        ("Россия ввела новые импортные пошлины", "trade"),
+    ):
+        item = news(title)
+        features = extract_features(item.source)
+        assert any(s.topic == topic for s in features.signals)
+        assert assess_company_article(profile, item.source).kind == "watch"
