@@ -2,23 +2,108 @@ import { ChartColumnThreeAscMIcon } from "@alfalab/icons-glyph/ChartColumnThreeA
 import { MagicWandMIcon } from "@alfalab/icons-glyph/MagicWandMIcon";
 import { NavigationNewsMIcon } from "@alfalab/icons-glyph/NavigationNewsMIcon";
 import { UserMIcon } from "@alfalab/icons-glyph/UserMIcon";
+import orb from "../assets/welcome-glass-orb.png";
 import { copy } from "../copy";
 
 const featureIcons = [NavigationNewsMIcon, MagicWandMIcon, ChartColumnThreeAscMIcon];
 
-/** Decorative geometry stays separate from the real form and feature descriptions. */
+export function WelcomeBackdrop() {
+  return (
+    <div className="welcome-backdrop" aria-hidden="true">
+      {["top", "left", "right", "bottom"].map((position) => (
+        <img
+          key={position}
+          className={`welcome-edge-orb welcome-edge-${position}`}
+          src={orb}
+          alt=""
+          width={1024}
+          height={1024}
+        />
+      ))}
+      <div className="welcome-starfield" />
+    </div>
+  );
+}
+
+export function WelcomeTicker() {
+  return (
+    <div className="welcome-ticker">
+      <div className="welcome-ticker-track">
+        {[false, true].map((duplicate) => (
+          <ul key={String(duplicate)} aria-hidden={duplicate || undefined}>
+            {copy.welcomeTicker.map((word) => (
+              <li key={word}>
+                {word}
+                <span aria-hidden="true">✦</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Art is inert: the real content, controls and fields remain HTML. */
 export function WelcomeVisual({ profile = false }: { profile?: boolean }) {
   return (
     <div className={`welcome-visual${profile ? " welcome-visual-profile" : ""}`}>
       <div className="welcome-orbit-scene" aria-hidden="true">
-        <div className="welcome-orbit welcome-orbit-back" />
-        <div className="welcome-sphere" />
-        <div className="welcome-orbit welcome-orbit-front" />
-        <div className="welcome-satellite welcome-satellite-one" />
-        <div className="welcome-satellite welcome-satellite-two" />
-        <div className="welcome-satellite welcome-satellite-three" />
-        <div className="welcome-glass-symbol">
-          {profile ? <UserMIcon /> : <NavigationNewsMIcon />}
+        <div className="welcome-scene-float">
+          <div className="welcome-orbit welcome-orbit-back">
+            <Orbit />
+          </div>
+          <img
+            className="welcome-sphere"
+            src={orb}
+            alt=""
+            width={1024}
+            height={1024}
+            fetchPriority={profile ? "auto" : "high"}
+          />
+          <div className="welcome-orbit welcome-orbit-front">
+            <Orbit front />
+          </div>
+          <div className="welcome-satellite-track">
+            <img
+              className="welcome-satellite welcome-satellite-one"
+              src={orb}
+              alt=""
+              width={1024}
+              height={1024}
+            />
+            <img
+              className="welcome-satellite welcome-satellite-two"
+              src={orb}
+              alt=""
+              width={1024}
+              height={1024}
+            />
+            <img
+              className="welcome-satellite welcome-satellite-three"
+              src={orb}
+              alt=""
+              width={1024}
+              height={1024}
+            />
+          </div>
+          <div className="welcome-glass-symbol">
+            <div className="welcome-glass-sheet" />
+            {profile ? (
+              <UserMIcon />
+            ) : (
+              <div className="welcome-document">
+                <div className="welcome-document-head">
+                  <i />
+                  <i />
+                </div>
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {!profile ? (
@@ -34,11 +119,34 @@ export function WelcomeVisual({ profile = false }: { profile?: boolean }) {
                   <h2>{feature.title}</h2>
                   <p>{feature.body}</p>
                 </div>
+                <span className="welcome-feature-number" aria-hidden="true">
+                  0{index + 1}
+                </span>
               </li>
             );
           })}
         </ul>
       ) : null}
     </div>
+  );
+}
+
+function Orbit({ front = false }: { front?: boolean }) {
+  return (
+    <svg viewBox="0 0 600 480" fill="none">
+      {front ? (
+        <path d="M25 240 A275 108 0 0 0 575 240" className="welcome-orbit-line" />
+      ) : (
+        <ellipse cx="300" cy="240" rx="275" ry="108" className="welcome-orbit-line" />
+      )}
+      <ellipse
+        cx="300"
+        cy="240"
+        rx="275"
+        ry="108"
+        pathLength="100"
+        className="welcome-orbit-spark"
+      />
+    </svg>
   );
 }

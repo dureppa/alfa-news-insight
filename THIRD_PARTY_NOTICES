@@ -166,3 +166,11 @@ FastAPI отдаёт живую схему на `/docs`, `/redoc` и `/openapi.j
 - cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 (Apache-2.0), revision 1427fd652930e4ba29e8149678df786c240d8825: https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 .
 - ONNX model_quint8_avx2.onnx, SHA256 6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b, и tokenizer.json, SHA256 62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626. Скачиваются явно на VPS, в Git не входят.
 - Исполнение использует уже учтённые onnxruntime, numpy и tokenizers; новых программных зависимостей нет. Это предварительно обученная поисковая модель, не обученная на нашей разметке оценка бизнес-полезности.
+
+## Декор приветственной страницы
+
+`frontend/src/assets/welcome-glass-orb.png` создан встроенным инструментом
+генерации изображений OpenAI 26 октября 2026 года для этого проекта. Это декор,
+а не изображение банковского продукта, официальная графика банка или данные новости.
+Исходный промпт и использование: [docs/frontend/welcome-assets.md](docs/frontend/welcome-assets.md).
+Иконки и элементы интерфейса сохраняют перечисленные выше источники.
