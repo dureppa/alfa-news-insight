@@ -467,9 +467,10 @@ export async function streamInsight(
   directionId: string,
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal,
+  manual = false,
 ): Promise<void> {
   const response = await fetch(
-    `/api/insights/${encodeURIComponent(id)}/live?directionId=${encodeURIComponent(directionId)}`,
+    `/api/insights/${encodeURIComponent(id)}/live?directionId=${encodeURIComponent(directionId)}${manual ? "&manual=true" : ""}`,
     { credentials: "include", signal, headers: { Accept: "text/event-stream" } },
   );
   if (!response.ok || !response.body) {

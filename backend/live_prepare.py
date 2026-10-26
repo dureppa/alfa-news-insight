@@ -29,6 +29,7 @@ from agent.settings import GatewaySettings
 from agent.storage import PostgresRunRepository
 from backend.database import database_url, ensure_password
 from backend.feed import _local_service, _min_score, as_role
+from backend.manual_review import manual_article_context
 from recommendations.extraction import GatewayEventExtractor, update_articles
 from recommendations.news import NewsCollector
 from recommendations.service import RecommendationService
@@ -178,6 +179,8 @@ async def review_event(
     role: AudienceRole,
     event_id: str,
     progress: AnalysisProgress | None = None,
+    *,
+    manual: bool = False,
 ) -> RunResult:
     """Return a saved or newly computed outcome, including semantic abstention."""
     saved_result = await asyncio.to_thread(_saved_review, company_id, event_id, role)
@@ -187,8 +190,11 @@ async def review_event(
     if database_url() is None or not os.environ.get("ALFA_LLM_API_KEY", "").strip():
         raise RuntimeError("review_unconfigured")
     ensure_password()
-    service = recommendation_service(os.environ)
-    context = await asyncio.to_thread(_event_context, service, company_id, event_id, role)
+    if manual:
+        context = await asyncio.to_thread(manual_article_context, company_id, event_id, role)
+    else:
+        service = recommendation_service(os.environ)
+        context = await asyncio.to_thread(_event_context, service, company_id, event_id, role)
     repository = PostgresRunRepository(SecretStr(_dsn()))
     await repository.initialize()
     bank_tools = configured_bank_tools()

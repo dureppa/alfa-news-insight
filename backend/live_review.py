@@ -15,7 +15,7 @@ from agent.verification import verify_grounding
 from backend.agent_checks import hypothesis_checks
 from backend.agent_copy import client_analysis_block, client_limitations
 from backend.agent_insights import insight_for, published_insights
-from backend.feed import as_role, recommendation_item
+from backend.feed import as_role, catalog_item, recommendation_item
 from backend.live_prepare import review_event, saved_semantic_outcome
 from backend.models import AnalysisUnavailableEvent, Insight
 from backend.partial_json import completed_top_level_strings
@@ -149,15 +149,16 @@ def analysis_status(
 ) -> Literal["ready", "pending", "preview", "insufficient_data", "not_relevant"]:
     if get_insight(insight_id, direction) is not None:
         return "ready"
-    if insight_for(company_id, role_id, insight_id) is None:
-        return "preview"
     completed = any(
         insight_id in (item.insight.id, item.event_id, item.news_source_id)
         for item in published_insights(company_id, role_id)
     )
     if completed:
         return "ready"
-    return saved_semantic_outcome(company_id, insight_id, role_id) or "pending"
+    outcome = saved_semantic_outcome(company_id, insight_id, role_id)
+    if outcome is not None:
+        return outcome
+    return "pending" if insight_for(company_id, role_id, insight_id) is not None else "preview"
 
 
 async def iter_card_review(
@@ -165,6 +166,8 @@ async def iter_card_review(
     role_id: str,
     insight_id: str,
     direction_name: str,
+    *,
+    manual: bool = False,
 ) -> AsyncIterator[dict[str, object] | None]:
     demo = get_insight(insight_id, direction_name)
     if demo is not None:
@@ -175,7 +178,11 @@ async def iter_card_review(
         if insight_id in (item.insight.id, item.event_id, item.news_source_id):
             yield _ready(item.insight)
             return
-    recommendation = await asyncio.to_thread(recommendation_item, company_id, role_id, insight_id)
+    recommendation = (
+        await asyncio.to_thread(catalog_item, insight_id, company_id)
+        if manual
+        else await asyncio.to_thread(recommendation_item, company_id, role_id, insight_id)
+    )
     if recommendation is None:
         yield {"type": "error", "message": "Такой карточки нет."}
         return
@@ -183,7 +190,7 @@ async def iter_card_review(
         (section.body for section in recommendation.sections if section.id == "whatHappened"),
         None,
     )
-    buffer = await _start_review(company_id or "", role_id, insight_id, happened)
+    buffer = await _start_review(company_id or "", role_id, insight_id, happened, manual=manual)
     async for event in buffer.follow():
         yield event
 
@@ -193,7 +200,7 @@ def _ready(insight: Insight) -> dict[str, object]:
 
 
 async def _start_review(
-    company_id: str, role_id: str, event_id: str, what_happened: str | None
+    company_id: str, role_id: str, event_id: str, what_happened: str | None, *, manual: bool = False
 ) -> LiveBuffer:
     key = f"{company_id}:{role_id}:{event_id}"
     async with _guard:
@@ -203,7 +210,15 @@ async def _start_review(
         buffer = LiveBuffer()
         _runs[key] = buffer
         task = asyncio.create_task(
-            _produce(key, buffer, company_id, role_id, event_id, what_happened)
+            _produce(
+                key,
+                buffer,
+                company_id,
+                role_id,
+                event_id,
+                what_happened,
+                manual=manual,
+            )
         )
         task.add_done_callback(_discard)
         return buffer
@@ -222,6 +237,8 @@ async def _produce(
     role_id: str,
     event_id: str,
     what_happened: str | None,
+    *,
+    manual: bool = False,
 ) -> None:
     try:
         await buffer.add({"type": "phase", "phase": "preparing"})
@@ -230,7 +247,13 @@ async def _produce(
         if role is None or not company_id:
             await buffer.add({"type": "error", "message": "Разбор сейчас недоступен."})
             return
-        result = await review_event(company_id, role, event_id, ReviewProgress(buffer))
+        result = await review_event(
+            company_id,
+            role,
+            event_id,
+            ReviewProgress(buffer),
+            manual=manual,
+        )
         status = result.status if result is not None else None
         if status == "insufficient_data" or status == "not_relevant":
             outcome = AnalysisUnavailableEvent(status=status)

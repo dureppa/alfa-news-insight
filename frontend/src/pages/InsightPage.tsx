@@ -22,7 +22,7 @@ import type { Insight, InsightCard } from "../types";
 
 type DetailSnapshot =
   | { key: string; status: "ready"; insight: Insight; preview: boolean }
-  | { key: string; status: "watching"; insight: Insight }
+  | { key: string; status: "watching"; insight: Insight; manual?: boolean }
   | { key: string; status: "unavailable"; insight: Insight; outcome: AnalysisUnavailableStatus }
   | { key: string; status: "partial"; card: InsightCard }
   | { key: string; status: "error"; message: string };
@@ -35,6 +35,7 @@ export function InsightPage() {
   )?.feedTracking;
   const exposureRequest = (id: string) =>
     feedTracking?.cardId === id ? feedTracking.requestId : undefined;
+  const analyzeRequested = (location.state as { analyze?: boolean } | null)?.analyze === true;
   const backToNotes = (location.state as { backTo?: string } | null)?.backTo === "notes";
   const { profile, replaceProfile } = useProfile();
   const directionId = profile?.directionId ?? "";
@@ -58,8 +59,13 @@ export function InsightPage() {
                   insight: result.insight,
                   outcome: result.unavailable,
                 }
-              : result.pending
-                ? { key: requestKey, status: "watching", insight: result.insight }
+              : result.pending || (result.preview && analyzeRequested)
+                ? {
+                    key: requestKey,
+                    status: "watching",
+                    insight: result.insight,
+                    manual: result.preview,
+                  }
                 : {
                     key: requestKey,
                     status: "ready",
@@ -86,7 +92,7 @@ export function InsightPage() {
     return () => {
       active = false;
     };
-  }, [directionId, insightId, replaceProfile, requestKey]);
+  }, [analyzeRequested, directionId, insightId, replaceProfile, requestKey]);
 
   function retry() {
     setAttempt((current) => current + 1);
@@ -174,6 +180,7 @@ export function InsightPage() {
               <WatchInsight
                 insight={current.insight}
                 directionId={directionId}
+                manual={current.status === "watching" && current.manual}
                 initialUnavailable={current.status === "unavailable" ? current.outcome : null}
                 onReady={(insight) =>
                   setSnapshot({ key: requestKey, status: "ready", insight, preview: false })
@@ -213,6 +220,22 @@ export function InsightPage() {
               role="status"
             >
               <strong>{current.preview ? copy.analysisPreview : copy.analysisCompleted}</strong>
+              {current.preview ? (
+                <button
+                  className="analysis-start"
+                  type="button"
+                  onClick={() =>
+                    setSnapshot({
+                      key: requestKey,
+                      status: "watching",
+                      insight: current.insight,
+                      manual: true,
+                    })
+                  }
+                >
+                  {copy.makeAnalysis}
+                </button>
+              ) : null}
             </div>
             {current.preview ? (
               <section className="blocks">
