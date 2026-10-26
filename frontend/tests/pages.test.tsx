@@ -2773,3 +2773,32 @@ it("records only one usefulness vote while repeated clicks are pending", async (
   await actor.click(useless);
   expect(writes).toBe(1);
 });
+
+it("preserves feed attribution in the detail page while guarding repeated marks", async () => {
+  const writes: Array<{ path: string; body: unknown }> = [];
+  installFetch((path, init) => {
+    const key = route(path);
+    if (key === "/api/insights") return json({ ...feedPage(feed), requestId: "feed-request" });
+    if (key === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+    if (key === "/api/insights/rate") return json(detail);
+    if (key === "/api/insights/events") return json({ ok: true });
+    if (key.endsWith("/favorite") || key.endsWith("/usefulness")) {
+      writes.push({ path: key, body: JSON.parse(String(init?.body)) });
+      return json({ ok: true });
+    }
+    return json({ error: "Нет такого запроса." }, 404);
+  });
+  const actor = userEvent.setup();
+  renderAt("/home");
+  await actor.click(await screen.findByRole("link", { name: "Ставка" }));
+  await screen.findByRole("heading", { name: "Что произошло" });
+  await actor.click(screen.getByRole("button", { name: copy.cardFavorite }));
+  await actor.click(screen.getByRole("button", { name: copy.cardUsefulName }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes).toEqual([
+    { path: "/api/insights/rate/favorite", body: { saved: true, requestId: "feed-request" } },
+    { path: "/api/insights/rate/usefulness", body: { useful: true, requestId: "feed-request" } },
+  ]);
+  await actor.click(screen.getByRole("button", { name: copy.cardNotUsefulName }));
+  expect(writes).toHaveLength(2);
+});

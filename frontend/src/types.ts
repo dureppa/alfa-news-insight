@@ -141,10 +141,13 @@ export type FollowUp = {
 export type CardField = {
   id: string;
   value: string;
+  href?: string;
 };
 
 /** Экземпляр карточки: id новости и значения полей. */
 export type InsightCard = {
+  sourceId?: string;
+  tracking?: import("./telemetry").FeedTracking;
   id: string;
   fields: CardField[];
 };

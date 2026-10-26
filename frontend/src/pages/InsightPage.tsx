@@ -29,6 +29,11 @@ type DetailSnapshot =
 export function InsightPage() {
   const { insightId = "" } = useParams();
   const location = useLocation();
+  const feedTracking = (
+    location.state as { feedTracking?: { requestId?: string; cardId?: string } } | null
+  )?.feedTracking;
+  const exposureRequest = (id: string) =>
+    feedTracking?.cardId === id ? feedTracking.requestId : undefined;
   const backToNotes = (location.state as { backTo?: string } | null)?.backTo === "notes";
   const { profile, replaceProfile } = useProfile();
   const directionId = profile?.directionId ?? "";
@@ -124,7 +129,11 @@ export function InsightPage() {
         {current?.status === "partial" ? (
           <>
             <header className="page-head insight-header">
-              <CardMarks insightId={current.card.id} fields={current.card.fields}>
+              <CardMarks
+                requestId={exposureRequest(current.card.id)}
+                insightId={current.card.id}
+                fields={current.card.fields}
+              >
                 <CardContent fields={current.card.fields} surface="detail" titleAs="h1" hideMeta />
               </CardMarks>
             </header>
@@ -136,7 +145,11 @@ export function InsightPage() {
         {current?.status === "watching" || current?.status === "unavailable" ? (
           <div className="rise" key={current.insight.id}>
             <header className="page-head insight-header">
-              <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+              <CardMarks
+                requestId={exposureRequest(current.insight.id)}
+                insightId={current.insight.id}
+                fields={current.insight.fields}
+              >
                 <CardContent
                   fields={current.insight.fields}
                   surface="detail"
@@ -166,7 +179,11 @@ export function InsightPage() {
         {current?.status === "ready" ? (
           <div className="rise" key={current.insight.id}>
             <header className="page-head insight-header">
-              <CardMarks insightId={current.insight.id} fields={current.insight.fields}>
+              <CardMarks
+                requestId={exposureRequest(current.insight.id)}
+                insightId={current.insight.id}
+                fields={current.insight.fields}
+              >
                 <CardContent
                   fields={current.insight.fields}
                   surface="detail"

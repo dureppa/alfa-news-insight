@@ -18,8 +18,12 @@ type MarksValue = {
   usefulness: ReadonlyMap<string, boolean>;
   marksReady: boolean;
   dismissing: ReadonlySet<string>;
-  toggleFavorite: (id: string) => Promise<void>;
-  rateNews: (id: string, useful: boolean, options?: { dismiss?: boolean }) => Promise<boolean>;
+  toggleFavorite: (id: string, requestId?: string) => Promise<void>;
+  rateNews: (
+    id: string,
+    useful: boolean,
+    options?: { dismiss?: boolean; requestId?: string },
+  ) => Promise<boolean>;
   finishDismiss: (id: string) => void;
 };
 
@@ -67,14 +71,14 @@ function MarksStore({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleFavorite = useCallback(
-    async (id: string) => {
+    async (id: string, requestId?: string) => {
       const key = aliasesRef.current.get(id) ?? id;
       const existing = favoriteLocks.current.get(key);
       if (existing) return existing;
       const ids = relatedIds(id);
       const operation = (async () => {
         const saved = !favoritesRef.current.has(id);
-        await saveFavorite(id, saved);
+        await saveFavorite(id, saved, requestId);
         if (!mounted.current) return;
         const next = new Set(favoritesRef.current);
         ids.forEach((item) => {
@@ -109,14 +113,18 @@ function MarksStore({ children }: { children: ReactNode }) {
   );
 
   const rateNews = useCallback(
-    async (id: string, useful: boolean, options?: { dismiss?: boolean }): Promise<boolean> => {
+    async (
+      id: string,
+      useful: boolean,
+      options?: { dismiss?: boolean; requestId?: string },
+    ): Promise<boolean> => {
       const key = aliasesRef.current.get(id) ?? id;
       if (ratingLocks.current.has(key) || usefulnessRef.current.has(id)) return false;
       const ids = relatedIds(id);
       ratingLocks.current.add(key);
       setRatingPending((current) => new Set([...current, ...ids]));
       try {
-        await saveUsefulness(id, useful);
+        await saveUsefulness(id, useful, options?.requestId);
         if (!mounted.current) return false;
         const next = new Map(usefulnessRef.current);
         ids.forEach((item) => next.set(item, useful));

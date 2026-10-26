@@ -76,6 +76,7 @@ class CardField(ApiModel):
 
     id: str
     value: str
+    href: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Section(ApiModel):
@@ -93,6 +94,9 @@ class FollowUp(ApiModel):
 
 
 class InsightCard(ApiModel):
+    source_id: str | None = Field(
+        default=None, alias="sourceId", exclude_if=lambda value: value is None
+    )
     id: str
     fields: tuple[CardField, ...]
 
@@ -101,6 +105,9 @@ class InsightFeed(ApiModel):
     """Порция ленты. nextCursor пустой, когда следующей порции нет."""
 
     cards: tuple[InsightCard, ...]
+    request_id: str | None = Field(
+        default=None, alias="requestId", exclude_if=lambda value: value is None
+    )
     next_cursor: str | None = Field(default=None, alias="nextCursor")
     notice: str | None = None
 
@@ -123,6 +130,7 @@ class InsightPage(ApiModel):
 
     items: tuple[Insight, ...] = ()
     next_cursor: str | None = Field(default=None, alias="nextCursor")
+    ranking_version: str | None = Field(default=None, exclude=True)
 
 
 class CompanyHit(ApiModel):

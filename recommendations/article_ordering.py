@@ -29,7 +29,10 @@ def policy_decision_key(item: PreparedArticle) -> tuple[str, str, str] | None:
 
 
 def order_articles(
-    articles: tuple[RankedArticle, ...], sources: Mapping[str, PreparedArticle]
+    articles: tuple[RankedArticle, ...],
+    sources: Mapping[str, PreparedArticle],
+    *,
+    macro_limit: int = 2,
 ) -> tuple[RankedArticle, ...]:
     decisions: dict[tuple[str, str, str], str] = {}
     for row in articles:
@@ -62,9 +65,11 @@ def order_articles(
             if "валютные условия" in row.matched_facets and row.connection_strength <= 2
             else ""
         )
+        if macro_limit == 1 and group:
+            group = "macro"
         if len(head) >= 5:
             tail.append(row)
-        elif group and topic_counts.get(group, 0) >= 2:
+        elif group and topic_counts.get(group, 0) >= macro_limit:
             deferred.append(row)
         else:
             head.append(row)

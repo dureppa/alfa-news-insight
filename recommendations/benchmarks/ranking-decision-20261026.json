@@ -1,0 +1,96 @@
+{
+  "suite_sha256": "145360b208e8545c743814649b3a16c123ab126c51fd1385824f0c65cb4b2011",
+  "as_of": "2026-10-25T19:11:33.914500+00:00",
+  "split": "holdout",
+  "reviewer": "author",
+  "metrics": {
+    "chronological": {
+      "p1": 0.6666666666666666,
+      "p5": 0.16666666666666669,
+      "ndcg5": 0.8652194835729563,
+      "recall": 1.0,
+      "returned": 12,
+      "missing_top5": 0,
+      "unique_known_topics_top5": 1,
+      "unknown_topic_positions": 4,
+      "groups": 18,
+      "empty_groups": 0,
+      "five_returned_groups": 18,
+      "five_useful_groups": 0,
+      "unsupported_directional_predictions": 0
+    },
+    "article-e5-facts-role-v3:facet-anchors-v3-business-channels": {
+      "p1": 0.6666666666666666,
+      "p5": 0.1888888888888889,
+      "ndcg5": 0.5364707529702476,
+      "recall": 0.9166666666666666,
+      "returned": 1.1666666666666667,
+      "missing_top5": 3.8333333333333335,
+      "unique_known_topics_top5": 0.8333333333333334,
+      "unknown_topic_positions": 0.3333333333333333,
+      "groups": 18,
+      "empty_groups": 6,
+      "five_returned_groups": 0,
+      "five_useful_groups": 0,
+      "unsupported_directional_predictions": 0
+    },
+    "article-hybrid-rrf-v1:bm25-positive-v1:stopwords:k1=1.2:b=0.75": {
+      "p1": 0.6666666666666666,
+      "p5": 0.17777777777777778,
+      "ndcg5": 0.6651272743550858,
+      "recall": 1.0,
+      "returned": 7.166666666666667,
+      "missing_top5": 0,
+      "unique_known_topics_top5": 1.8333333333333333,
+      "unknown_topic_positions": 3.1666666666666665,
+      "groups": 18,
+      "empty_groups": 0,
+      "five_returned_groups": 18,
+      "five_useful_groups": 0,
+      "unsupported_directional_predictions": 0
+    },
+    "cross_encoder:52350abc273686f31f2ac388e87110b4850a30db2266c3d7d9f3243c3998faca": {
+      "p1": 0.1111111111111111,
+      "p5": 0.13333333333333333,
+      "ndcg5": 0.394971007812353,
+      "recall": 0.875,
+      "returned": 6.333333333333333,
+      "missing_top5": 0.16666666666666666,
+      "unique_known_topics_top5": 1.3888888888888888,
+      "unknown_topic_positions": 3.4444444444444446,
+      "groups": 18,
+      "empty_groups": 0,
+      "five_returned_groups": 15,
+      "five_useful_groups": 0,
+      "unsupported_directional_predictions": 0
+    }
+  },
+  "gates": {
+    "article-hybrid-rrf-v1:bm25-positive-v1:stopwords:k1=1.2:b=0.75": {
+      "p1_not_worse": true,
+      "p5_not_worse": false,
+      "ndcg_gain_at_least_003": true,
+      "blind_review": "pending",
+      "resource_gate": "not_measured",
+      "promote": false
+    },
+    "cross_encoder:52350abc273686f31f2ac388e87110b4850a30db2266c3d7d9f3243c3998faca": {
+      "p1_not_worse": false,
+      "p5_not_worse": false,
+      "ndcg_gain_at_least_003": false,
+      "blind_review": "pending",
+      "resource_gate": "failed_36_to_48_seconds",
+      "promote": false
+    }
+  },
+  "selected": "article-e5-facts-role-v3:facet-anchors-v3-business-channels",
+  "selection_reason": "No candidate passed all promotion gates; retaining baseline is not proof of its overall quality.",
+  "cached_http_p95_ms": null,
+  "llm_calls": 0,
+  "limitations": [
+    "6 companies x 12 holdout articles; three roles are not independent observations.",
+    "No group has five labelled useful articles in this limited holdout. Five returned is not five useful.",
+    "Rule-derived topics incomplete; unknown topics reported explicitly.",
+    "Blind 20-pair team review still required."
+  ]
+}

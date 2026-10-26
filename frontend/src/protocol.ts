@@ -30,6 +30,7 @@ export const cardSlots = [
   { id: "sourceName", role: "source", where: "detail" },
   { id: "title", role: "title" },
   { id: "summary", role: "text", where: "feed" },
+  { id: "impactReason", role: "text" },
   { id: "sourceName", role: "source", where: "feed" },
 ] as const;
 
@@ -37,21 +38,29 @@ export type CardFieldView = {
   id: string;
   role: CardRole;
   value: string;
+  href?: string;
 };
 
 export function cardFieldsForView(fields: CardField[], surface: CardSurface): CardFieldView[] {
-  const byId = new Map(fields.map((field) => [field.id, field.value]));
+  const byId = new Map(fields.map((field) => [field.id, field]));
   const known = new Set<string>(cardSlots.map((slot) => slot.id));
 
   const ordered = cardSlots.flatMap((slot) => {
     if ("where" in slot && slot.where !== surface) {
       return [];
     }
-    const value = byId.get(slot.id);
-    if (!value) {
+    const field = byId.get(slot.id);
+    if (!field?.value) {
       return [];
     }
-    return [{ id: slot.id, role: slot.role, value }];
+    return [
+      {
+        id: slot.id,
+        role: slot.role,
+        value: field.value,
+        ...(field.href ? { href: field.href } : {}),
+      },
+    ];
   });
 
   const extra = fields.flatMap((field) => {

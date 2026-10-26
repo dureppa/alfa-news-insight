@@ -1,6 +1,7 @@
 """Local article candidates. A similarity score does not establish business impact."""
 
 import math
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -200,6 +201,11 @@ def current_articles(
 
 
 class ArticleRecommendationService:
+    ranking_version = ARTICLE_RANKING_VERSION
+
+    def _minimum_score(self, requested: float) -> float:
+        return requested
+
     def __init__(self, repository: ArticleRepository, semantic: SemanticSearch) -> None:
         self.repository = repository
         self.semantic = semantic
@@ -356,6 +362,7 @@ class ArticleRecommendationService:
             or not -1 <= min_score <= 1
         ):
             raise ValueError("Invalid article recommendation parameters")
+        min_score = self._minimum_score(min_score)
         if cursor:
             saved, offset = load_snapshot(
                 self.repository, cursor, company_id, role, ArticleSnapshot, "art1"
@@ -366,7 +373,7 @@ class ArticleRecommendationService:
                 or saved.window_days != window_days
                 or result.min_score != min_score
                 or result.embedding_model != self.semantic.encoder.model_id
-                or result.ranking_version != ARTICLE_RANKING_VERSION
+                or result.ranking_version != self.ranking_version
                 or saved.company_version != self._company(company_id).source.source_id
                 or (as_of is not None and check_time(as_of) != result.as_of)
             ):
@@ -378,7 +385,7 @@ class ArticleRecommendationService:
                 company_id=company_id,
                 audience_role=role,
                 as_of=now,
-                ranking_version=ARTICLE_RANKING_VERSION,
+                ranking_version=self.ranking_version,
                 embedding_model=self.semantic.encoder.model_id,
                 min_score=min_score,
                 articles=self._rank(
@@ -490,6 +497,15 @@ class ArticleRecommendationService:
 @lru_cache(maxsize=4)
 def article_service(dsn: str, model_directory: str) -> ArticleRecommendationService:
     repo = PostgresRepository(dsn)
+    if os.environ.get("NEWS_ARTICLE_RANKING", "v3") != "v3":
+        from recommendations.refresh import CachedArticleService
+        from recommendations.refresh_settings import RefreshSettings
+
+        return CachedArticleService(
+            repo,
+            SemanticSearch(LocalE5Encoder(Path(model_directory)), repo),
+            RefreshSettings.from_env(),
+        )
     return ArticleRecommendationService(
         repo, SemanticSearch(LocalE5Encoder(Path(model_directory)), repo)
     )

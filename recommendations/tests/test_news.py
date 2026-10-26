@@ -17,6 +17,37 @@ def test_feed_dates_tracking_and_foreign_urls() -> None:
     assert result[0][1] is not None and result[0][1].hour == 9
 
 
+def test_namespaced_retail_feed_and_article_exclude_sidebar() -> None:
+    rss = b'<rss xmlns="http://backend.userland.com/rss2"><channel><item><link>https://www.retail.ru/news/unit/?utm_source=x</link><pubDate>Sun, 25 Oct 2026 10:00:00 +0300</pubDate></item></channel></rss>'
+    entries = parse_feed(rss)
+    assert entries[0][0] == "https://www.retail.ru/news/unit/"
+    html = '<h1>Изменение правил</h1><div class="news__aside">OTHER NEWS</div><div class="contain__description-material"><p>Основной текст.</p><script>AD()</script></div>'
+    source = parse_article(html, entries[0][0], entries[0][1], NOW).source
+    assert source.text == "Изменение правил\nОсновной текст."
+    assert source.published_at is not None and source.published_at.hour == 7
+
+
+def test_retail_discovery_does_not_ingest_company_pr_or_cross_publisher_links() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.startswith("/rss/"):
+            return httpx2.Response(
+                200,
+                text="<rss><channel><item><link>https://www.retail.ru/news/one/</link></item><item><link>https://www.retail.ru/rbc/advert/</link></item><item><link>https://www.interfax.ru/business/other</link></item></channel></rss>",
+            )
+        assert request.url.path == "/news/one/"
+        return httpx2.Response(
+            200,
+            text='<h1>Новость</h1><div class="contain__description-material">Полный текст</div>',
+        )
+
+    async def scenario() -> None:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            items, errors = await NewsCollector(client).collect(("retail",), 10)
+        assert len(items) == 1 and not errors
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
     "value",
     [

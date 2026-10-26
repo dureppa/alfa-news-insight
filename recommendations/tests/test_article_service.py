@@ -9,6 +9,7 @@ from agent.contracts import AudienceRole
 from recommendations.article_filters import facet_matches
 from recommendations.article_models import CardPresentation, PreparedArticle
 from recommendations.article_recommendations import ArticleRecommendationService, article_queries
+from recommendations.impact import ArticleFeatures, CompanyArticleAssessment
 from recommendations.models import Article
 from recommendations.news import NewsCollector
 from recommendations.pagination import InvalidCursorError
@@ -53,6 +54,23 @@ class ArticleMemoryRepository(MemoryRepository):
         self.records: dict[str, VectorRecord] = {}
         self.cards: dict[str, CardPresentation] = {}
         self.failures: set[str] = set()
+        self.features: dict[str, ArticleFeatures] = {}
+        self.assessments: dict[str, CompanyArticleAssessment] = {}
+
+    def pending_article_features(self, limit: int) -> tuple[Article, ...]:
+        return tuple(a for key, a in self.articles.items() if key not in self.features)[:limit]
+
+    def get_article_features(self, source_id: str) -> ArticleFeatures | None:
+        return self.features.get(source_id)
+
+    def save_article_features(self, features: ArticleFeatures) -> None:
+        self.features[features.source_id] = features
+
+    def get_assessment(self, key: str) -> CompanyArticleAssessment | None:
+        return self.assessments.get(key)
+
+    def save_assessment(self, assessment: CompanyArticleAssessment) -> None:
+        self.assessments[assessment.key] = assessment
 
     def get_vectors(self, keys: tuple[str, ...]) -> tuple[VectorRecord, ...]:
         return tuple(self.records[key] for key in keys if key in self.records)
@@ -234,7 +252,12 @@ def test_source_outage_still_prepares_saved_backlog_without_model_calls() -> Non
                 repo, service.semantic, PipelineSettings(), NewsCollector(client)
             )
         assert report.state == "partial" and report.prepared == 1 and report.llm_calls == 0
-        assert len(report.errors) == 2 and len(repo.cards) == 1
+        assert set(report.errors) == {
+            "cbr: feed_unavailable",
+            "interfax: feed_unavailable",
+            "retail: feed_unavailable",
+        }
+        assert len(repo.cards) == 1
 
     asyncio.run(scenario())
 

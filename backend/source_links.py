@@ -2,6 +2,8 @@
 
 from urllib.parse import urlsplit
 
+from recommendations.publishers import publisher_for
+
 
 def public_source_url(value: str | None) -> str | None:
     if not value or any(char.isspace() or ord(char) < 32 or char == "\\" for char in value):
@@ -25,10 +27,9 @@ def publication_name(url: str | None, *, pdf: bool = False) -> str:
     if pdf:
         return "PDF-документ"
     host = (urlsplit(public_source_url(url) or "").hostname or "").lower()
-    if host == "cbr.ru" or host.endswith(".cbr.ru"):
-        return "Банк России"
-    if host == "interfax.ru" or host.endswith(".interfax.ru"):
-        return "Интерфакс"
+    publisher = publisher_for(public_source_url(url) or "")
+    if publisher is not None:
+        return publisher.name
     return host or "Источник"
 
 
