@@ -20,6 +20,11 @@ JSON использует camelCase через alias, поля Python — snake_
 
 SSE `GET /api/insights/{id}/live` имеет `response_model=None`:
 JSON-события и `X-Analysis: pending` / `ready` / `preview` описаны в [контракте UI](frontend/README.md).
+Потоковые POST `/api/insights/{id}/chat/messages` и
+`/api/groups/{id}/chat/messages` также имеют `response_model=None`. Формы
+ChatSendIn/ChatHistory/ChatTurn и GET/stop присутствуют в живой схеме; события
+`accepted`/`delta`/`done`/`error` описаны в контракте UI и [chat.md](backend/chat.md).
+Совместимый `/meeting` в схеме не означает, что его использует интерфейс.
 OpenAPI также не заменяет описание прикладных JSON-ошибок `{"error": "..."}`,
 частичного чтения ответов клиентом и встроенных ограничений прототипа.
 

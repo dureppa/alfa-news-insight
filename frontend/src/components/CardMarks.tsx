@@ -28,7 +28,15 @@ export function CardMarks({
   dismissOnUseless?: boolean;
   showRating?: boolean;
 }) {
-  const { favorites, usefulness, toggleFavorite, rateNews } = useMarks();
+  const {
+    favorites,
+    usefulness,
+    toggleFavorite,
+    rateNews,
+    favoritePending,
+    ratingPending,
+    marksReady,
+  } = useMarks();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const saved = favorites.has(insightId);
@@ -52,7 +60,11 @@ export function CardMarks({
     setError(null);
     try {
       await flushBeforeAction();
-      await rateNews(insightId, useful, { dismiss: dismissOnUseless && !useful, requestId });
+      const recorded = await rateNews(insightId, useful, {
+        dismiss: dismissOnUseless && !useful,
+        requestId,
+      });
+      if (!recorded) return;
       showSideNotice(useful ? copy.cardUsefulThanks : copy.cardNotUsefulThanks);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardMarkFailed);
@@ -93,6 +105,8 @@ export function CardMarks({
             className="card-icon-button"
             type="button"
             aria-pressed={saved}
+            disabled={!marksReady || favoritePending.has(insightId)}
+            aria-busy={favoritePending.has(insightId)}
             aria-label={saved ? copy.cardFavoriteOn : copy.cardFavorite}
             onClick={() => void onFavorite()}
           >
@@ -109,7 +123,7 @@ export function CardMarks({
         {showRating ? (
           <IconButton
             pressed={vote === true}
-            locked={vote !== undefined}
+            locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardUsefulName}
             tip={copy.cardUseful}
             onClick={() => void onRate(true)}
@@ -120,7 +134,7 @@ export function CardMarks({
         {showRating ? (
           <IconButton
             pressed={vote === false}
-            locked={vote !== undefined}
+            locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardNotUsefulName}
             tip={copy.cardNotUseful}
             onClick={() => void onRate(false)}
