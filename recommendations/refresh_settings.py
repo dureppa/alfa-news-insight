@@ -12,7 +12,7 @@ from recommendations.impact import FEATURE_VERSION, IMPACT_VERSION
 from recommendations.news import digest
 from recommendations.reranker import DEFAULT_RERANKER_DIR, MODEL_ID, QUERY_VERSION
 
-Engine = Literal["v3", "hybrid", "cross_encoder"]
+Engine = Literal["v3", "hybrid", "cross_encoder", "llm"]
 
 
 class RefreshSettings(AgentModel):
@@ -37,6 +37,22 @@ class RefreshSettings(AgentModel):
         )
 
     def version(self, encoder_id: str) -> str:
+        if self.engine == "llm":
+            from recommendations.llm_selection import CANDIDATE_VERSION, MODEL, PROMPT_VERSION
+
+            return "llm:" + digest(
+                "|".join(
+                    (
+                        MODEL,
+                        PROMPT_VERSION,
+                        CANDIDATE_VERSION,
+                        HYBRID_VERSION,
+                        encoder_id,
+                        IMPACT_VERSION,
+                        FEATURE_VERSION,
+                    )
+                )
+            )
         return (
             self.engine
             + ":"

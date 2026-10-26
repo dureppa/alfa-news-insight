@@ -92,6 +92,23 @@ class CachedArticleService(ArticleRecommendationService):
     def _cache(self, company: CompanyRecord, role: AudienceRole, now: datetime) -> FeedCache | None:
         repo = self.refresh_repository
         try:
+            if self.settings.engine == "llm":
+                # Explicit precomputation only. New articles do not invalidate a bounded
+                # snapshot; profile/model changes and expiry do. HTTP never calls an LLM.
+                cache = repo.get_feed_cache(company.company_id, role)
+                if (
+                    cache is not None
+                    and cache.profile_sha256 == digest(company.profile.model_dump_json())
+                    and cache.key == feed_key(company, role, cache.revision)
+                    and cache.result.company_id == company.company_id
+                    and cache.result.audience_role == role
+                    and cache.result.embedding_model == self.semantic.encoder.model_id
+                    and cache.result.ranking_version
+                    == self.settings.version(self.semantic.encoder.model_id)
+                    and cache.result.as_of <= now < cache.expires_at
+                ):
+                    return cache
+                return None
             revision = input_revision(repo, self.settings, self.semantic.encoder.model_id, now)
             repo.touch_audience(company.company_id, role, now)
             cache = repo.get_feed_cache(company.company_id, role)
@@ -228,14 +245,14 @@ class RefreshProcessor:
         )
 
     def enqueue_active(self, now: datetime) -> None:
-        if self.settings.engine == "v3":
+        if self.settings.engine in {"v3", "llm"}:
             return
         revision = input_revision(self.repository, self.settings, self.search.encoder.model_id, now)
         for company_id, role in self.repository.active_audiences(now - timedelta(hours=24)):
             self.repository.enqueue_refresh(company_id, role, revision)
 
     def run_one(self, dsn: str) -> bool:
-        if self.settings.engine == "v3":
+        if self.settings.engine in {"v3", "llm"}:
             return False
         with psycopg.connect(dsn, autocommit=True) as connection:
             acquired = connection.execute(
