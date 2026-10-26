@@ -11,7 +11,7 @@ import { ApiError, fetchChatHistory, stopChat, streamChat } from "../api";
 import { copy } from "../copy";
 import { newChatMessageId } from "../chat";
 import type { ChatKind, ChatSend, ChatTurn } from "../types";
-import { EvidenceLine } from "./EvidenceLine";
+import { ChatAnswer, ChatSources } from "./ChatAnswer";
 
 type ViewTurn = Omit<ChatTurn, "status"> & { status: ChatTurn["status"] | "queued" };
 type ChatValue = {
@@ -400,7 +400,13 @@ export function InsightChat({
                     <div className="chat-turn" key={turn.clientMessageId}>
                       <p className="chat-user">{turn.message}</p>
                       <div className="chat-agent">
-                        {turn.answer ? <p className="chat-answer">{turn.answer}</p> : null}
+                        {turn.answer ? (
+                          <ChatAnswer
+                            answer={turn.answer}
+                            evidence={turn.status === "completed" ? turn.evidence : []}
+                            insightId={kind === "insights" ? insightId : undefined}
+                          />
+                        ) : null}
                         {turn.status === "queued" ? (
                           <p className="chat-hint">{copy.chatQueued}</p>
                         ) : null}
@@ -413,15 +419,12 @@ export function InsightChat({
                           <p className="chat-hint">{copy.chatCancelled}</p>
                         ) : null}
                         {turn.error ? <p className="chat-error">{turn.error}</p> : null}
-                        {turn.status === "completed"
-                          ? turn.evidence.map((evidence, index) => (
-                              <EvidenceLine
-                                key={index}
-                                evidence={evidence}
-                                insightId={kind === "insights" ? insightId : undefined}
-                              />
-                            ))
-                          : null}
+                        {turn.status === "completed" ? (
+                          <ChatSources
+                            evidence={turn.evidence}
+                            insightId={kind === "insights" ? insightId : undefined}
+                          />
+                        ) : null}
                         {(turn.status === "failed" || turn.status === "cancelled") && enabled ? (
                           <button className="chat-retry" type="button" onClick={() => retry(turn)}>
                             {copy.chatRetry}

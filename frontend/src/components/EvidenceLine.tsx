@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { copy } from "../copy";
 import type { Evidence } from "../types";
@@ -24,55 +25,87 @@ export function externalHref(url: string | null | undefined): string | null {
   return null;
 }
 
-function EvidenceLabel({ evidence, insightId }: { evidence: Evidence; insightId?: string }) {
+export function EvidenceLabel({
+  evidence,
+  insightId,
+  children,
+  referenceNumber,
+}: {
+  evidence: Evidence;
+  insightId?: string;
+  children?: ReactNode;
+  referenceNumber?: number;
+}) {
   const original = externalHref(evidence.originalUrl);
   const url = original ?? evidence.url;
-  const label = original ? copy.sourceLink(evidence.sourceName || evidence.label) : evidence.label;
-  if (!url) return label;
+  const label =
+    children ??
+    (original ? copy.sourceLink(evidence.sourceName || evidence.label) : evidence.label);
+  const ariaLabel = referenceNumber
+    ? copy.sourceReference(referenceNumber, evidence.sourceName || evidence.label)
+    : undefined;
+  if (!url) return <>{label}</>;
   if (url.startsWith("/") && !url.startsWith("//")) {
     return (
-      <Link to={url} state={insightId ? { insightId } : undefined}>
+      <Link to={url} state={insightId ? { insightId } : undefined} aria-label={ariaLabel}>
         {label}
       </Link>
     );
   }
   const href = externalHref(url);
-  if (!href) return label;
+  if (!href) return <>{label}</>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {label} <span aria-hidden="true">↗</span>
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={ariaLabel}>
+      {label} {!children ? <span aria-hidden="true">↗</span> : null}
     </a>
   );
 }
 
-export function EvidenceLine({ evidence, insightId }: { evidence: Evidence; insightId?: string }) {
-  const quote = evidence.quote?.trim() ? evidence.quote : null;
-  const savedUrl =
-    quote && externalHref(evidence.originalUrl) && evidence.url?.startsWith("/sources/")
-      ? evidence.url
-      : null;
+export function EvidenceLine({
+  evidence,
+  insightId,
+  fragments = [],
+}: {
+  evidence: Evidence;
+  insightId?: string;
+  fragments?: Evidence[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const quotes = [evidence, ...fragments].filter(
+    (item, index, items) =>
+      item.quote?.trim() &&
+      items.findIndex((other) => other.quote === item.quote && other.page === item.page) === index,
+  );
   const caption = (
     <>
       <EvidenceLabel evidence={evidence} insightId={insightId} />
       {sourceSuffix(evidence)}
-      {savedUrl ? (
-        <>
-          <span aria-hidden="true"> · </span>
-          <Link to={savedUrl} state={insightId ? { insightId } : undefined}>
-            {copy.sourceSavedFragment}
-          </Link>
-        </>
-      ) : null}
     </>
   );
-  if (quote)
-    return (
-      <figure className="evidence cited-evidence">
-        <blockquote>{quote}</blockquote>
-        <figcaption>{caption}</figcaption>
-      </figure>
-    );
-  return <p className="evidence">{caption}</p>;
+  if (quotes.length === 0) return <p className="evidence">{caption}</p>;
+  return (
+    <figure className="evidence cited-evidence">
+      <figcaption>{caption}</figcaption>
+      <details
+        className="evidence-details"
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
+        <summary>{copy.sourceShowEvidence}</summary>
+        {expanded
+          ? quotes.map((item, index) => (
+              <div key={index}>
+                <blockquote>{item.quote}</blockquote>
+                {item.url?.startsWith("/sources/") ? (
+                  <Link to={item.url} state={insightId ? { insightId } : undefined}>
+                    {copy.sourceSavedFragment}
+                  </Link>
+                ) : null}
+              </div>
+            ))
+          : null}
+      </details>
+    </figure>
+  );
 }
 
 export function OriginalSourceLink({ url }: { url: string | null | undefined }) {

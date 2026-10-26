@@ -97,6 +97,68 @@ def _financing_checks(gaps: tuple[str, ...]) -> list[str]:
     return checks
 
 
+def _tax_checks(mechanism: str, gaps: str) -> list[str]:
+    if not _has(mechanism, "налог", "ндс", "акциз"):
+        return []
+    checks: list[str] = []
+    if _has(gaps, "налоговый режим", "налогового режима", "система налогообложения"):
+        checks.append(
+            "Уточните налоговый режим компании и проверьте, затрагивает ли его изменение."
+        )
+    if _has(gaps, "операци", "товар", "вид деятельности", "выручк", "оборот"):
+        checks.append(
+            "Проверьте, какие операции, товары или виды деятельности компании подпадают под изменение."
+        )
+    if _has(gaps, "вступления", "срок", "статус поправ", "статус закон", "принят"):
+        checks.append(
+            "Проверьте статус изменения и дату вступления в силу; отделите предложение от принятой нормы."
+        )
+    return checks
+
+
+def _sales_checks(mechanism: str, gaps: str) -> list[str]:
+    if not _has(mechanism, "продаж", "спрос", "сбыт", "выручк"):
+        return []
+    checks: list[str] = []
+    if _has(gaps, "канал продаж", "каналы продаж", "доля онлайн", "доля интернет"):
+        checks.append(
+            "Уточните долю продаж через затронутый канал и её значение для выручки компании."
+        )
+    if _has(gaps, "структура выручки", "структура продаж", "структура спроса", "ассортимент"):
+        checks.append("Сопоставьте затронутые товары и покупателей со структурой продаж компании.")
+    if _has(
+        gaps,
+        "динамика спроса",
+        "динамика продаж",
+        "динамика собственных продаж",
+        "объем продаж",
+        "объем спроса",
+    ):
+        checks.append(
+            "Проверьте динамику собственных продаж за сопоставимый период, прежде чем переносить общий тренд на компанию."
+        )
+    return checks
+
+
+def _supply_checks(mechanism: str, gaps: str) -> list[str]:
+    if not _has(mechanism, "постав", "логист", "экспорт", "импорт", "тамож", "санкц"):
+        return []
+    checks: list[str] = []
+    if _has(gaps, "страна", "страны", "географ", "контрагент", "поставщик"):
+        checks.append(
+            "Проверьте, есть ли у компании поставки или контрагенты, которых касается изменение."
+        )
+    if _has(gaps, "маршрут", "транспорт", "сроки постав", "стоимость достав", "стоимость логист"):
+        checks.append(
+            "Сверьте маршруты, сроки и стоимость затронутых поставок с действующими условиями."
+        )
+    if _has(gaps, "лицензи", "разрешени", "таможенн"):
+        checks.append(
+            "Уточните, какие разрешения и таможенные процедуры нужны для затронутых товаров и операций."
+        )
+    return checks
+
+
 def hypothesis_checks(hypotheses: tuple[Hypothesis, ...]) -> str | None:
     """Render up to three checks without changing the draft or inventing facts.
 
@@ -109,7 +171,13 @@ def hypothesis_checks(hypotheses: tuple[Hypothesis, ...]) -> str | None:
         gaps = tuple(_normalize(field) for field in hypothesis.missing_company_fields)
         text = "\n".join(gaps)
         mechanism = _normalize(hypothesis.mechanism)
-        matched = _business_checks(mechanism, gaps) or _deposit_checks(mechanism, text)
+        matched = (
+            _tax_checks(mechanism, text)
+            or _business_checks(mechanism, gaps)
+            or _sales_checks(mechanism, text)
+            or _supply_checks(mechanism, text)
+            or _deposit_checks(mechanism, text)
+        )
         if not matched:
             matched = (
                 _financing_checks(gaps)
