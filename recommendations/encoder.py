@@ -47,8 +47,15 @@ def verified(path: Path, asset: Asset) -> bool:
         return hashlib.file_digest(stream, "sha256").hexdigest() == asset.sha256
 
 
-def _download_asset(asset: Asset, output: BinaryIO, client: httpx2.Client) -> None:
-    url = f"https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{asset.remote}"
+def _download_asset(
+    asset: Asset,
+    output: BinaryIO,
+    client: httpx2.Client,
+    *,
+    repository: str = REPOSITORY,
+    revision: str = REVISION,
+) -> None:
+    url = f"https://huggingface.co/{repository}/resolve/{revision}/{asset.remote}"
     offset = 0
     while offset < asset.size:
         end = min(offset + 8 * 1024 * 1024, asset.size) - 1
@@ -114,7 +121,9 @@ class LocalE5Encoder:
     model_id = MODEL_ID
     dimension = 384
 
-    def __init__(self, directory: Path = DEFAULT_ENCODER_DIR) -> None:
+    def __init__(self, directory: Path = DEFAULT_ENCODER_DIR, *, threads: int = 2) -> None:
+        if not 1 <= threads <= 2:
+            raise ValueError("Encoder supports one or two CPU threads")
         for asset in ASSETS:
             if not verified(directory / asset.local, asset):
                 raise ValueError("Missing or corrupt encoder; run download-encoder explicitly")
@@ -125,7 +134,7 @@ class LocalE5Encoder:
         self._tokenizer.no_truncation()
         self._tokenizer.enable_padding(pad_id=1, pad_token="<pad>")
         options = ort.SessionOptions()
-        options.intra_op_num_threads = 2
+        options.intra_op_num_threads = threads
         options.inter_op_num_threads = 1
         self._session = ort.InferenceSession(
             str(directory / "model.onnx"),

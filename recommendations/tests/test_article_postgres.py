@@ -136,3 +136,12 @@ def test_fetch_metadata_and_diagnostics_survive_repository_restart(
         c.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK,))
         assert pipeline_status(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]).worker_active
         c.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK,))
+
+
+def test_retail_articles_bootstrap_incremental_revalidation(postgres: PostgresRepository) -> None:
+    item = article("Новое отраслевое правило.", url="https://www.retail.ru/news/example-26/")
+    postgres.save_article(item)
+    postgres.bootstrap_fetch_states(21600)
+    assert item.source.url
+    state = postgres.get_fetch_state(item.source.url)
+    assert state is not None and state.source_id == item.source.source_id

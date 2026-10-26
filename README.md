@@ -291,3 +291,6 @@ HTTP-демо использует `APP_HTTP_BIND=0.0.0.0`, `APP_HTTP_PORT=80`.
 Короткие карточки получают персональный тип и объяснение без LLM: [правила, кеш и проверка](docs/recommendations/impact.md).
 
 Новый источник Retail.ru входит в стандартный набор `cbr interfax retail`; [сбор и сравнение гибридного поиска](docs/recommendations/hybrid-search.md).
+
+
+Локальный cross-encoder и очередь рекомендаций PostgreSQL доступны отдельно под флагом, по умолчанию v3. [Настройка и ограничения](docs/recommendations/local-ranking.md). Проверки очереди и кеша входят в pytest; реальные веса нужны только явному VPS-бенчмарку.

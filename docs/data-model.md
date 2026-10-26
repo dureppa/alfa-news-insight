@@ -88,3 +88,6 @@ PDF, банковские корпуса и агентные запуски по
 [Общий запуск](../README.md), [резервная копия](backend/server.md).
 
 Персональные типы: `recommendations.article_features` хранит признаки статьи по `(source_id, version)`, `recommendations.company_article_assessments` — оценку компании/статьи по хешу профиля, содержимого и правил. Они отделены от общих `article_cards` и ролевого порядка.
+
+
+Локальный cross-encoder и очередь рекомендаций PostgreSQL доступны отдельно под флагом, по умолчанию v3. [Настройка и ограничения](recommendations/local-ranking.md). Проверки очереди и кеша входят в pytest; реальные веса нужны только явному VPS-бенчмарку.

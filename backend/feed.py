@@ -236,7 +236,9 @@ def recommendation_page(company_id: str | None, direction_id: str, cursor: str =
             )
         except KeyError:
             logger.warning("prepared_article_unavailable source=%s", ranked.source_id)
-    return InsightPage(items=tuple(cards), next_cursor=result.next_cursor)
+    return InsightPage(
+        items=tuple(cards), next_cursor=result.next_cursor, ranking_version=result.ranking_version
+    )
 
 
 def _event_recommendation_page(

@@ -161,6 +161,8 @@ def run_baseline(
     split: str,
     *,
     include_hybrid: bool = False,
+    reranker_dir: Path | None = None,
+    company_cutoff: float = 0.0,
 ) -> dict[str, object]:
     from recommendations.article_recommendations import (
         ARTICLE_RANKING_VERSION,
@@ -169,7 +171,10 @@ def run_baseline(
         current_articles,
     )
     from recommendations.encoder import LocalE5Encoder
-    from recommendations.hybrid import HybridArticleService
+    from recommendations.hybrid import HybridArticleService, hybrid_candidates
+    from recommendations.refresh_settings import RefreshSettings
+    from recommendations.reranker import LocalCrossEncoder, rerank_candidates
+    from recommendations.reranker_models import MemoryPairScores
     from recommendations.semantic import SemanticSearch, VectorRecord
 
     validate_corpus(suite, corpus)
@@ -207,6 +212,11 @@ def run_baseline(
     encoder = LocalE5Encoder(encoder_dir)
     service = ArticleRecommendationService(cache, SemanticSearch(encoder, cache))
     hybrid = HybridArticleService(cache, service.semantic)
+    cross = LocalCrossEncoder(reranker_dir) if reranker_dir is not None else None
+    pair_cache = MemoryPairScores()
+    cross_version = RefreshSettings(
+        engine="cross_encoder", min_company_score=company_cutoff
+    ).version(encoder.model_id)
     eligible = current_articles(cards, suite.as_of, 30, encoder.model_id)
     chronological = tuple(
         c.article.source.source_id
@@ -221,6 +231,8 @@ def run_baseline(
     runs: dict[str, list[dict[str, object]]] = {"chronological": [], ARTICLE_RANKING_VERSION: []}
     if include_hybrid:
         runs[hybrid.ranking_version] = []
+    if cross is not None:
+        runs[cross_version] = []
     for company in corpus.companies:
         if company.company_id not in suite.profile_versions:
             continue
@@ -259,6 +271,32 @@ def run_baseline(
                         "metrics": score_sample(suite, sample, split=split),
                     }
                 )
+            if cross is not None:
+                started = perf_counter()
+                candidates = hybrid_candidates(company, cards, service.semantic, suite.as_of, 30)
+                reranked = rerank_candidates(
+                    company,
+                    role,
+                    candidates,
+                    cards,
+                    cross,
+                    pair_cache,
+                    min_company_score=company_cutoff,
+                )
+                sample = RankingSample(
+                    company_id=company.company_id,
+                    role=role,
+                    source_ids=tuple(r.source_id for r in reranked.articles),
+                    elapsed_ms=(perf_counter() - started) * 1000,
+                )
+                runs[cross_version].append(
+                    {
+                        "sample": sample.model_dump(mode="json"),
+                        "metrics": score_sample(suite, sample, split=split),
+                        "scored_pairs": reranked.scored_pairs,
+                        "pair_cache_hits": reranked.cache_hits,
+                    }
+                )
     return {
         "suite_version": suite.version,
         "suite_sha256": digest(suite.model_dump_json()),
@@ -266,6 +304,8 @@ def run_baseline(
         "split": split,
         "reviewer": suite.reviewer,
         "encoder": encoder.model_id,
+        "reranker_model": cross.model_id if cross else None,
+        "company_cutoff": company_cutoff if cross else None,
         "llm_calls": 0,
         "runs": runs,
         "limitation": "Small author-labelled exhaustive mini-corpus; not independent user validation or full-corpus recall.",
@@ -372,6 +412,8 @@ def main() -> None:
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--encoder-dir", type=Path)
+    parser.add_argument("--reranker-dir", type=Path)
+    parser.add_argument("--company-cutoff", type=float, default=0.0)
     parser.add_argument("--split", choices=("development", "holdout"), default="holdout")
     args = parser.parse_args()
     suite = QualitySuite.model_validate_json(args.suite.read_text())
@@ -393,6 +435,8 @@ def main() -> None:
                 args.encoder_dir,
                 args.split,
                 include_hybrid=args.command == "compare",
+                reranker_dir=args.reranker_dir,
+                company_cutoff=args.company_cutoff,
             )
         )
         with args.out.open("x", encoding="utf-8") as stream:
