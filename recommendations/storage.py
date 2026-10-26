@@ -21,8 +21,9 @@ from recommendations.models import (
     SourceRecord,
     StoredEvent,
 )
-from recommendations.news import ALLOWED_HOSTS, digest
+from recommendations.news import ALLOWED_HOSTS, RETAIL_PARSER_VERSION, digest
 from recommendations.pagination import SnapshotStore
+from recommendations.publishers import PUBLISHERS
 from recommendations.refresh_models import FeedCache, RankingRun, RefreshJob
 from recommendations.reranker_models import PairScore
 from recommendations.semantic import VectorRecord
@@ -235,6 +236,18 @@ class PostgresRepository:
                 "jsonb_build_object('url',url,'kind','article','checked_at',fetched,'next_check_at',fetched+make_interval(secs=>%s), "
                 "'source_id',source_id,'published_at',published) FROM latest ON CONFLICT (url) DO NOTHING",
                 (refresh_seconds, pattern, refresh_seconds, refresh_seconds),
+            )
+            retail_pattern = (
+                r"^https://(?:"
+                + "|".join(re.escape(h) for h in PUBLISHERS["retail"].hosts)
+                + r")/news/"
+            )
+            c.execute(
+                "UPDATE recommendations.fetch_states SET next_check_at=least(next_check_at,now()), "
+                "payload=jsonb_set(payload,'{next_check_at}',to_jsonb(least(next_check_at,now()))) "
+                "WHERE kind='article' AND url ~ %s AND coalesce(payload->>'parser_version','')<>%s "
+                "AND payload->>'error_code' IS NULL",
+                (retail_pattern, RETAIL_PARSER_VERSION),
             )
 
     def save_fetch_state(self, state: FetchState) -> None:

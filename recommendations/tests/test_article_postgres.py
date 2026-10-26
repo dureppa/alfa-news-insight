@@ -145,3 +145,30 @@ def test_retail_articles_bootstrap_incremental_revalidation(postgres: PostgresRe
     assert item.source.url
     state = postgres.get_fetch_state(item.source.url)
     assert state is not None and state.source_id == item.source.source_id
+
+
+def test_parser_upgrade_marks_only_stale_retail_metadata_due(postgres: PostgresRepository) -> None:
+    from recommendations.news import RETAIL_PARSER_VERSION
+
+    stamp = datetime.now(UTC)
+    item = article("Текст статьи.", url="https://www.retail.ru/news/versioned/")
+    postgres.save_article(item)
+    old = FetchState(
+        url=item.source.url or "",
+        kind="article",
+        checked_at=stamp,
+        next_check_at=stamp + timedelta(hours=6),
+        source_id=item.source.source_id,
+    )
+    postgres.save_fetch_state(old)
+    postgres.bootstrap_fetch_states(21600)
+    due = postgres.get_fetch_state(old.url)
+    assert due is not None and due.next_check_at < old.next_check_at
+    current = old.model_copy(update={"parser_version": RETAIL_PARSER_VERSION})
+    postgres.save_fetch_state(current)
+    postgres.bootstrap_fetch_states(21600)
+    assert postgres.get_fetch_state(old.url) == current
+    failed = old.model_copy(update={"error_code": "HTTPStatusError", "failures": 1})
+    postgres.save_fetch_state(failed)
+    postgres.bootstrap_fetch_states(21600)
+    assert postgres.get_fetch_state(old.url) == failed

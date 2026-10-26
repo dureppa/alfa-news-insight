@@ -17,6 +17,7 @@ from recommendations.publishers import PUBLISHERS, publisher_entry, publisher_fo
 FEEDS = {key: publisher.feed for key, publisher in PUBLISHERS.items()}
 ALLOWED_HOSTS = {host for publisher in PUBLISHERS.values() for host in publisher.hosts}
 MAX_BYTES = 2_000_000
+RETAIL_PARSER_VERSION = "retail-body-v2-inline-links"
 
 
 def digest(value: str) -> str:
@@ -96,6 +97,28 @@ def parse_article(
         raise ValueError("Article body was not found")
     for unwanted in body.select("script, style, nav, aside, footer"):
         unwanted.decompose()
+    if publisher.name == "Retail.ru":
+        # Retail embeds related-story links and photo credits inside articleBody.
+        # Remove only standalone internal link headings, preserving prose links.
+        for block in body.select("h4, h5"):
+            anchors = block.select("a[href]")
+            linked_title = False
+            if len(anchors) == 1 and block.get_text(" ", strip=True) == anchors[0].get_text(
+                " ", strip=True
+            ):
+                href = anchors[0].get("href")
+                if isinstance(href, str):
+                    parts = urlsplit(urljoin(url, href))
+                    linked_title = parts.hostname in publisher.hosts and parts.path.startswith(
+                        ("/news/", "/cases/")
+                    )
+            credit = block.name == "h5" and re.search(
+                r"shutterstock|foto?dom|footodom|^фото\s*:",
+                block.get_text(" ", strip=True),
+                re.IGNORECASE,
+            )
+            if linked_title or credit:
+                block.decompose()
     text = body.get_text("\n", strip=True)
     heading = soup.find("h1") or soup.find("title")
     title = heading.get_text(" ", strip=True) if heading else ""
