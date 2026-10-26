@@ -124,6 +124,7 @@ class InsightPage(ApiModel):
 
     items: tuple[Insight, ...] = ()
     next_cursor: str | None = Field(default=None, alias="nextCursor")
+    ranking_version: str | None = Field(default=None, exclude=True)
 
 
 class CompanyHit(ApiModel):

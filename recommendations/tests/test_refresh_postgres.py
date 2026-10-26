@@ -1,0 +1,141 @@
+import os
+from datetime import UTC, datetime
+
+import psycopg
+import pytest
+
+from recommendations.article_recommendations import ARTICLE_RANKING_VERSION
+from recommendations.refresh import CachedArticleService, RefreshProcessor, input_revision
+from recommendations.refresh_settings import RefreshSettings
+from recommendations.semantic import SemanticSearch
+from recommendations.storage import PostgresRepository
+from recommendations.tests.test_article_service import TopicEncoder, article_setup
+
+pytest_plugins = ["recommendations.tests.test_postgres"]
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    stamp = datetime.now(UTC)
+    monkeypatch.setattr("recommendations.refresh.utcnow", lambda: stamp)
+    monkeypatch.setattr("recommendations.pagination.utcnow", lambda: stamp)
+    return stamp
+
+
+def seed(postgres: PostgresRepository) -> SemanticSearch:
+    repo, _, _ = article_setup(4)
+    postgres.save_companies("test", (repo.get_company("U_UNIT"),))
+    for item in repo.list_cards():
+        postgres.save_article(item.article)
+        postgres.save_card(item.card)
+    return SemanticSearch(TopicEncoder(), postgres)
+
+
+def test_background_cache_fallback_roles_and_immutable_pages(postgres: PostgresRepository) -> None:
+    search = seed(postgres)
+    settings = RefreshSettings(engine="hybrid", serve_cache=True)
+    service = CachedArticleService(postgres, search, settings)
+    first = service.recommend_articles("U_UNIT", "finance", limit=1)
+    assert first.ranking_version == ARTICLE_RANKING_VERSION
+    processor = RefreshProcessor(postgres, search, settings)
+    assert processor.run_one(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    ready = service.recommend_articles("U_UNIT", "finance", limit=1)
+    assert ready.ranking_version == settings.version(search.encoder.model_id)
+    assert ready.next_cursor and ready.next_cursor.startswith("rec4.")
+    risk = service.recommend_articles("U_UNIT", "risk", limit=1)
+    assert risk.ranking_version == ARTICLE_RANKING_VERSION
+    # A new corpus revision invalidates fresh requests, but not an existing snapshot.
+    with psycopg.connect(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]) as c:
+        c.execute(
+            "UPDATE recommendations.article_cards SET payload=jsonb_set(payload,'{embedding_model}','\"other-model\"') WHERE source_id=%s",
+            (ready.articles[0].source_id,),
+        )
+    page = service.recommend_articles("U_UNIT", "finance", limit=1, cursor=ready.next_cursor)
+    assert page.ranking_version == ready.ranking_version
+    assert page.articles[0].source_id != ready.articles[0].source_id
+    assert (
+        service.recommend_articles("U_UNIT", "finance", limit=1).ranking_version
+        == ARTICLE_RANKING_VERSION
+    )
+
+
+def test_shadow_mode_and_failed_refresh_keep_served_v3_and_previous_cache(
+    postgres: PostgresRepository,
+    fixed_clock: datetime,
+) -> None:
+    search = seed(postgres)
+    settings = RefreshSettings(engine="hybrid", serve_cache=False)
+    service = CachedArticleService(postgres, search, settings)
+    service.recommend_articles("U_UNIT", "finance")
+    processor = RefreshProcessor(postgres, search, settings)
+    assert processor.run_one(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    old = postgres.get_feed_cache("U_UNIT", "finance")
+    assert old is not None
+    assert (
+        service.recommend_articles("U_UNIT", "finance").ranking_version == ARTICLE_RANKING_VERSION
+    )
+
+    class Broken:
+        model_id = "unit-broken"
+
+        def score(self, pairs: tuple[tuple[str, str], ...]) -> tuple[float, ...]:
+            raise RuntimeError("controlled model outage")
+
+    ce_settings = RefreshSettings(engine="cross_encoder", serve_cache=True)
+    revision = input_revision(postgres, ce_settings, search.encoder.model_id, fixed_clock)
+    postgres.enqueue_refresh("U_UNIT", "finance", revision)
+    failing = RefreshProcessor(postgres, search, ce_settings, Broken())
+    assert failing.run_one(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"])
+    assert postgres.get_feed_cache("U_UNIT", "finance") == old
+    with psycopg.connect(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]) as c:
+        state = c.execute(
+            "SELECT state FROM recommendations.refresh_jobs WHERE company_id='U_UNIT' AND role='finance'"
+        ).fetchone()
+        assert state == ("failed",)
+
+
+def test_coalescing_and_lease_guard_do_not_publish_obsolete_work(
+    postgres: PostgresRepository,
+) -> None:
+    postgres.enqueue_refresh("U_UNIT", "finance", "old")
+    postgres.enqueue_refresh("U_UNIT", "finance", "old")
+    job = postgres.claim_refresh(datetime.now(UTC))
+    assert job is not None
+    postgres.enqueue_refresh("U_UNIT", "finance", "new")
+    postgres.finish_refresh(job)
+    new = postgres.claim_refresh(datetime.now(UTC))
+    assert new is not None and new.revision == "new" and new.lease != job.lease
+    postgres.finish_refresh(job, failed=True)
+    with psycopg.connect(os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]) as c:
+        assert c.execute(
+            "SELECT state,lease FROM recommendations.refresh_jobs WHERE company_id='U_UNIT'"
+        ).fetchone() == ("running", new.lease)
+
+
+def test_profile_change_invalidates_cache_and_single_worker_lock(
+    postgres: PostgresRepository,
+) -> None:
+    search = seed(postgres)
+    settings = RefreshSettings(engine="hybrid", serve_cache=True)
+    service = CachedArticleService(postgres, search, settings)
+    service.recommend_articles("U_UNIT", "finance")
+    processor = RefreshProcessor(postgres, search, settings)
+    dsn = os.environ["RECOMMENDATIONS_TEST_DATABASE_URL"]
+    from recommendations.refresh import RANKING_LOCK
+
+    with psycopg.connect(dsn, autocommit=True) as c:
+        c.execute("SELECT pg_advisory_lock(%s)", (RANKING_LOCK,))
+        assert not processor.run_one(dsn)
+        c.execute("SELECT pg_advisory_unlock(%s)", (RANKING_LOCK,))
+    assert processor.run_one(dsn)
+    assert (
+        service.recommend_articles("U_UNIT", "finance").ranking_version != ARTICLE_RANKING_VERSION
+    )
+    company = postgres.get_company("U_UNIT")
+    changed = company.model_copy(
+        update={"profile": company.profile.model_copy(update={"missing_fields": ("new_field",)})}
+    )
+    postgres.save_companies("test", (changed,))
+    assert (
+        service.recommend_articles("U_UNIT", "finance").ranking_version == ARTICLE_RANKING_VERSION
+    )

@@ -26,6 +26,7 @@
 - [Контрольный набор качества](recommendations/quality-suite.md) — 120 авторских пар, хронология/v3 и слепой экспорт.
 - [Типы карточек](recommendations/impact.md) — риск, возможность и наблюдение для компании без LLM.
 - [Гибридный поиск и новый источник](recommendations/hybrid-search.md) — офлайн-сравнение с v3 и Retail.ru.
+- [Локальный cross-encoder, очередь и кеш](recommendations/local-ranking.md) — эксперимент под флагом, v3 по умолчанию.
 - [Подготовка коротких карточек](recommendations/local-pipeline.md) — текущий `news-worker` без LLM.
 - [Инкрементальный сбор](recommendations/incremental.md) — интервалы, HTTP-кеш и диагностика.
 - [PDF и веб-статьи](recommendations/pdf-corpus.md) — адаптер готовых PDF, происхождение и архивный поиск.

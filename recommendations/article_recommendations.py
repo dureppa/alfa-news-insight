@@ -1,6 +1,7 @@
 """Local article candidates. A similarity score does not establish business impact."""
 
 import math
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -496,6 +497,15 @@ class ArticleRecommendationService:
 @lru_cache(maxsize=4)
 def article_service(dsn: str, model_directory: str) -> ArticleRecommendationService:
     repo = PostgresRepository(dsn)
+    if os.environ.get("NEWS_ARTICLE_RANKING", "v3") != "v3":
+        from recommendations.refresh import CachedArticleService
+        from recommendations.refresh_settings import RefreshSettings
+
+        return CachedArticleService(
+            repo,
+            SemanticSearch(LocalE5Encoder(Path(model_directory)), repo),
+            RefreshSettings.from_env(),
+        )
     return ArticleRecommendationService(
         repo, SemanticSearch(LocalE5Encoder(Path(model_directory)), repo)
     )

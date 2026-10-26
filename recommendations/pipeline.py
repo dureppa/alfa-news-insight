@@ -211,6 +211,9 @@ async def run_pipeline(
     prepare_only: bool = False,
     download_model: bool = False,
 ) -> int:
+    from recommendations.refresh import RefreshProcessor
+    from recommendations.refresh_settings import RefreshSettings
+
     if download_model:
         with httpx2.Client(
             timeout=60,
@@ -222,7 +225,9 @@ async def run_pipeline(
     repository = PostgresRepository(dsn)
     await asyncio.to_thread(repository.initialize)
     await asyncio.to_thread(repository.bootstrap_fetch_states, settings.article_refresh_seconds)
-    search = SemanticSearch(LocalE5Encoder(settings.encoder_dir), repository)
+    search = SemanticSearch(LocalE5Encoder(settings.encoder_dir, threads=1), repository)
+    refresh_settings = RefreshSettings.from_env()
+    processor = RefreshProcessor(repository, search, refresh_settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     if not once:
@@ -260,11 +265,31 @@ async def run_pipeline(
                         repository.save_pipeline_run, report.run_id, report.model_dump_json()
                     )
             print(report.model_dump_json(), flush=True)
+            if refresh_settings.engine != "v3":
+                with suppress(psycopg.Error):
+                    await asyncio.to_thread(processor.enqueue_active, datetime.now(UTC))
             if once:
                 return int(report.state not in {"completed", "locked"})
-            with suppress(TimeoutError):
-                await asyncio.wait_for(
-                    stop.wait(),
-                    timeout=max(1, settings.interval_seconds - (perf_counter() - started)),
-                )
+            deadline = started + settings.interval_seconds
+            while not stop.is_set() and perf_counter() < deadline:
+                worked = False
+                if refresh_settings.engine != "v3":
+                    try:
+                        worked = await asyncio.to_thread(processor.run_one, dsn)
+                    except (psycopg.Error, ValueError, RuntimeError) as error:
+                        print('{"ranking_worker_error":"' + type(error).__name__ + '"}', flush=True)
+                if not worked:
+                    with suppress(TimeoutError):
+                        await asyncio.wait_for(
+                            stop.wait(),
+                            timeout=max(
+                                1,
+                                min(
+                                    10
+                                    if refresh_settings.engine != "v3"
+                                    else settings.interval_seconds,
+                                    deadline - perf_counter(),
+                                ),
+                            ),
+                        )
     return 0

@@ -78,3 +78,10 @@ development/holdout; настройка по holdout запрещена. Пол�
 профили остаются в игнорируемом снимке, CSV компаний в новые коммиты не входят.
 
 Воспроизводимый прогон и слепая проверка: [quality-suite](../../docs/recommendations/quality-suite.md).
+
+`cross-encoder-development-zero-20261026.json` и
+`cross-encoder-development-20261026.json` — две диагностические оценки локального
+cross-encoder на development (пороги 0 и −8). Настройка не использует holdout.
+`cross-encoder-resources-20261026.json` — реальный CPU/RSS-прогон 30 кандидатов
+на VPS, 235 исходных статей, холодный/повторный кеш пар. Качество и ресурсный
+критерий не пройдены; [решение и ограничения](../../docs/recommendations/local-ranking.md).
