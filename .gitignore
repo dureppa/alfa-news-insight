@@ -21,3 +21,5 @@ recommendations/data/
 .ruff_cache/
 agent/data/
 backups/
+.test-env/
+test-results/

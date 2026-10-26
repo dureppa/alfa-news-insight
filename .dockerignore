@@ -12,6 +12,8 @@ pdf_ingestion/data
 recommendations/data
 agent/data
 backups
+.test-env
+test-results
 backend/tests
 *.md
 .env

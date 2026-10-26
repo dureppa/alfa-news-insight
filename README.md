@@ -533,6 +533,12 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+Подготовка окружения разработчика: `just setup`, диагностика: `just doctor`,
+API и Vite: `just dev`. Команды не читают и не перезаписывают рабочий `.env`.
+Полный прогон с отдельной PostgreSQL и backup/restore: `just project-check-sql`.
+Остановить только тестовые контейнеры текущего worktree: `just test-db-down`.
+Подробности — [разработка](docs/development/README.md).
+
 Для полного прогона нужны установленные зависимости, `just` и `uv`:
 
 ```bash

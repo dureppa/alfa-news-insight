@@ -20,6 +20,36 @@ uv sync --frozen --project pdf_ingestion
 just project-check
 ```
 
+Те же действия автоматизированы: `just setup`. Команда использует Python 3.12,
+устанавливает корневой lock через pip, frontend через `npm ci`, PDF через `uv sync --frozen`.
+`just doctor` проверяет инструменты, зависимости и доступность Docker. Локальный Node
+может быть новее 22; в CI и Docker используется 22. `just dev` запускает API и Vite,
+Ctrl-C завершает оба процесса. Эти команды не загружают рабочий `.env`.
+
+## Изолированные SQL-проверки
+
+```bash
+just project-check-sql
+just test-db-down
+```
+
+Первая команда поднимает `ops/compose.test.yaml`, создаёт пять отдельных `_test` БД,
+подключает существующие SQL-наборы и выполняет `just project-check`.
+Приложение и тесты используют разные Compose-проекты; имя тестового проекта зависит
+от пути worktree, порт выделяется Docker только на `127.0.0.1`.
+Для ручной диагностики: `just test-db-up`, затем загрузите сгенерированный файл:
+
+```bash
+set -a
+. .test-env/database.env
+set +a
+```
+
+Файл содержит только подключения к одноразовым тестовым БД и исключён из Git/Docker.
+`project-check-sql` исключает из дочернего окружения рабочие `APP_DATABASE_URL`,
+`RECOMMENDATIONS_DATABASE_URL` и ключ LLM. Базы остаются после прогона для диагностики;
+`test-db-down` удаляет только контейнеры и volumes тестового проекта этого worktree.
+
 Не передавайте рабочий `APP_DATABASE_URL` тестам. SQL-наборы используют отдельные
 `*_TEST_DATABASE_URL`; текущие условия пропуска описаны в [проверках](../e2e.md).
 Полная демонстрация запускается существующей командой `bash ops/start.sh`.
