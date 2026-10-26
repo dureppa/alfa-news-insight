@@ -288,8 +288,8 @@ button.welcome-motion-toggle:disabled {
   stroke: #ff414e;
   stroke-width: 0.8px;
 }
-.welcome-orbit-back {
-  opacity: 0.65;
+.welcome-orbit-back .welcome-orbit-line {
+  stroke-opacity: 0.5;
 }
 .welcome-orbit-front {
   z-index: 4;
@@ -306,7 +306,10 @@ button.welcome-motion-toggle:disabled {
   filter: drop-shadow(0 0 4px #ff172d) drop-shadow(0 0 8px #ff172d);
   animation: welcome-spark 16s linear infinite;
 }
-.welcome-orbit-back .welcome-orbit-spark {
+.welcome-orbit-secondary {
+  transform: rotate(calc(26deg - var(--welcome-scroll-turn) * 0.65));
+}
+.welcome-orbit-secondary .welcome-orbit-spark {
   animation-delay: -8s;
 }
 
@@ -572,7 +575,7 @@ button.welcome-motion-toggle:disabled {
 }
 .welcome-visual-profile {
   display: block;
-  width: 110%;
+  width: 100%;
   height: auto;
   margin-left: -18%;
   transform: translateY(20px);
@@ -583,9 +586,6 @@ button.welcome-motion-toggle:disabled {
   width: 52%;
   aspect-ratio: 0.9;
   padding: 10%;
-}
-.welcome-visual-profile .welcome-orbit-back {
-  transform: rotate(calc(26deg + var(--welcome-scroll-turn)));
 }
 .welcome-visual-profile .welcome-sphere {
   opacity: 0.7;

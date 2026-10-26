@@ -2,10 +2,12 @@ import { ChartColumnThreeAscMIcon } from "@alfalab/icons-glyph/ChartColumnThreeA
 import { MagicWandMIcon } from "@alfalab/icons-glyph/MagicWandMIcon";
 import { NavigationNewsMIcon } from "@alfalab/icons-glyph/NavigationNewsMIcon";
 import { UserMIcon } from "@alfalab/icons-glyph/UserMIcon";
+import { useId } from "react";
 import orb from "../assets/welcome-glass-orb.png";
 import { copy } from "../copy";
 
 const featureIcons = [NavigationNewsMIcon, MagicWandMIcon, ChartColumnThreeAscMIcon];
+const orbitPlanes = ["primary", "secondary"] as const;
 
 export function WelcomeBackdrop() {
   return (
@@ -50,9 +52,11 @@ export function WelcomeVisual({ profile = false }: { profile?: boolean }) {
     <div className={`welcome-visual${profile ? " welcome-visual-profile" : ""}`}>
       <div className="welcome-orbit-scene" aria-hidden="true">
         <div className="welcome-scene-float">
-          <div className="welcome-orbit welcome-orbit-back">
-            <Orbit />
-          </div>
+          {orbitPlanes.map((plane) => (
+            <div key={plane} className={`welcome-orbit welcome-orbit-back welcome-orbit-${plane}`}>
+              <Orbit />
+            </div>
+          ))}
           <img
             className="welcome-sphere"
             src={orb}
@@ -61,9 +65,11 @@ export function WelcomeVisual({ profile = false }: { profile?: boolean }) {
             height={1024}
             fetchPriority={profile ? "auto" : "high"}
           />
-          <div className="welcome-orbit welcome-orbit-front">
-            <Orbit front />
-          </div>
+          {orbitPlanes.map((plane) => (
+            <div key={plane} className={`welcome-orbit welcome-orbit-front welcome-orbit-${plane}`}>
+              <Orbit front />
+            </div>
+          ))}
           <div className="welcome-satellite-track">
             <img
               className="welcome-satellite welcome-satellite-one"
@@ -132,21 +138,39 @@ export function WelcomeVisual({ profile = false }: { profile?: boolean }) {
 }
 
 function Orbit({ front = false }: { front?: boolean }) {
+  const id = useId();
+  const clipId = `${id}-half`;
+  const depthId = `${id}-depth`;
+  const fadeId = `${id}-fade`;
   return (
     <svg viewBox="0 0 600 480" fill="none">
-      {front ? (
-        <path d="M25 240 A275 108 0 0 0 575 240" className="welcome-orbit-line" />
-      ) : (
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="-20" y={front ? 240 : -20} width="640" height="260" />
+        </clipPath>
+        <linearGradient id={fadeId} gradientUnits="userSpaceOnUse" x1="0" y1="132" x2="0" y2="348">
+          <stop offset="0" stopColor="white" stopOpacity="0.12" />
+          <stop offset="0.4" stopColor="white" stopOpacity="0.2" />
+          <stop offset="0.5" stopColor="white" stopOpacity="0.35" />
+          <stop offset="0.65" stopColor="white" stopOpacity="1" />
+          <stop offset="1" stopColor="white" stopOpacity="1" />
+        </linearGradient>
+        <mask id={depthId} maskUnits="userSpaceOnUse" x="-20" y="-20" width="640" height="520">
+          <rect x="-20" y="-20" width="640" height="520" fill={`url(#${fadeId})`} />
+        </mask>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
         <ellipse cx="300" cy="240" rx="275" ry="108" className="welcome-orbit-line" />
-      )}
-      <ellipse
-        cx="300"
-        cy="240"
-        rx="275"
-        ry="108"
-        pathLength="100"
-        className="welcome-orbit-spark"
-      />
+        <ellipse
+          cx="300"
+          cy="240"
+          rx="275"
+          ry="108"
+          pathLength="100"
+          className="welcome-orbit-spark"
+          mask={`url(#${depthId})`}
+        />
+      </g>
     </svg>
   );
 }
