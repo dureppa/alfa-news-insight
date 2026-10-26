@@ -114,6 +114,24 @@ afterEach(() => {
 });
 
 describe("pages", () => {
+  it("shows the bank logo link and the plain News Insight service name in the header", async () => {
+    installFetch((path) => {
+      if (route(path) === "/api/insights/marks") return json({ favorites: [], usefulness: [] });
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      return json({ error: "Нет такого запроса." }, 404);
+    });
+    renderAt("/home");
+    await screen.findByRole("heading", { name: "Ставка" });
+
+    const bankLink = screen.getByRole("link", { name: "Альфа-Бизнес" });
+    expect(bankLink).toHaveAttribute("href", "/business");
+    const header = bankLink.closest("header")!;
+    expect(within(header).getByRole("link", { name: "News Insight" })).toHaveAttribute(
+      "href",
+      "/home",
+    );
+  });
+
   it("formats publication timestamps on the feed and analysis header", async () => {
     const fields = feed[0].fields.map((field) =>
       field.id === "happenedAt" ? { ...field, value: "2026-10-21T13:00:00+00:00" } : field,

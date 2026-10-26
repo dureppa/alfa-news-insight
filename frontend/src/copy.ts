@@ -1,5 +1,4 @@
 export const copy = {
-  brandMark: "Альфа",
   brandName: "News Insight",
   homeEyebrow: "Аналитика для вашего бизнеса",
   homeTitle: "Что важно сейчас",

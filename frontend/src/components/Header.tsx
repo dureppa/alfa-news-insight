@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { AlfaBankLIcon } from "@alfalab/icons-logotype/AlfaBankLIcon";
 import { profileAvatar } from "../avatars";
 import { fetchProfile } from "../api";
 import { companyTitle } from "../companyName";
@@ -61,10 +62,13 @@ export function Header() {
       <div className="topbar-start">
         <MenuButton />
         <Link className="brand" to="/business">
+          <span className="bank-brand-mark" aria-hidden="true">
+            <AlfaBankLIcon width={16} height={24} />
+          </span>
           <span>{copy.bankMark}</span>
         </Link>
         <Link className="brand" to="/home">
-          <span>{copy.brandMark}</span> {copy.brandName}
+          {copy.brandName}
         </Link>
       </div>
       <div className="topbar-end">
