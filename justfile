@@ -54,20 +54,20 @@ typecheck:
 
 # Тесты JSON API. Pytest сам берёт все файлы backend/tests.
 test-backend:
-    cd backend && ../.venv/bin/python -m pytest
+    cd backend && ../.venv/bin/python -m pytest --junitxml=../test-results/backend.xml
 
 # Контракты и программная проверка агента; API-ключ не нужен.
 # SQL-тестам дополнительно нужен AGENT_TEST_DATABASE_URL отдельной тестовой БД.
 test-agent:
-    .venv/bin/python -m pytest agent/tests
+    .venv/bin/python -m pytest agent/tests --junitxml=test-results/agent.xml
 
 # Рекомендации без сети; SQL-проверки включаются через RECOMMENDATIONS_TEST_DATABASE_URL.
 test-recommendations:
-    .venv/bin/python -m pytest recommendations/tests
+    .venv/bin/python -m pytest recommendations/tests --junitxml=test-results/recommendations.xml
 
 # Тесты страниц. Vitest сам берёт все файлы frontend/tests.
 test-frontend:
-    cd frontend && npm test
+    cd frontend && npm test -- --reporter=default --reporter=junit --outputFile=../test-results/frontend.xml
 
 # PDF-тесты в отдельном окружении с зафиксированными зависимостями.
 # SQL-тестам дополнительно нужен PDF_TEST_DATABASE_URL тестовой БД.
