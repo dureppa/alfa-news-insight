@@ -299,6 +299,37 @@ time,
   border-radius: 22px;
   background: var(--surface);
   box-shadow: 0 12px 40px rgb(22 22 22 / 10%);
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.5s ease;
+}
+
+.service-prompt.is-thanks {
+  width: min(280px, calc(100vw - 32px));
+  padding: 16px 16px 18px;
+  border-radius: 16px;
+}
+
+.service-prompt.is-leaving {
+  animation: side-float-out 0.64s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.service-prompt-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.service-prompt-collapse.is-closed {
+  grid-template-rows: 0fr;
+}
+
+.service-prompt-collapse > div {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .service-prompt-head {
@@ -396,6 +427,42 @@ button.service-prompt-send:disabled {
   border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow);
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.side-notice.is-leaving {
+  animation: side-float-out 0.64s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.is-arriving {
+  animation: side-float-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes side-float-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(46px, 16px, 0);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-3px, -1px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes side-float-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(46px, 16px, 0);
+  }
 }
 
 body:has(.service-prompt) .side-notice {
@@ -423,7 +490,12 @@ body:has(.service-prompt) .side-notice {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side-notice {
+  .side-notice,
+  .side-notice.is-leaving,
+  .service-prompt,
+  .service-prompt.is-leaving,
+  .service-prompt-collapse,
+  .is-arriving {
     animation: none;
     transition: none;
   }
@@ -2176,7 +2248,11 @@ figure.cited-evidence {
   .card,
   .followup-body,
   .cat-spinner-mark,
-  .agent-dots span {
+  .agent-dots span,
+  .side-notice,
+  .service-prompt,
+  .service-prompt-collapse,
+  .is-arriving {
     animation: none;
     transition: none;
   }

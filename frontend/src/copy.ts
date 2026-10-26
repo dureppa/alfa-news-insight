@@ -191,6 +191,7 @@ export const copy = {
   backToInsight: "К разбору",
   backToNotes: "К заметкам",
   serviceRatingTitle: "Оцените работу сервиса",
+  serviceRatingThanks: "Спасибо за оценку",
   serviceRatingClose: "Закрыть",
   serviceRatingFailed: "Не удалось сохранить оценку.",
   serviceRatingSend: "Поделиться",

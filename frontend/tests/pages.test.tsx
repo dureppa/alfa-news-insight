@@ -811,7 +811,8 @@ describe("pages", () => {
         return json({ error: "Нет такого запроса." }, 404);
       }),
     );
-    const actor = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderAt("/home");
 
     const prompt = await screen.findByRole("complementary", { name: "Оцените работу сервиса" });
@@ -821,7 +822,19 @@ describe("pages", () => {
     expect(prompt).toBeInTheDocument();
     await actor.click(send);
 
+    expect(await screen.findByText(copy.serviceRatingThanks)).toBeInTheDocument();
     expect(screen.queryByText("Оцените работу сервиса")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "4 звезды" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status").closest("aside")).not.toHaveClass("is-leaving");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByText(copy.serviceRatingThanks).closest("aside")).toHaveClass("is-leaving");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(680);
+    });
+    expect(screen.queryByText(copy.serviceRatingThanks)).not.toBeInTheDocument();
   });
 
   it("does not ask for a service rating before five opened cards", async () => {
