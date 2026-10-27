@@ -2545,7 +2545,9 @@ describe("pages", () => {
       return json({ error: "Нет такого запроса." }, 404);
     });
     const actor = userEvent.setup();
-    renderAt("/insights/rate");
+    await act(async () => {
+      renderAt("/insights/rate");
+    });
 
     const paragraph = await screen.findByText("Регулятор повысил ставку.");
     selectText(paragraph);
