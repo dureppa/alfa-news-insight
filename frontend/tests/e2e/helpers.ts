@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-export async function createProfile(page: Page): Promise<void> {
+export async function createProfile(page: Page, keepGuide = false): Promise<void> {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Создать аккаунт", exact: true })).toBeDisabled();
   await page.getByLabel("ФИО", { exact: true }).fill("Проверка браузера");
@@ -12,6 +12,9 @@ export async function createProfile(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/business$/);
   await page.getByRole("link", { name: "Новостная лента", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
+  const guide = page.locator("dialog.news-guide-layer");
+  await expect(guide).toBeVisible();
+  if (!keepGuide) await guide.getByRole("button", { name: "Пропустить", exact: true }).click();
 }
 
 export async function createNote(page: Page, title: string): Promise<void> {

@@ -1,0 +1,165 @@
+button.guide-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.guide-start span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.insight-back + button.guide-start {
+  margin-left: 12px;
+}
+
+button.guide-start:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+dialog.news-guide-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #17191d;
+}
+
+.news-guide-layer::backdrop {
+  background: transparent;
+}
+
+.guide-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.news-guide-panel {
+  position: absolute;
+  width: min(350px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 20px 64px rgb(0 0 0 / 24%);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.guide-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guide-progress {
+  margin: 0;
+  color: #b61724;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.news-guide-panel h2 {
+  margin: 12px 0 8px;
+  font-size: 21px;
+  line-height: 1.25;
+}
+
+.news-guide-panel > p {
+  margin: 0;
+  color: #515968;
+}
+
+.guide-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.news-guide-panel button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.guide-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: #f1f2f4;
+  color: #515968;
+  font-size: 22px;
+  line-height: 1;
+}
+
+button.guide-skip {
+  margin-right: auto;
+  padding-left: 0;
+  background: transparent;
+  color: #515968;
+}
+
+button.guide-back {
+  background: #f1f2f4;
+  color: #17191d;
+}
+
+button.guide-next {
+  background: var(--red-button, #df2028);
+  color: white;
+}
+
+.news-guide-panel button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.news-guide-panel button:focus-visible,
+button.guide-start:focus-visible {
+  outline: 3px solid #2f6bff;
+  outline-offset: 3px;
+}
+
+.news-guide-open .rise {
+  animation: none;
+}
+
+@media (max-width: 720px) {
+  .news-guide-open .side-menu {
+    visibility: hidden;
+  }
+}

@@ -110,6 +110,7 @@ export function CardMarks({
           <button
             className="card-icon-button"
             type="button"
+            data-guide="favorite"
             aria-pressed={saved}
             disabled={!marksReady || favoritePending.has(insightId)}
             aria-busy={favoritePending.has(insightId)}
@@ -128,6 +129,7 @@ export function CardMarks({
       <div className="card-bottom">
         {showRating ? (
           <IconButton
+            guide="useful"
             pressed={vote === true}
             locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardUsefulName}
@@ -139,6 +141,7 @@ export function CardMarks({
         ) : null}
         {showRating ? (
           <IconButton
+            guide="not-useful"
             pressed={vote === false}
             locked={vote !== undefined || !marksReady || ratingPending.has(insightId)}
             label={copy.cardNotUsefulName}
@@ -148,7 +151,12 @@ export function CardMarks({
             <HeartIcon marked />
           </IconButton>
         ) : null}
-        <IconButton label={copy.cardShare} tip={copy.cardShare} onClick={() => void onShare()}>
+        <IconButton
+          guide="share"
+          label={copy.cardShare}
+          tip={copy.cardShare}
+          onClick={() => void onShare()}
+        >
           <ShareIcon />
         </IconButton>
         {copied ? <p className="hint">{copy.cardShareDone}</p> : null}
@@ -163,6 +171,7 @@ export function CardMarks({
 }
 
 function IconButton({
+  guide,
   pressed,
   locked = false,
   label,
@@ -170,6 +179,7 @@ function IconButton({
   onClick,
   children,
 }: {
+  guide?: string;
   pressed?: boolean;
   locked?: boolean;
   label: string;
@@ -181,6 +191,7 @@ function IconButton({
     <button
       className="card-icon-button"
       type="button"
+      data-guide={guide}
       aria-pressed={pressed}
       aria-label={label}
       disabled={locked}
