@@ -1,0 +1,2067 @@
+{
+  "pdf_ingestion": {
+    "tables": {
+      "documents": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "source_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "imported_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK ((source_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "PRIMARY KEY (id)",
+          "UNIQUE (source_sha256)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX documents_pkey ON pdf_ingestion.documents USING btree (id)",
+          "CREATE UNIQUE INDEX documents_source_sha256_key ON pdf_ingestion.documents USING btree (source_sha256)"
+        ]
+      },
+      "layout_results": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "processing_result_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "layout_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "profile_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "imported_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK ((jsonb_typeof(payload) = 'object'::text))",
+          "CHECK ((layout_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "CHECK ((profile_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "FOREIGN KEY (processing_result_id) REFERENCES pdf_ingestion.processing_results(id) ON DELETE CASCADE",
+          "PRIMARY KEY (id)",
+          "UNIQUE (processing_result_id, layout_sha256)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX layout_results_pkey ON pdf_ingestion.layout_results USING btree (id)",
+          "CREATE UNIQUE INDEX layout_results_processing_result_id_layout_sha256_key ON pdf_ingestion.layout_results USING btree (processing_result_id, layout_sha256)"
+        ]
+      },
+      "migrations": {
+        "columns": {
+          "version": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "applied_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (version)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX migrations_pkey ON pdf_ingestion.migrations USING btree (version)"
+        ]
+      },
+      "pages": {
+        "columns": {
+          "processing_result_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "page_number": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "raw_text": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "CHECK ((page_number > 0))",
+          "FOREIGN KEY (processing_result_id) REFERENCES pdf_ingestion.processing_results(id)",
+          "PRIMARY KEY (processing_result_id, page_number)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX pages_pkey ON pdf_ingestion.pages USING btree (processing_result_id, page_number)"
+        ]
+      },
+      "processing_results": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "document_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "result_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "schema_version": {
+            "type_name": "smallint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "processing_metadata": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "review_status": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "quality": {
+            "type_name": "jsonb",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "page_count": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "imported_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK ((((schema_version = 1) AND (quality IS NULL)) OR ((schema_version = 2) AND (quality IS NOT NULL) AND (jsonb_typeof(quality) = 'object'::text))))",
+          "CHECK ((jsonb_typeof(processing_metadata) = 'object'::text))",
+          "CHECK ((page_count > 0))",
+          "CHECK ((result_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "CHECK ((review_status = 'unreviewed'::text))",
+          "CHECK ((schema_version = ANY (ARRAY[1, 2])))",
+          "FOREIGN KEY (document_id) REFERENCES pdf_ingestion.documents(id)",
+          "PRIMARY KEY (id)",
+          "UNIQUE (document_id, result_sha256)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX processing_results_document_id_result_sha256_key ON pdf_ingestion.processing_results USING btree (document_id, result_sha256)",
+          "CREATE UNIQUE INDEX processing_results_pkey ON pdf_ingestion.processing_results USING btree (id)"
+        ]
+      },
+      "publications": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "document_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "metadata_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "source_metadata": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "imported_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK ((jsonb_typeof(source_metadata) = 'object'::text))",
+          "CHECK ((metadata_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "FOREIGN KEY (document_id) REFERENCES pdf_ingestion.documents(id)",
+          "PRIMARY KEY (id)",
+          "UNIQUE (document_id, metadata_sha256)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX publications_document_id_metadata_sha256_key ON pdf_ingestion.publications USING btree (document_id, metadata_sha256)",
+          "CREATE UNIQUE INDEX publications_pkey ON pdf_ingestion.publications USING btree (id)"
+        ]
+      }
+    }
+  },
+  "bank_rag": {
+    "tables": {
+      "corpora": {
+        "columns": {
+          "corpus_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "fingerprint": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "manifest": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (corpus_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX corpora_pkey ON bank_rag.corpora USING btree (corpus_id)"
+        ]
+      },
+      "fragments": {
+        "columns": {
+          "fragment_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "page_number": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "start_offset": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "end_offset": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "fragment": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "review_status": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "search_text": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "search_vector": {
+            "type_name": "tsvector",
+            "not_null": false,
+            "identity": "",
+            "generated": "s",
+            "default": "to_tsvector('russian'::regconfig, search_text)"
+          }
+        },
+        "constraints": [
+          "CHECK ((end_offset > start_offset))",
+          "CHECK ((page_number > 0))",
+          "CHECK ((start_offset >= 0))",
+          "FOREIGN KEY (source_id) REFERENCES bank_rag.sources(source_id)",
+          "PRIMARY KEY (fragment_id)"
+        ],
+        "indexes": [
+          "CREATE INDEX bank_rag_fragments_fts ON bank_rag.fragments USING gin (search_vector)",
+          "CREATE UNIQUE INDEX fragments_pkey ON bank_rag.fragments USING btree (fragment_id)"
+        ]
+      },
+      "memberships": {
+        "columns": {
+          "corpus_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "fragment_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (corpus_id) REFERENCES bank_rag.corpora(corpus_id)",
+          "FOREIGN KEY (fragment_id) REFERENCES bank_rag.fragments(fragment_id)",
+          "PRIMARY KEY (corpus_id, fragment_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX memberships_pkey ON bank_rag.memberships USING btree (corpus_id, fragment_id)"
+        ]
+      },
+      "migrations": {
+        "columns": {
+          "version": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "applied_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (version)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX migrations_pkey ON bank_rag.migrations USING btree (version)"
+        ]
+      },
+      "sources": {
+        "columns": {
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "processing_result_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "publication_id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "metadata": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "provenance": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (processing_result_id) REFERENCES pdf_ingestion.processing_results(id)",
+          "FOREIGN KEY (publication_id) REFERENCES pdf_ingestion.publications(id)",
+          "PRIMARY KEY (source_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX sources_pkey ON bank_rag.sources USING btree (source_id)"
+        ]
+      }
+    }
+  },
+  "recommendations": {
+    "tables": {
+      "active_audiences": {
+        "columns": {
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "role": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "last_seen": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "CHECK ((role = ANY (ARRAY['management'::text, 'finance'::text, 'risk'::text])))",
+          "PRIMARY KEY (company_id, role)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX active_audiences_pkey ON recommendations.active_audiences USING btree (company_id, role)"
+        ]
+      },
+      "article_cards": {
+        "columns": {
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (source_id) REFERENCES recommendations.articles(source_id)",
+          "PRIMARY KEY (source_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX article_cards_pkey ON recommendations.article_cards USING btree (source_id)"
+        ]
+      },
+      "article_features": {
+        "columns": {
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "version": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (source_id) REFERENCES recommendations.articles(source_id)",
+          "PRIMARY KEY (source_id, version)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX article_features_pkey ON recommendations.article_features USING btree (source_id, version)"
+        ]
+      },
+      "articles": {
+        "columns": {
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "extraction_key": {
+            "type_name": "text",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (source_id)"
+        ],
+        "indexes": [
+          "CREATE INDEX recommendation_article_url ON recommendations.articles USING btree (((payload #>> '{source,url}'::text[])))",
+          "CREATE UNIQUE INDEX articles_pkey ON recommendations.articles USING btree (source_id)"
+        ]
+      },
+      "card_failures": {
+        "columns": {
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "preparation_version": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "embedding_model": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "attempts": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "retry_after": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "error_code": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (source_id) REFERENCES recommendations.articles(source_id)",
+          "PRIMARY KEY (source_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX card_failures_pkey ON recommendations.card_failures USING btree (source_id)"
+        ]
+      },
+      "companies": {
+        "columns": {
+          "snapshot": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (snapshot, company_id)",
+          "UNIQUE (source_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX companies_pkey ON recommendations.companies USING btree (snapshot, company_id)",
+          "CREATE UNIQUE INDEX companies_source_id_key ON recommendations.companies USING btree (source_id)"
+        ]
+      },
+      "company_article_assessments": {
+        "columns": {
+          "key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (source_id) REFERENCES recommendations.articles(source_id)",
+          "PRIMARY KEY (key)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX company_article_assessments_pkey ON recommendations.company_article_assessments USING btree (key)"
+        ]
+      },
+      "embeddings": {
+        "columns": {
+          "key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (key)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX embeddings_pkey ON recommendations.embeddings USING btree (key)"
+        ]
+      },
+      "events": {
+        "columns": {
+          "event_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "source_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "extraction_key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "published_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (extraction_key) REFERENCES recommendations.extractions(key)",
+          "FOREIGN KEY (source_id) REFERENCES recommendations.articles(source_id)",
+          "PRIMARY KEY (event_id, source_id, extraction_key)"
+        ],
+        "indexes": [
+          "CREATE INDEX recommendation_event_date ON recommendations.events USING btree (published_at)",
+          "CREATE UNIQUE INDEX events_pkey ON recommendations.events USING btree (event_id, source_id, extraction_key)"
+        ]
+      },
+      "extractions": {
+        "columns": {
+          "key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (key)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX extractions_pkey ON recommendations.extractions USING btree (key)"
+        ]
+      },
+      "feed_cache": {
+        "columns": {
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "role": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (company_id, role)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX feed_cache_pkey ON recommendations.feed_cache USING btree (company_id, role)"
+        ]
+      },
+      "fetch_states": {
+        "columns": {
+          "url": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "kind": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "next_check_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "CHECK ((kind = ANY (ARRAY['feed'::text, 'listing'::text, 'article'::text])))",
+          "PRIMARY KEY (url)"
+        ],
+        "indexes": [
+          "CREATE INDEX recommendation_fetch_due ON recommendations.fetch_states USING btree (kind, next_check_at)",
+          "CREATE UNIQUE INDEX fetch_states_pkey ON recommendations.fetch_states USING btree (url)"
+        ]
+      },
+      "page_snapshots": {
+        "columns": {
+          "key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "expires_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (key)"
+        ],
+        "indexes": [
+          "CREATE INDEX recommendation_page_expiry ON recommendations.page_snapshots USING btree (expires_at)",
+          "CREATE UNIQUE INDEX page_snapshots_pkey ON recommendations.page_snapshots USING btree (key)"
+        ]
+      },
+      "pair_scores": {
+        "columns": {
+          "key": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (key)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX pair_scores_pkey ON recommendations.pair_scores USING btree (key)"
+        ]
+      },
+      "pipeline_runs": {
+        "columns": {
+          "run_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (run_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX pipeline_runs_pkey ON recommendations.pipeline_runs USING btree (run_id)"
+        ]
+      },
+      "ranking_runs": {
+        "columns": {
+          "run_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (run_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX ranking_runs_pkey ON recommendations.ranking_runs USING btree (run_id)"
+        ]
+      },
+      "refresh_jobs": {
+        "columns": {
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "role": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "revision": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "state": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "lease": {
+            "type_name": "text",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "started_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "retry_after": {
+            "type_name": "timestamp with time zone",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "CHECK ((role = ANY (ARRAY['management'::text, 'finance'::text, 'risk'::text])))",
+          "CHECK ((state = ANY (ARRAY['pending'::text, 'running'::text, 'completed'::text, 'failed'::text])))",
+          "PRIMARY KEY (company_id, role)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX refresh_jobs_pkey ON recommendations.refresh_jobs USING btree (company_id, role)"
+        ]
+      },
+      "state": {
+        "columns": {
+          "name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "value": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (name)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX state_pkey ON recommendations.state USING btree (name)"
+        ]
+      }
+    }
+  },
+  "agent_analysis": {
+    "tables": {
+      "runs": {
+        "columns": {
+          "run_id": {
+            "type_name": "uuid",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "event_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "status": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "model": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "prompt_version": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "started_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "completed_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload_sha256": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "saved_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK (((payload #>> '{input_context,company,company_id}'::text[]) = company_id))",
+          "CHECK (((payload #>> '{input_context,event,event_id}'::text[]) = event_id))",
+          "CHECK (((payload #>> '{result,status}'::text[]) = status))",
+          "CHECK (((payload ->> 'run_id'::text) = (run_id)::text))",
+          "CHECK (((payload ->> 'schema_version'::text) = '1'::text))",
+          "CHECK ((completed_at >= started_at))",
+          "CHECK ((jsonb_typeof(payload) = 'object'::text))",
+          "CHECK ((length(company_id) > 0))",
+          "CHECK ((length(event_id) > 0))",
+          "CHECK ((payload_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "CHECK ((status = ANY (ARRAY['finalized'::text, 'not_relevant'::text, 'insufficient_data'::text, 'failed'::text])))",
+          "PRIMARY KEY (run_id)"
+        ],
+        "indexes": [
+          "CREATE INDEX agent_runs_company_completed_idx ON agent_analysis.runs USING btree (company_id, completed_at DESC)",
+          "CREATE UNIQUE INDEX runs_pkey ON agent_analysis.runs USING btree (run_id)"
+        ]
+      },
+      "schema_migrations": {
+        "columns": {
+          "version": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "applied_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "CHECK ((version > 0))",
+          "PRIMARY KEY (version)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX schema_migrations_pkey ON agent_analysis.schema_migrations USING btree (version)"
+        ]
+      }
+    }
+  },
+  "app": {
+    "tables": {
+      "actions": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "user_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "action_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "comment": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX actions_pkey ON app.actions USING btree (id)"
+        ]
+      },
+      "favorites": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "user_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "saved": {
+            "type_name": "boolean",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX favorites_pkey ON app.favorites USING btree (id)"
+        ]
+      },
+      "feed_events": {
+        "columns": {
+          "id": {
+            "type_name": "uuid",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "request_id": {
+            "type_name": "uuid",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "card_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "kind": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (request_id) REFERENCES app.feed_requests(id) ON DELETE CASCADE",
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE INDEX feed_event_time ON app.feed_events USING btree (created_at)",
+          "CREATE UNIQUE INDEX feed_events_pkey ON app.feed_events USING btree (id)",
+          "CREATE UNIQUE INDEX feed_view_once ON app.feed_events USING btree (request_id, card_id, kind) WHERE (kind = ANY (ARRAY['impression'::text, 'open'::text]))"
+        ]
+      },
+      "feed_requests": {
+        "columns": {
+          "id": {
+            "type_name": "uuid",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "owner": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE INDEX feed_request_owner_time ON app.feed_requests USING btree (owner, created_at DESC)",
+          "CREATE INDEX feed_request_time ON app.feed_requests USING btree (created_at)",
+          "CREATE UNIQUE INDEX feed_requests_pkey ON app.feed_requests USING btree (id)"
+        ]
+      },
+      "feedback": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "user_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "useful": {
+            "type_name": "boolean",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "comment": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX feedback_pkey ON app.feedback USING btree (id)"
+        ]
+      },
+      "group_items": {
+        "columns": {
+          "group_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "title": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "position": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (group_id) REFERENCES app.news_groups(id) ON DELETE CASCADE",
+          "PRIMARY KEY (group_id, insight_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX group_items_pkey ON app.group_items USING btree (group_id, insight_id)"
+        ]
+      },
+      "history": {
+        "columns": {
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "title": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "position": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "opened_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (profile_id) REFERENCES app.profiles(id) ON DELETE CASCADE",
+          "PRIMARY KEY (profile_id, insight_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX history_pkey ON app.history USING btree (profile_id, insight_id)"
+        ]
+      },
+      "insight_chat_turns": {
+        "columns": {
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "direction_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "client_message_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "position": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "CHECK ((jsonb_typeof(payload) = 'object'::text))",
+          "FOREIGN KEY (profile_id) REFERENCES app.profiles(id) ON DELETE CASCADE",
+          "PRIMARY KEY (profile_id, direction_id, insight_id, client_message_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX insight_chat_turns_pkey ON app.insight_chat_turns USING btree (profile_id, direction_id, insight_id, client_message_id)"
+        ]
+      },
+      "news_groups": {
+        "columns": {
+          "id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "purpose": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "''::text"
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (profile_id) REFERENCES app.profiles(id) ON DELETE CASCADE",
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX news_groups_pkey ON app.news_groups USING btree (id)"
+        ]
+      },
+      "note_fragments": {
+        "columns": {
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "position": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "fragment": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (profile_id, insight_id) REFERENCES app.notes(profile_id, insight_id) ON DELETE CASCADE",
+          "PRIMARY KEY (profile_id, insight_id, \"position\")"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX note_fragments_pkey ON app.note_fragments USING btree (profile_id, insight_id, \"position\")"
+        ]
+      },
+      "notes": {
+        "columns": {
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "title": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "body": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "''::text"
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (profile_id) REFERENCES app.profiles(id) ON DELETE CASCADE",
+          "PRIMARY KEY (profile_id, insight_id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX notes_pkey ON app.notes USING btree (profile_id, insight_id)"
+        ]
+      },
+      "offices": {
+        "columns": {
+          "office_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "city_name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "rc_name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [],
+        "indexes": [
+          "CREATE INDEX app_offices_company ON app.offices USING btree (company_id)"
+        ]
+      },
+      "payments": {
+        "columns": {
+          "beneficiary": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payer": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "amount": {
+            "type_name": "numeric",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payment_count": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [],
+        "indexes": [
+          "CREATE INDEX app_payments_beneficiary ON app.payments USING btree (beneficiary)",
+          "CREATE INDEX app_payments_payer ON app.payments USING btree (payer)"
+        ]
+      },
+      "personal_notes": {
+        "columns": {
+          "id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "title": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "body": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "''::text"
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          }
+        },
+        "constraints": [
+          "FOREIGN KEY (profile_id) REFERENCES app.profiles(id) ON DELETE CASCADE",
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE INDEX app_personal_notes_profile ON app.personal_notes USING btree (profile_id)",
+          "CREATE UNIQUE INDEX personal_notes_pkey ON app.personal_notes USING btree (id)"
+        ]
+      },
+      "profiles": {
+        "columns": {
+          "id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_id": {
+            "type_name": "text",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "company_name": {
+            "type_name": "text",
+            "not_null": false,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "direction_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "direction_name": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "service_prompt_at": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "0"
+          },
+          "avatar_id": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "0"
+          }
+        },
+        "constraints": [
+          "CHECK (((avatar_id >= 0) AND (avatar_id <= 9)))",
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX profiles_pkey ON app.profiles USING btree (id)"
+        ]
+      },
+      "quality_daily_reports": {
+        "columns": {
+          "day": {
+            "type_name": "date",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "created_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": "now()"
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (day)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX quality_daily_reports_pkey ON app.quality_daily_reports USING btree (day)"
+        ]
+      },
+      "quality_health": {
+        "columns": {
+          "checked_at": {
+            "type_name": "timestamp with time zone",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "payload": {
+            "type_name": "jsonb",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (checked_at)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX quality_health_pkey ON app.quality_health USING btree (checked_at)"
+        ]
+      },
+      "service_ratings": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "profile_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "stars": {
+            "type_name": "integer",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX service_ratings_pkey ON app.service_ratings USING btree (id)"
+        ]
+      },
+      "usefulness": {
+        "columns": {
+          "id": {
+            "type_name": "bigint",
+            "not_null": true,
+            "identity": "a",
+            "generated": "",
+            "default": null
+          },
+          "insight_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "user_id": {
+            "type_name": "text",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          },
+          "useful": {
+            "type_name": "boolean",
+            "not_null": true,
+            "identity": "",
+            "generated": "",
+            "default": null
+          }
+        },
+        "constraints": [
+          "PRIMARY KEY (id)"
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX usefulness_pkey ON app.usefulness USING btree (id)"
+        ]
+      }
+    }
+  }
+}

@@ -63,7 +63,13 @@ def test_compose_bootstrap_dependencies_and_initializer_has_no_llm_key() -> None
     assert services["backend"]["depends_on"]["news-worker"]["condition"] == "service_healthy"
     assert services["mvp-init"]["environment"]["BANK_RAG_CORPUS"] == "alfa-layout-prose-v2"
     assert "ALFA_LLM_API_KEY" not in services["mvp-init"]["environment"]
-    assert set(services["mvp-init"]["depends_on"]) == {"postgres"}
+    assert set(services["mvp-init"]["depends_on"]) == {"postgres", "schema-migrate"}
+    assert (
+        services["mvp-init"]["depends_on"]["schema-migrate"]["condition"]
+        == "service_completed_successfully"
+    )
+    assert services["schema-migrate"]["command"] == ["python", "-m", "backend.migrations", "apply"]
+    assert "ALFA_LLM_API_KEY" not in services["schema-migrate"]["environment"]
     assert (
         services["news-worker"]["depends_on"]["mvp-init"]["condition"]
         == "service_completed_successfully"
