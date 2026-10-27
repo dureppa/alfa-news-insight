@@ -533,6 +533,12 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+Для поставки проверенного коммита подготовлен workflow **Publish verified images**:
+он требует успешный CI push в `main`, публикует два образа в GHCR и сохраняет
+манифест digest вместе с соответствующим Compose. [Выпуск](docs/development/releases.md).
+API-образ использует отдельный `backend/requirements-runtime.lock` с хешами;
+полный dev-lock сохраняется для `.venv`.
+
 Версии пяти схем БД учитываются командой `python -m backend.migrations apply`.
 В Compose она выполняется сервисом `schema-migrate` до подготовки данных.
 Состояние: `just migration-status`, применение вне Compose: `just migrate`

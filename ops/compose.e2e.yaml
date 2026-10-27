@@ -25,6 +25,8 @@ services:
 
   backend-sql:
     image: alfa-e2e-backend:${E2E_IMAGE_TAG:?Run through ops.e2e}
+    volumes:
+      - ${E2E_CATALOG_DIR:?Run through ops.e2e}:/app/backend/data/catalog:ro
     environment:
       APP_DATABASE_URL: postgresql://alfa_test:local-test-only@postgres:5432/e2e_test
       AGENT_ENABLED: "false"
@@ -34,6 +36,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # The bundled catalogue is imported before uvicorn starts listening.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/options')"]
+      start_period: 120s
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
   frontend:
     image: alfa-e2e-frontend:${E2E_IMAGE_TAG:?Run through ops.e2e}

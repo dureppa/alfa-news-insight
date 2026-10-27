@@ -1,0 +1,52 @@
+name: Publish verified images
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full main commit SHA with a successful Repository CI push run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.commit }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify commit and successful CI
+        env:
+          RELEASE_COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -c 'import os; from ops.release import checked_commit; checked_commit(os.environ["RELEASE_COMMIT"], os.environ["GITHUB_REPOSITORY"])'
+          git checkout --detach "$RELEASE_COMMIT"
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish immutable images
+        env:
+          RELEASE_COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m ops.release "$RELEASE_COMMIT"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-${{ inputs.commit }}
+          path: test-results/release/
+          if-no-files-found: error
+          retention-days: 90
