@@ -50,7 +50,13 @@ def test_fresh_database_and_repeat_have_exactly_one_history_record_per_version(m
     assert applied_versions(connection) == history
 
 
-def test_adopting_legacy_schema_preserves_profile_and_note(migration_database):
+@pytest.mark.parametrize(
+    "search_path",
+    ["public", "pdf_ingestion, public", "app, bank_rag, pdf_ingestion, public"],
+)
+def test_adopting_legacy_schema_preserves_profile_and_note(
+    migration_database: tuple[str, psycopg.Connection], search_path: str
+) -> None:
     _, connection = migration_database
     for item in migrations():
         connection.execute(item.path.read_text())
@@ -63,8 +69,11 @@ def test_adopting_legacy_schema_preserves_profile_and_note(migration_database):
         "INSERT INTO app.personal_notes(id,profile_id,title,body) "
         "VALUES ('legacy-note','legacy','Preserve','Original text')"
     )
+    connection.execute("SELECT set_config('search_path', %s, false)", (search_path,))
     assert applied_versions(connection) == {}
     apply_migrations(connection)
+    assert len(applied_versions(connection)) == 7
+    assert connection.execute("SHOW search_path").fetchone() == (search_path,)
     assert connection.execute("SELECT name,avatar_id FROM app.profiles").fetchone() == (
         "Migration fixture",
         0,
@@ -72,6 +81,48 @@ def test_adopting_legacy_schema_preserves_profile_and_note(migration_database):
     assert connection.execute("SELECT body FROM app.personal_notes").fetchone() == (
         "Original text",
     )
+
+
+def test_contract_rejects_foreign_key_to_same_named_table_in_another_schema(
+    migration_database: tuple[str, psycopg.Connection],
+) -> None:
+    _, connection = migration_database
+    for item in migrations():
+        connection.execute(item.path.read_text())
+    connection.execute("CREATE TABLE public.publications(id bigint PRIMARY KEY)")
+    connection.execute("ALTER TABLE bank_rag.sources DROP CONSTRAINT sources_publication_id_fkey")
+    connection.execute(
+        "ALTER TABLE bank_rag.sources ADD FOREIGN KEY (publication_id) "
+        "REFERENCES public.publications(id)"
+    )
+    connection.execute("SET search_path TO public, pdf_ingestion")
+    with pytest.raises(MigrationError, match=r"Несовместимые ограничения.*bank_rag\.sources"):
+        apply_migrations(connection)
+    assert applied_versions(connection) == {}
+    assert connection.execute("SHOW search_path").fetchone() == ("public, pdf_ingestion",)
+
+
+def test_status_accepts_applied_schema_with_custom_search_path(
+    migration_database: tuple[str, psycopg.Connection],
+) -> None:
+    dsn, connection = migration_database
+    apply_migrations(connection)
+    connection.execute(
+        sql.SQL("ALTER DATABASE {} SET search_path TO pdf_ingestion, public").format(
+            sql.Identifier(connection.info.dbname)
+        )
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "backend.migrations", "status"],
+        env={**os.environ, "APP_DATABASE_URL": dsn},
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=Path(__file__).resolve().parents[2],
+    )
+    report = json.loads(result.stdout)
+    assert len(report["migrations"]) == 7
+    assert all(item["applied"] for item in report["migrations"])
 
 
 def test_incompatible_legacy_column_does_not_record_a_successful_migration(migration_database):

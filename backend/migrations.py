@@ -67,6 +67,14 @@ def migrations() -> tuple[Migration, ...]:
 
 
 def read_contract(connection: psycopg.Connection, schema: str) -> SchemaContract:
+    # PostgreSQL omits visible schema names when rendering constraints and defaults.
+    # A rolled-back savepoint restores the caller's path, including on query errors.
+    with connection.transaction(force_rollback=True):
+        connection.execute("SET LOCAL search_path TO pg_catalog, public")
+        return _read_contract(connection, schema)
+
+
+def _read_contract(connection: psycopg.Connection, schema: str) -> SchemaContract:
     rows = connection.execute(
         "SELECT c.relname, a.attname, format_type(a.atttypid,a.atttypmod), "
         "a.attnotnull, a.attidentity, a.attgenerated, pg_get_expr(d.adbin,d.adrelid) "
