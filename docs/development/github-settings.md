@@ -23,3 +23,8 @@ gh api repos/dureppa/alfa-news-insight/branches/main/protection \
 `actions: read` и `packages: write` только для release job. CD имеет чтение Actions
 и использует environment `demo`; его серверные секреты настраиваются вне Git.
 Доступность environments и дополнительных правил одобрения зависит от тарифа.
+
+Environment `demo` создан с `deployment_branch_policy.protected_branches=true`:
+допускаются только защищённые ветки. Серверные secrets и `DEPLOY_PATH` ещё не заданы.
+Правила required reviewers для environments недоступны на текущем тарифе приватного
+репозитория; обязательная защита main и CI при этом включены.

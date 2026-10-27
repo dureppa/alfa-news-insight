@@ -57,6 +57,7 @@
 - [Настройки GitHub](development/github-settings.md) — обязательный CI и автономные слияния через PR.
 - [Выпуск образов](development/releases.md) — закреплённые зависимости, CI и GHCR по SHA/digest.
 - [План улучшений репозитория](development/repository-roadmap.md) — одобренные этапы, статусы и ограничения.
+- [Итоги улучшений репозитория](development/completion-report.md) — PR, успешная публикация и граница серверного CD.
 - [Архитектурные решения](decisions/README.md) — причины инфраструктурных решений.
 
 - [Проект фонового обновления](backend/background-pipeline.md) — предложение от 23 октября;
