@@ -12,6 +12,7 @@ pdf_ingestion/data
 recommendations/data
 agent/data
 backups
+.deploy
 .test-env
 test-results
 frontend/playwright-report

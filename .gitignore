@@ -21,6 +21,7 @@ recommendations/data/
 .ruff_cache/
 agent/data/
 backups/
+.deploy/
 .test-env/
 test-results/
 frontend/playwright-report/

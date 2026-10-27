@@ -1,0 +1,48 @@
+name: Deploy verified release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_run_id:
+        description: Successful Publish verified images run ID
+        required: true
+        type: string
+      mode:
+        description: Deploy or roll back to a release with the same schema fingerprint
+        required: true
+        default: deploy
+        type: choice
+        options: [deploy, rollback]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deployment-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: demo
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Deploy selected release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+          DEPLOY_MODE: ${{ inputs.mode }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          args=("$RELEASE_RUN_ID")
+          if [[ "$DEPLOY_MODE" == rollback ]]; then args+=(--rollback); fi
+          python3 -m ops.deploy "${args[@]}"
