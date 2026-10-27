@@ -39,6 +39,8 @@ export function CardMarks({
   } = useMarks();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const saved = favorites.has(insightId);
   const vote = usefulness.get(insightId);
   const meta = fields ? cardFieldsForView(fields, "feed") : [];
@@ -72,28 +74,36 @@ export function CardMarks({
   }
 
   async function onShare() {
+    if (sharing) return;
+    setSharing(true);
     setError(null);
     setCopied(false);
-    let url: string;
+    setShareUrl(null);
     try {
-      url = new URL(await fetchSharePath(insightId), window.location.origin).href;
+      const url = new URL(await fetchSharePath(insightId), window.location.origin).href;
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ url });
+          return;
+        } catch (reason: unknown) {
+          if (reason instanceof DOMException && reason.name === "AbortError") return;
+        }
+      }
+      await copyLink(url);
     } catch (reason: unknown) {
       setError(reason instanceof ApiError ? reason.message : copy.cardShareFailed);
-      return;
+    } finally {
+      setSharing(false);
     }
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ url });
-        return;
-      } catch (reason: unknown) {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
-      }
-    }
+  }
+
+  async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      setShareUrl(null);
     } catch {
-      setError(copy.cardShareFailed);
+      setShareUrl(url);
     }
   }
 
@@ -148,7 +158,12 @@ export function CardMarks({
             <HeartIcon marked />
           </IconButton>
         ) : null}
-        <IconButton label={copy.cardShare} tip={copy.cardShare} onClick={() => void onShare()}>
+        <IconButton
+          label={copy.cardShare}
+          tip={copy.cardShare}
+          locked={sharing}
+          onClick={() => void onShare()}
+        >
           <ShareIcon />
         </IconButton>
         {copied ? <p className="hint">{copy.cardShareDone}</p> : null}
@@ -158,6 +173,27 @@ export function CardMarks({
           </p>
         ) : null}
       </div>
+      {shareUrl ? (
+        <div className="card-share-link">
+          <label>
+            {copy.cardShareLink}
+            <input
+              type="text"
+              value={shareUrl}
+              readOnly
+              autoFocus
+              onFocus={(event) => event.currentTarget.select()}
+              onClick={(event) => event.currentTarget.select()}
+            />
+          </label>
+          <p className="hint" role="status">
+            {copy.cardShareManual}
+          </p>
+          <button className="ghost" type="button" onClick={() => void copyLink(shareUrl)}>
+            {copy.cardShareCopy}
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }
