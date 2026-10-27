@@ -4,6 +4,8 @@ import { ApiError, fetchInsights, type FeedMode } from "../api";
 import { useMarks } from "../marks";
 import { useProfile } from "../profile";
 import { copy } from "../copy";
+import { GuidedTour } from "../components/GuidedTour";
+import { feedGuideSteps } from "../newsGuide";
 import { CatSpinner } from "../components/CatSpinner";
 import { FeedCard } from "../components/FeedCard";
 import { FeedSwitch } from "../components/FeedSwitch";
@@ -208,6 +210,13 @@ export function HomePage() {
         <div className="home-intro">
           <p className="eyebrow">{copy.homeEyebrow}</p>
           <h1>{copy.homeTitle}</h1>
+          <GuidedTour
+            key={profile?.id ?? "feed"}
+            scope="feed"
+            ready={Boolean(ready) && marksReady}
+            steps={feedGuideSteps}
+            autoStart
+          />
           <p className="lede">
             {feed === "latest" ? copy.homeLatestLede : copy.homeLede(directionName)}
           </p>

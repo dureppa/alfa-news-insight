@@ -8,6 +8,8 @@ import { CardContent } from "../components/CardContent";
 import { CardMarks } from "../components/CardMarks";
 import { InsightContents } from "../components/InsightContents";
 import { InsightChat } from "../components/InsightChat";
+import { GuidedTour } from "../components/GuidedTour";
+import { insightGuideSteps } from "../newsGuide";
 import { CatSpinner } from "../components/CatSpinner";
 import { EvidenceLine } from "../components/EvidenceLine";
 import { FollowUps } from "../components/FollowUps";
@@ -138,6 +140,12 @@ export function InsightPage() {
         <BackLink className="insight-back" to={backToNotes ? "/notes" : "/home"}>
           {backToNotes ? copy.backToNotes : copy.backToCards}
         </BackLink>
+        <GuidedTour
+          key={profile?.id ?? "insight"}
+          scope="insight"
+          ready={current?.status === "ready" || current?.status === "unavailable"}
+          steps={insightGuideSteps}
+        />
         {current?.status === "error" ? (
           <RetryNotice message={current.message} onRetry={retry} />
         ) : null}
