@@ -39,18 +39,28 @@ def validate_run(run_id: str, repository: str) -> None:
     run = api_json(f"repos/{repository}/actions/runs/{run_id}")
     if (
         run.get("path") != ".github/workflows/release.yml"
-        or run.get("event") != "workflow_dispatch"
+        or run.get("event") not in {"workflow_dispatch", "workflow_run"}
+        or run.get("head_branch") != "main"
         or run.get("conclusion") != "success"
     ):
         raise ValueError("Select a successful Publish verified images workflow run.")
+
+
+def is_current_main(commit: str, repository: str) -> bool:
+    reference = api_json(f"repos/{repository}/git/ref/heads/main")
+    target = reference.get("object")
+    return isinstance(target, dict) and target.get("sha") == commit
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id")
     parser.add_argument("--rollback", action="store_true")
+    parser.add_argument("--require-current-main", action="store_true")
     args = parser.parse_args()
     try:
+        if args.rollback and args.require_current_main:
+            raise ValueError("Automatic delivery cannot request rollback.")
         host, user, root, key, hosts = configuration(dict(os.environ))
         repository = os.environ.get("GITHUB_REPOSITORY", "dureppa/alfa-news-insight")
         validate_run(args.run_id, repository)
@@ -82,6 +92,9 @@ def main() -> int:
             bundle = manifests[0].parent
             release = read_release(manifests[0], repository)
             checked_commit(release["commit"], repository)
+            if args.require_current_main and not is_current_main(release["commit"], repository):
+                print("Automatic deployment skipped: a newer main commit exists.")
+                return 0
             # Include only known bundle files; do not upload .env, keys, or arbitrary artifacts.
             transfer = directory / "transfer"
             transfer.mkdir()
@@ -136,6 +149,9 @@ def main() -> int:
             ]
             if args.rollback:
                 invocation.append("--rollback")
+            if args.require_current_main and not is_current_main(release["commit"], repository):
+                print("Automatic deployment skipped: main changed before server execution.")
+                return 0
             subprocess.run(
                 [
                     "ssh",

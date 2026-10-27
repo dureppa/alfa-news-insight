@@ -533,6 +533,11 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+После успешного CI push в `main` образы публикуются автоматически. Для установки
+этого выпуска на сервер задайте repository variable `AUTO_DEPLOY_ENABLED=true`
+после настройки доступа и первого ручного прогона. [Подготовка существующего сервера](docs/development/automatic-delivery.md).
+Ручной выпуск, деплой и совместимый rollback остаются доступны.
+
 Workflow **Deploy verified release** развёртывает выбранный выпуск после backup,
 миграций и проверок готовности. Возврат образов требует совпадения отпечатка схемы.
 Для реального запуска нужны сервер и настроенные `DEPLOY_*` secrets/variable;

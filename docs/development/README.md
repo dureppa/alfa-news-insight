@@ -4,6 +4,7 @@
 - [План улучшений репозитория](repository-roadmap.md) — этапы и критерии готовности.
 - [Итоги и проверка](completion-report.md) — слитые PR, публикация образов и условия реального CD.
 - [Выпуск образов](releases.md) — проверенный main SHA, GHCR и runtime lock.
+- [Включение автодеплоя](automatic-delivery.md) — существующий сервер и автоматическая цепочка main.
 - [Настройки GitHub](github-settings.md) — обязательный CI и правила слияния.
 - [Архитектурные решения](../decisions/README.md).
 - [Проверки](../e2e.md), [ручной сценарий](../verification.md).
