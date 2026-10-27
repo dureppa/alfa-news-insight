@@ -533,6 +533,11 @@ docker compose exec -T news-worker python -m recommendations.monitoring daily \
 
 ## Проверки и ограничения прототипа
 
+Workflow **Deploy verified release** развёртывает выбранный выпуск после backup,
+миграций и проверок готовности. Возврат образов требует совпадения отпечатка схемы.
+Для реального запуска нужны сервер и настроенные `DEPLOY_*` secrets/variable;
+[инструкция](docs/backend/deployment.md) отделяет эти условия от готовности кода.
+
 Для поставки проверенного коммита подготовлен workflow **Publish verified images**:
 он требует успешный CI push в `main`, публикует два образа в GHCR и сохраняет
 манифест digest вместе с соответствующим Compose. [Выпуск](docs/development/releases.md).
