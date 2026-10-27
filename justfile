@@ -12,7 +12,7 @@
 default: project-check
 
 # Линтеры и типы Python и TypeScript, тесты API, тесты страниц и сборка фронтенда
-project-check: lint typecheck test-backend test-agent test-recommendations test-frontend test-pdf build
+project-check: lint typecheck test-backend test-agent test-recommendations test-frontend test-pdf build test-e2e
 
 # То же, что project-check
 check: project-check
@@ -84,3 +84,7 @@ test-pdf:
 # Сборка страниц: проверка типов и production-бандл
 build:
     cd frontend && npm run build
+
+# Настоящий Chromium → nginx → API; отдельный сценарий сохраняет данные в PostgreSQL.
+test-e2e:
+    .venv/bin/python -m ops.e2e

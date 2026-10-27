@@ -2,3 +2,5 @@ node_modules
 dist
 .vite
 __pycache__
+playwright-report
+test-results

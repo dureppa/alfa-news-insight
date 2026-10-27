@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_USER: alfa_test
+      POSTGRES_PASSWORD: local-test-only
+      POSTGRES_DB: e2e_test
+      POSTGRES_INITDB_ARGS: --locale=C.utf8 --encoding=UTF8
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alfa_test -d e2e_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  backend:
+    image: alfa-e2e-backend:${E2E_IMAGE_TAG:?Run through ops.e2e}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      AGENT_ENABLED: "false"
+      ALFA_LLM_API_KEY: ""
+      NEWS_FEED_MODE: events
+      APP_SESSION_SECRET: e2e-memory-session-secret-not-for-deployment
+
+  backend-sql:
+    image: alfa-e2e-backend:${E2E_IMAGE_TAG:?Run through ops.e2e}
+    environment:
+      APP_DATABASE_URL: postgresql://alfa_test:local-test-only@postgres:5432/e2e_test
+      AGENT_ENABLED: "false"
+      ALFA_LLM_API_KEY: ""
+      NEWS_FEED_MODE: events
+      APP_SESSION_SECRET: e2e-postgres-session-secret-not-for-deployment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: alfa-e2e-frontend:${E2E_IMAGE_TAG:?Run through ops.e2e}
+    build:
+      context: ../frontend
+    ports:
+      - "127.0.0.1::80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend-sql:
+    image: alfa-e2e-frontend:${E2E_IMAGE_TAG:?Run through ops.e2e}
+    volumes:
+      - ./e2e-sql.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1::80"
+    depends_on:
+      backend-sql:
+        condition: service_healthy
