@@ -553,6 +553,8 @@ API-образ использует отдельный `backend/requirements-run
 В Compose она выполняется сервисом `schema-migrate` до подготовки данных.
 Состояние: `just migration-status`, применение вне Compose: `just migrate`
 с явно заданным `APP_DATABASE_URL`. [Переход существующей БД](docs/backend/migrations.md).
+Проверка схемы не зависит от `search_path` пользователя PostgreSQL, в том числе
+от одноимённой схемы роли `pdf_ingestion`.
 
 GitHub Actions запускает проверки PR и `main`: итоговый статус `repository-check`
 объединяет документацию, полный `project-check` с PostgreSQL и сборку двух образов.
