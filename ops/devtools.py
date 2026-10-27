@@ -66,6 +66,7 @@ def setup() -> None:
         run([sys.executable, "-m", "venv", ".venv"])
     run([str(python), "-m", "pip", "install", "-r", "backend/requirements.lock"])
     run(["npm", "--prefix", "frontend", "ci"])
+    run(["npm", "--prefix", "frontend", "exec", "--", "playwright", "install", "chromium"])
     run(["uv", "sync", "--frozen", "--project", "pdf_ingestion"])
     print("Зависимости установлены. Диагностика: just doctor; проверки: just project-check.")
 
