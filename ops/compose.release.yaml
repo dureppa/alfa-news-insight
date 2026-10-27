@@ -1,0 +1,18 @@
+# Use with matching compose.yaml, --project-directory <existing checkout>, --no-build.
+services:
+  backend:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  schema-migrate:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  mvp-init:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  news-worker:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  frontend:
+    image: ${RELEASE_FRONTEND_IMAGE:?Select a verified release manifest}
+  catalog-import:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  news-import:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}
+  agent-review:
+    image: ${RELEASE_BACKEND_IMAGE:?Select a verified release manifest}

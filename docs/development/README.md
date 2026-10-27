@@ -2,6 +2,7 @@
 
 - [Участие в разработке](../../CONTRIBUTING.md) — ветки, PR и границы компонентов.
 - [План улучшений репозитория](repository-roadmap.md) — этапы и критерии готовности.
+- [Выпуск образов](releases.md) — проверенный main SHA, GHCR и runtime lock.
 - [Архитектурные решения](../decisions/README.md).
 - [Проверки](../e2e.md), [ручной сценарий](../verification.md).
 
