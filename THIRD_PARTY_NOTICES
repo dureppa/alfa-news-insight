@@ -194,6 +194,16 @@ OCR/layout-результаты четырёх PDF, предоставленны
 Исходный промпт и использование: [docs/frontend/welcome-assets.md](docs/frontend/welcome-assets.md).
 Иконки и элементы интерфейса сохраняют перечисленные выше источники.
 
+## Браузерные проверки
+
+- `@playwright/test`, `playwright`, `playwright-core` 1.64.1 — Apache-2.0,
+  https://github.com/microsoft/playwright . Используются только при разработке и в CI.
+- `@types/node` — MIT, https://github.com/DefinitelyTyped/DefinitelyTyped .
+  Точная версия закреплена в frontend/package-lock.json.
+- Chromium и FFmpeg устанавливаются Playwright в локальный кеш проверок;
+  в образы приложения и Git не включаются. Их лицензии и notices поставляются
+  вместе с загружаемыми браузерными сборками.
+
 ## Фотографии участников
 
 `frontend/src/assets/team/*.png` — пять фотографий, предоставленных пользователем

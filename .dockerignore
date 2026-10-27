@@ -14,6 +14,7 @@ agent/data
 backups
 .test-env
 test-results
+frontend/playwright-report
 backend/tests
 *.md
 .env

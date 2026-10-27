@@ -14,7 +14,8 @@ just project-check
 ```
 
 Нужны корневое `.venv` с `backend/requirements.lock`, Node.js 22, зависимости
-`frontend` через `npm ci`, программа `just` и `uv` для окружения PDF.
+`frontend` через `npm ci`, программа `just`, `uv` для окружения PDF,
+Docker Compose v2 и Chromium (`npx playwright install chromium` из `frontend/`).
 Команда прекращает работу на первом неуспешном рецепте.
 
 GitHub Actions (`.github/workflows/ci.yml`) запускает `just project-check-sql`
@@ -35,6 +36,7 @@ PDF unittest. CI отклоняет неожиданные пропуски в P
 | `test-frontend` | Vitest / Testing Library в `frontend/tests` с подменой `fetch` |
 | `test-pdf` | `uv run --frozen --project pdf_ingestion python -m unittest discover -s pdf_ingestion/tests -v` |
 | `build` | Проверка типов и production-сборка Vite |
+| `test-e2e` | Chromium → nginx → API, отдельно память и PostgreSQL |
 
 Рецепты можно выполнять отдельно через `just ИМЯ` для диагностики.
 Новые наборы тестов, которые pytest/vitest не обнаружат сами, добавляются
@@ -101,9 +103,16 @@ PDF unittest. CI отклоняет неожиданные пропуски в P
 
 ## Граница E2E
 
-Отдельного автоматического браузерного прогона Playwright/Cypress в проекте нет.
-Vitest не проверяет реальную связку nginx → FastAPI → PostgreSQL → LLM,
-раскладку в браузере или доступность внешних источников. HTTP-тесты с MockTransport
+Playwright в `frontend/tests/e2e` проверяет профиль, открытие разбора/источника,
+избранное, автосохранение/восстановление заметки, ошибку сохранения с повтором,
+редактирование группы с сохранением новости и заметку через PostgreSQL.
+`just test-e2e` запускает production-бандл за nginx и настоящие FastAPI; сценарий
+PostgreSQL использует отдельный API с реальным хранилищем. Пять контейнеров из
+`ops/compose.e2e.yaml` удаляются после прогона. JUnit, HTML и логи сохраняются
+в `test-results/`; trace и скриншоты — при ошибках. Chromium один, workers=1.
+
+Этот прогон не вызывает живую LLM, внешние новости или OCR и не оценивает качество
+генерации. Vitest остаётся проверкой DOM с подменой fetch. HTTP-тесты с MockTransport
 проверяют доставку и ошибки, но не экономическое качество генерации.
 Ручной сквозной путь описан в [verification.md](verification.md).
 

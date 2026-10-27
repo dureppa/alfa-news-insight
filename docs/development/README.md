@@ -7,7 +7,7 @@
 
 ## Подготовка текущего окружения
 
-Нужны Python 3.12.7, Node.js 22, `just`, `uv`; для полного приложения — Docker Compose v2.
+Нужны Python 3.12.7, Node.js 22, `just`, `uv`, Docker Compose v2 и Chromium Playwright.
 Из корня отдельного worktree:
 
 ```bash
@@ -15,13 +15,16 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.lock
 cd frontend
 npm ci
+npx playwright install chromium
 cd ..
 uv sync --frozen --project pdf_ingestion
 just project-check
 ```
 
 Те же действия автоматизированы: `just setup`. Команда использует Python 3.12,
-устанавливает корневой lock через pip, frontend через `npm ci`, PDF через `uv sync --frozen`.
+устанавливает корневой lock через pip, frontend через `npm ci`, Chromium Playwright,
+PDF через `uv sync --frozen`. Для Linux дополнительно нужны системные библиотеки:
+из `frontend/` выполните `npx playwright install --with-deps chromium`.
 `just doctor` проверяет инструменты, зависимости и доступность Docker. Локальный Node
 может быть новее 22; в CI и Docker используется 22. `just dev` запускает API и Vite,
 Ctrl-C завершает оба процесса. Эти команды не загружают рабочий `.env`.
@@ -49,6 +52,15 @@ set +a
 `project-check-sql` исключает из дочернего окружения рабочие `APP_DATABASE_URL`,
 `RECOMMENDATIONS_DATABASE_URL` и ключ LLM. Базы остаются после прогона для диагностики;
 `test-db-down` удаляет только контейнеры и volumes тестового проекта этого worktree.
+
+## Браузерные сценарии
+
+`just test-e2e` собирает два образа и запускает `ops/compose.e2e.yaml` в отдельном
+проекте этого worktree. Проверяется production-бандл за nginx, два настоящих API
+(память и PostgreSQL) и Chromium. Порты только loopback, БД одноразовая, внешние
+сборщики и LLM отключены. Используются существующие демо-карточки и вложенный каталог.
+После прогона контейнеры и volumes удаляются; логи, JUnit, HTML, trace и скриншоты
+ошибок остаются в `test-results/`. Команда включена в `just project-check`.
 
 Не передавайте рабочий `APP_DATABASE_URL` тестам. SQL-наборы используют отдельные
 `*_TEST_DATABASE_URL`; текущие условия пропуска описаны в [проверках](../e2e.md).
