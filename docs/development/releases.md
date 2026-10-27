@@ -2,7 +2,9 @@
 
 После выпуска можно выбрать его run ID в [управляемом развёртывании](../backend/deployment.md).
 
-Workflow **Publish verified images** запускается вручную с полным SHA коммита `main`.
+Workflow **Publish verified images** автоматически запускается после успешного
+Repository CI для push текущего `main`; устаревший CI, PR и fork пропускаются.
+Он также запускается вручную с полным SHA коммита `main`.
 Runner проверяет принадлежность истории `origin/main` и успешный **Repository CI**
 именно для push этого SHA в main. Успешный PR-прогон сам по себе недостаточен.
 

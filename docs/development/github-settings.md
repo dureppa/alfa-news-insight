@@ -25,6 +25,9 @@ gh api repos/dureppa/alfa-news-insight/branches/main/protection \
 Доступность environments и дополнительных правил одобрения зависит от тарифа.
 
 Environment `demo` создан с `deployment_branch_policy.protected_branches=true`:
-допускаются только защищённые ветки. Серверные secrets и `DEPLOY_PATH` ещё не заданы.
+допускаются только защищённые ветки. Для целевого сервера заданы `DEPLOY_HOST`,
+`DEPLOY_USER`, `DEPLOY_KNOWN_HOSTS` и `DEPLOY_PATH`; приватный `DEPLOY_SSH_KEY`
+добавляется владельцем. Repository variable `AUTO_DEPLOY_ENABLED=true` включает
+автоматический серверный этап после успешного CI и выпуска.
 Правила required reviewers для environments недоступны на текущем тарифе приватного
 репозитория; обязательная защита main и CI при этом включены.

@@ -1,5 +1,9 @@
 # Управляемое развёртывание
 
+После автоматического успешного выпуска текущего `main` серверный этап запускается,
+если repository variable `AUTO_DEPLOY_ENABLED=true`. [Однократная настройка](../development/automatic-delivery.md).
+Пока переключатель не включён, доступны ручной запуск и rollback.
+
 Workflow **Deploy verified release** принимает ID успешного запуска **Publish verified images**
 и режим `deploy` / `rollback`. Он проверяет источник артефакта, манифест digest и
 успешный CI выбранного main SHA, затем передаёт только Compose, release.json и

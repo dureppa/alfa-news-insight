@@ -1,6 +1,10 @@
 name: Deploy verified release
 
 on:
+  workflow_run:
+    workflows: [Publish verified images]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_run_id:
@@ -23,7 +27,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  select:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.AUTO_DEPLOY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'workflow_run')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.selection.outputs.enabled }}
+      run_id: ${{ steps.selection.outputs.run_id }}
+      mode: ${{ steps.selection.outputs.mode }}
+      automatic: ${{ steps.selection.outputs.automatic }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - id: selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_DEPLOY_ENABLED: ${{ vars.AUTO_DEPLOY_ENABLED }}
+        run: python3 -m ops.delivery deploy
+
   deploy:
+    needs: select
+    if: needs.select.outputs.enabled == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: demo
@@ -35,8 +63,9 @@ jobs:
       - name: Deploy selected release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
-          DEPLOY_MODE: ${{ inputs.mode }}
+          RELEASE_RUN_ID: ${{ needs.select.outputs.run_id }}
+          DEPLOY_MODE: ${{ needs.select.outputs.mode }}
+          AUTOMATIC_DELIVERY: ${{ needs.select.outputs.automatic }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -45,4 +74,5 @@ jobs:
         run: |
           args=("$RELEASE_RUN_ID")
           if [[ "$DEPLOY_MODE" == rollback ]]; then args+=(--rollback); fi
+          if [[ "$AUTOMATIC_DELIVERY" == true ]]; then args+=(--require-current-main); fi
           python3 -m ops.deploy "${args[@]}"
