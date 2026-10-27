@@ -267,6 +267,9 @@ export const copy = {
   cardShare: "Поделиться",
   cardShareDone: "Ссылка скопирована",
   cardShareFailed: "Не удалось поделиться.",
+  cardShareLink: "Ссылка на новость",
+  cardShareCopy: "Скопировать ссылку",
+  cardShareManual: "Скопируйте выделенную ссылку и отправьте её получателю.",
   cardUseful: "Полезно",
   cardNotUseful: "Бесполезно",
   cardUsefulThanks: "Как хорошо, что вам понравилось.",
@@ -317,6 +320,7 @@ export const copy = {
   groupSave: "Сохранить изменения",
   groupUpdateFailed: "Не удалось сохранить изменения группы.",
   groupCreateFailed: "Не удалось создать группу.",
+  groupCreated: (name: string) => `Группа «${name}» создана.`,
   groupCreatedWithoutNews:
     "Группа создана, но новость не добавилась. Выберите её в списке групп, чтобы повторить добавление.",
   groupOpen: "Перейти к группе",

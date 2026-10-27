@@ -6,6 +6,7 @@ import { FeedCard } from "../components/FeedCard";
 import { GroupCreateDialog } from "../components/GroupCreateDialog";
 import { InsightChat, useInsightChat } from "../components/InsightChat";
 import { RetryNotice } from "../components/RetryNotice";
+import { showSideNotice } from "../components/SideNotice";
 import { copy } from "../copy";
 import { groupFormFields } from "../protocol";
 import { useProfile } from "../profile";
@@ -98,7 +99,10 @@ export function GroupsPage() {
           ? (current ?? []).map((item) => (item.id === group.id ? group : item))
           : [...(current ?? []), group],
       );
-      if (!editing) setCreatedGroupId(group.id);
+      if (!editing) {
+        setCreatedGroupId(group.id);
+        showSideNotice(copy.groupCreated(group.name));
+      }
       setName("");
       setPurpose("");
       setCreating(false);
