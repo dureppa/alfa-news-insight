@@ -8,7 +8,6 @@ import { useInsightChat } from "./InsightChat";
 type SelectionAsk = {
   text: string;
   left: number;
-  top: number;
   bottom: number;
   sectionId?: string;
 };
@@ -19,14 +18,19 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
   const { askFragment } = useInsightChat();
   const [notice, setNotice] = useState<string | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const placementScroll = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const popup = popupRef.current;
     if (!popup || !selection) return;
-    const { width, height } = popup.getBoundingClientRect();
-    const top = selection.top - height - 10;
-    popup.style.left = `${clamp(selection.left, 8, Math.max(8, window.innerWidth - width - 8))}px`;
-    popup.style.top = `${top >= 8 ? top : selection.bottom + 10}px`;
+    const { width } = popup.getBoundingClientRect();
+    popup.style.left = `${window.scrollX + clamp(selection.left - window.scrollX, 8, Math.max(8, window.innerWidth - width - 8))}px`;
+    const rect = popup.getBoundingClientRect();
+    if (rect.bottom > window.innerHeight - 8 && typeof popup.scrollIntoView === "function") {
+      const previousScroll = window.scrollY;
+      popup.scrollIntoView({ block: "nearest", behavior: "instant" });
+      if (window.scrollY !== previousScroll) placementScroll.current = window.scrollY;
+    }
   }, [selection]);
 
   useEffect(() => {
@@ -37,7 +41,14 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
     }
 
     document.addEventListener("mouseup", onMouseUp);
-    const hide = () => setSelection(null);
+    function hide(event: Event) {
+      if (event.type === "scroll" && placementScroll.current === window.scrollY) {
+        placementScroll.current = null;
+        return;
+      }
+      placementScroll.current = null;
+      setSelection(null);
+    }
     window.addEventListener("scroll", hide, true);
     window.addEventListener("resize", hide);
     return () => {
@@ -77,16 +88,19 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
             <div
               className="fragment-ask"
               ref={popupRef}
-              style={{ left: selection.left, top: selection.top }}
+              style={{
+                left: selection.left,
+                top: selection.bottom + 10,
+              }}
               onMouseDown={(event) => event.preventDefault()}
             >
               <button
-                className="fragment-ask-action"
+                className="fragment-ask-dismiss"
                 type="button"
-                onClick={() => void keep(selection.text)}
+                aria-label={copy.notesClose}
+                onClick={dismiss}
               >
-                <BookmarkIcon />
-                {copy.addNote}
+                <DismissIcon />
               </button>
               <button
                 className="fragment-ask-action"
@@ -97,12 +111,12 @@ export function FragmentAsk({ insightId, children }: { insightId: string; childr
                 {copy.askAgent}
               </button>
               <button
-                className="fragment-ask-dismiss"
+                className="fragment-ask-action"
                 type="button"
-                aria-label={copy.notesClose}
-                onClick={dismiss}
+                onClick={() => void keep(selection.text)}
               >
-                <DismissIcon />
+                <BookmarkIcon />
+                {copy.addNote}
               </button>
             </div>,
             document.body,
@@ -132,9 +146,8 @@ function readAgentSelection(): SelectionAsk | null {
   return {
     text,
     sectionId: body.closest("article[id]")?.id,
-    left: clamp(rect.left, 8, Math.max(8, window.innerWidth - 248)),
-    top: rect.top,
-    bottom: rect.bottom,
+    left: rect.left + window.scrollX,
+    bottom: rect.bottom + window.scrollY,
   };
 }
 

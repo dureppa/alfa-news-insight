@@ -209,7 +209,7 @@ it("reports a failed company search and can search again", async () => {
   expect(await screen.findByRole("option", { name: "U_1 · Рестораны" })).toBeInTheDocument();
 });
 
-it.each([350, 15])("positions selection actions outside text at top %s", async (top) => {
+it.each([350, 15])("positions selection actions below text at top %s", async (top) => {
   installFetch((path) => (route(path) === "/api/insights/rate" ? json(detail) : json({}, 404)));
   renderAt("/insights/rate");
   const paragraph = await screen.findByText("Регулятор повысил ставку.");
@@ -228,7 +228,12 @@ it.each([350, 15])("positions selection actions outside text at top %s", async (
       ".fragment-ask",
     ) as HTMLElement;
     const popupTop = Number.parseFloat(popup.style.top);
-    expect(popupTop + 130 <= top - 10 || popupTop >= top + 70).toBe(true);
+    expect(popupTop).toBe(top + 70 + window.scrollY);
+    expect(
+      within(popup)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual([copy.notesClose, copy.askAgent, copy.addNote]);
     fireEvent.scroll(window);
     expect(screen.queryByRole("button", { name: copy.askAgent })).not.toBeInTheDocument();
   } finally {
@@ -446,6 +451,94 @@ describe("pages", () => {
       ),
     );
     expect(await screen.findByText("Ссылка скопирована")).toBeInTheDocument();
+  });
+
+  it.each(["unavailable", "denied"])(
+    "offers a selected link when clipboard access is %s and native sharing fails",
+    async (mode) => {
+      const actor = userEvent.setup();
+      const writeText = vi.fn().mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+      const share = vi.fn().mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+      vi.stubGlobal(
+        "navigator",
+        Object.create(navigator, {
+          share: { value: share },
+          clipboard: { value: mode === "unavailable" ? undefined : { writeText } },
+        }),
+      );
+      installFetch((path) => {
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        if (route(path) === "/api/insights/rate/share")
+          return json({ path: "/insights/news%3Apublic?shared=1" });
+        return json({}, 404);
+      });
+      renderAt("/home");
+      await actor.click(await screen.findByRole("button", { name: copy.cardShare }));
+      const link = await screen.findByRole("textbox", { name: copy.cardShareLink });
+      const url = `${window.location.origin}/insights/news%3Apublic?shared=1`;
+      expect(link).toHaveValue(url);
+      expect(link).toHaveFocus();
+      expect((link as HTMLInputElement).selectionStart).toBe(0);
+      expect((link as HTMLInputElement).selectionEnd).toBe(url.length);
+      expect(screen.getByText(copy.cardShareManual)).toBeInTheDocument();
+      expect(screen.queryByText(copy.cardShareFailed)).not.toBeInTheDocument();
+      expect(share).toHaveBeenCalledWith({ url });
+      if (mode === "denied") {
+        writeText.mockResolvedValue(undefined);
+        await actor.click(screen.getByRole("button", { name: copy.cardShareCopy }));
+        expect(await screen.findByText(copy.cardShareDone)).toBeInTheDocument();
+        expect(screen.queryByRole("textbox", { name: copy.cardShareLink })).not.toBeInTheDocument();
+      }
+    },
+  );
+
+  it.each(["success", "cancel"])(
+    "handles native sharing %s without clipboard errors",
+    async (outcome) => {
+      const actor = userEvent.setup();
+      const share =
+        outcome === "success"
+          ? vi.fn().mockResolvedValue(undefined)
+          : vi.fn().mockRejectedValue(new DOMException("Cancelled", "AbortError"));
+      const writeText = vi.fn();
+      vi.stubGlobal(
+        "navigator",
+        Object.create(navigator, {
+          share: { value: share },
+          clipboard: { value: { writeText } },
+        }),
+      );
+      installFetch((path) => {
+        if (route(path) === "/api/insights") return json(feedPage(feed));
+        if (route(path) === "/api/insights/rate/share")
+          return json({ path: "/insights/rate?shared=1" });
+        return json({}, 404);
+      });
+      renderAt("/home");
+      const button = await screen.findByRole("button", { name: copy.cardShare });
+      await actor.click(button);
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(share).toHaveBeenCalledWith({
+        url: `${window.location.origin}/insights/rate?shared=1`,
+      });
+      expect(writeText).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox", { name: copy.cardShareLink })).not.toBeInTheDocument();
+      expect(screen.queryByText(copy.cardShareFailed)).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows the API error when the share source is unavailable", async () => {
+    installFetch((path) => {
+      if (route(path) === "/api/insights") return json(feedPage(feed));
+      if (route(path) === "/api/insights/rate/share")
+        return json({ error: "Исходная статья недоступна." }, 409);
+      return json({}, 404);
+    });
+    const actor = userEvent.setup();
+    renderAt("/home");
+    await actor.click(await screen.findByRole("button", { name: copy.cardShare }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Исходная статья недоступна.");
+    expect(screen.queryByRole("textbox", { name: copy.cardShareLink })).not.toBeInTheDocument();
   });
 
   it("narrows the loaded feed by a word and asks for the next page", async () => {
