@@ -2,6 +2,7 @@
 
 - [Участие в разработке](../../CONTRIBUTING.md) — ветки, PR и границы компонентов.
 - [План улучшений репозитория](repository-roadmap.md) — этапы и критерии готовности.
+- [Итоги и проверка](completion-report.md) — слитые PR, публикация образов и условия реального CD.
 - [Выпуск образов](releases.md) — проверенный main SHA, GHCR и runtime lock.
 - [Настройки GitHub](github-settings.md) — обязательный CI и правила слияния.
 - [Архитектурные решения](../decisions/README.md).

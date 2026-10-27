@@ -14,12 +14,12 @@
 | 2. Совместная работа | CONTRIBUTING, шаблоны PR/задач, подтверждённый CODEOWNER, карты документации | Реализовано: [PR #46](https://github.com/dureppa/alfa-news-insight/pull/46) |
 | 3. Окружение | `setup`, `doctor`, `dev`, изолированная тестовая PostgreSQL | Реализовано: [PR #47](https://github.com/dureppa/alfa-news-insight/pull/47) |
 | 4. CI | Обязательный статус PR, полный прогон, отчёты и проверка образов | Реализовано, Actions прошёл: [PR #48](https://github.com/dureppa/alfa-news-insight/pull/48) |
-| 5. SQL | Все SQL-наборы и backup/restore выполняются в отдельных `_test` БД | Проверено; пропущены только реальные веса E5 |
+| 5. SQL | Все SQL-наборы и backup/restore выполняются в отдельных `_test` БД | Реализовано: [PR #47](https://github.com/dureppa/alfa-news-insight/pull/47); проверено в CI, пропущены только реальные веса E5 |
 | 6. Миграции | Версии, контроль целостности, блокировка, обновление существующей БД | Реализовано, Actions прошёл: [PR #49](https://github.com/dureppa/alfa-news-insight/pull/49) |
 | 7. Браузер | Профиль, источник, избранное, заметки, группы и ошибка сохранения | Реализовано, Actions прошёл: [PR #50](https://github.com/dureppa/alfa-news-insight/pull/50) |
-| 8. Образы | Закреплённые runtime-зависимости, сборка, публикация по SHA и digest | [PR #51](https://github.com/dureppa/alfa-news-insight/pull/51), повторный Actions после ограничения тестового каталога |
-| 9. Развёртывание | Ручной выбор проверенного выпуска, backup, миграции, готовность, возврат | Код и 7 регрессий подготовлены; реальные DEPLOY_* не настроены |
-| 10. Итог | Защита main, чистое окружение, актуальные инструкции и отчёт об ограничениях | Запланировано |
+| 8. Образы | Закреплённые runtime-зависимости, сборка, публикация по SHA и digest | Реализовано: [PR #51](https://github.com/dureppa/alfa-news-insight/pull/51), [публикация GHCR прошла](https://github.com/dureppa/alfa-news-insight/actions/runs/40491067078), артефакт проверен |
+| 9. Развёртывание | Ручной выбор проверенного выпуска, backup, миграции, готовность, возврат | Реализовано: [PR #52](https://github.com/dureppa/alfa-news-insight/pull/52), CI прошёл; создан demo environment. Реальный SSH deploy ожидает DEPLOY_* |
+| 10. Итог | Защита main, чистое окружение, актуальные инструкции и отчёт об ограничениях | Защита включена, чистые CI-прогоны и публикация прошли; [итоговый отчёт](completion-report.md) |
 
 ## Порядок поставки
 
