@@ -80,6 +80,7 @@ from backend.models import (
     UsefulnessRecord,
     User,
 )
+from backend.security import install_security
 from backend.sessions import install_sessions
 from backend.store import store
 from backend.stubs import (
@@ -97,6 +98,7 @@ from recommendations.pagination import InvalidCursorError
 
 app = FastAPI(title="Alfa News Insight")
 install_sessions(app)
+install_security(app)
 
 
 class LoginIn(ApiModel):

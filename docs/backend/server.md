@@ -55,10 +55,12 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 
 Запишите результат в `APP_SESSION_SECRET` в серверном `.env` (не менее 32 символов),
 сохраните файл с правами `chmod 600 .env`. Смена секрета сбрасывает старые сессии.
-Для публичного HTTP-демо по IP укажите `APP_HTTP_BIND=0.0.0.0`, `APP_HTTP_PORT=80`;
-`APP_SESSION_HTTPS_ONLY=false` до подключения HTTPS. Для доступа только через
-SSH-туннель оставьте значения bind/port по умолчанию. PostgreSQL и API остаются
-привязаны к loopback при обоих вариантах.
+Для публичной установки используйте DNS-имя за TLS reverse proxy/CDN; не
+публикуйте origin по голому IP. Укажите `APP_ALLOWED_HOSTS` именем сайта,
+`APP_TRUSTED_PROXY_NETWORKS` подсетями proxy, включите
+`APP_SESSION_HTTPS_ONLY=true` и `APP_SECURITY_HSTS=true` после проверки HTTPS.
+Для доступа только через SSH-туннель оставьте значения bind/port по умолчанию.
+PostgreSQL и API остаются привязаны к loopback при обоих вариантах.
 
 Сначала запустите только PostgreSQL:
 

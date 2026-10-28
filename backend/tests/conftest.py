@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 
 
 def pytest_configure() -> None:
+    # The app is imported during collection; keep the shared test process
+    # independent from production request-rate buckets.
+    os.environ.setdefault("APP_RATE_LIMIT_ENABLED", "false")
     # These API tests clear the store; SQL integration tests use separate *_TEST_DATABASE_URL.
     if os.environ.get("APP_DATABASE_URL", "").strip():
         raise pytest.UsageError(

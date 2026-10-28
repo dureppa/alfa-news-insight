@@ -53,7 +53,8 @@
 
 ## Развёрнутый сервис
 
-Демонстрационная версия доступна на сервере: **[http://109.66.243.246/](http://109.66.243.246/)**.
+Адрес демонстрационной установки выдаётся участникам отдельно и не хранится в
+репозитории. Публичную установку защищайте по [инструкции](docs/backend/security.md).
 
 Для знакомства с сервисом локальный запуск не требуется. Откройте ссылку,
 введите имя, выберите компанию и направление, затем перейдите в «Новостную ленту».
@@ -402,6 +403,8 @@ API автоматически наполняет неполный катало�
 | `ALFA_LLM_MAX_OUTPUT_TOKENS`, `ALFA_LLM_TIMEOUT_SECONDS` | ANALYZE — 4096 токенов, вызов — до 90 секунд |
 | `ALFA_LLM_PLAN_MAX_OUTPUT_TOKENS`, `ALFA_LLM_VERIFY_MAX_OUTPUT_TOKENS`, `ALFA_LLM_JSON_MODE` | PLAN/VERIFY — по 8192 токена; JSON-режим включён |
 | `APP_SESSION_SECRET`, `APP_SESSION_HTTPS_ONLY` | Секрет подписи сессии от 32 символов; Secure cookie для HTTPS |
+| `APP_ALLOWED_HOSTS`, `APP_TRUSTED_PROXY_NETWORKS`, `APP_RATE_LIMIT_ENABLED`, `APP_SECURITY_HSTS` | Разрешённые host-заголовки, доверенные сети proxy, лимитер и HSTS после включения HTTPS |
+| `APP_SECURITY_MAX_BODY_BYTES`, `APP_*_RATE_LIMIT_*` | Предел тела и лимиты обычных, изменяющих и дорогих запросов; [защита](docs/backend/security.md) |
 | `APP_HTTP_BIND`, `APP_HTTP_PORT` | Адрес и порт сайта, по умолчанию `127.0.0.1:8080` |
 | `ALFA_AGENT_DATABASE_URL`, `AGENT_RUN_DIR`, `ALFA_LLM_USAGE_DIR`, `ALFA_LLM_DEBUG` | Хранение запусков, расхода и дополнительной локальной диагностики |
 | `BANK_RAG_CORPUS`, `BANK_RAG_DATABASE_URL` | Подготовленный корпус банковского поиска; пустое имя отключает поиск |
@@ -624,8 +627,9 @@ Vitest подменяет `fetch`; Playwright дополнительно про�
 ## Общий сервер и потоковый разбор
 
 Для серверной установки задайте отдельный `APP_SESSION_SECRET`;
-`APP_SESSION_HTTPS_ONLY=true` включается после подключения HTTPS. Публичное
-HTTP-демо использует `APP_HTTP_BIND=0.0.0.0`, `APP_HTTP_PORT=80`.
+`APP_SESSION_HTTPS_ONLY=true` включается после подключения HTTPS. Публичный
+сервис размещайте за TLS reverse proxy/CDN; подробности — в
+[инструкции защиты](docs/backend/security.md).
 [Настройка сервера и обновление через Git](docs/backend/server.md#обновление-через-git):
 резервная копия, `git pull --ff-only origin main`, последовательная сборка образов
 и `docker compose up -d --wait`. Push сам по себе сайт не обновляет.

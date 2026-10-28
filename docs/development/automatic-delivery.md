@@ -12,7 +12,8 @@ PR, fork, ошибка/отмена CI и устаревший SHA пропус�
 
 ## Однократная подготовка сервера
 
-Целевая установка: `ssh ubuntu@109.66.243.246`, каталог `/srv/alfa-news-insight`.
+Целевая установка задаётся переменной `DEPLOY_HOST`, подключение —
+`ssh ubuntu@$DEPLOY_HOST`, каталог `/srv/alfa-news-insight`.
 Read-only проверка 27 октября подтвердила Linux amd64, Python 3.12.3, Compose,
 наличие PDF, чтение `.env` и запись в каталог/backup. Прямой Docker-доступ для
 ubuntu и Docker login отсутствовали. Это состояние на момент проверки.
@@ -40,8 +41,8 @@ docker login ghcr.io --username dureppa
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/alfa_cd -C "alfa-github-actions" -N ""
-ssh-copy-id -i ~/.ssh/alfa_cd.pub ubuntu@109.66.243.246
-ssh -i ~/.ssh/alfa_cd -o IdentitiesOnly=yes ubuntu@109.66.243.246
+ssh-copy-id -i ~/.ssh/alfa_cd.pub ubuntu@$DEPLOY_HOST
+ssh -i ~/.ssh/alfa_cd -o IdentitiesOnly=yes ubuntu@$DEPLOY_HOST
 ```
 
 Существующий ключ не перезаписывайте. Публичный `.pub` устанавливается на сервер;
@@ -53,7 +54,7 @@ gh secret set DEPLOY_SSH_KEY --repo dureppa/alfa-news-insight --env demo < ~/.ss
 
 Адрес, пользователь, путь и проверенная запись host key уже подготовлены
 в `demo`. Их значения — по [инструкции CD](../backend/deployment.md):
-`DEPLOY_HOST=109.66.243.246`, `DEPLOY_USER=ubuntu`, `DEPLOY_PATH=/srv/alfa-news-insight`
+`DEPLOY_HOST=<origin-hostname>`, `DEPLOY_USER=ubuntu`, `DEPLOY_PATH=/srv/alfa-news-insight`
 и проверенная запись `DEPLOY_KNOWN_HOSTS`. Это не приватный deploy-ключ.
 
 ## Первый запуск и включение
