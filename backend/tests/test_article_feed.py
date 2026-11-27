@@ -12,6 +12,15 @@ from recommendations.tests.test_article_service import article_setup
 
 
 def setup_articles(monkeypatch, count=25):
+    class FixtureClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            now = NOW + timedelta(days=2)
+            return now.astimezone(tz) if tz is not None else now.replace(tzinfo=None)
+
+    monkeypatch.setattr("recommendations.article_recommendations.datetime", FixtureClock)
+    monkeypatch.setattr("backend.feed.datetime", FixtureClock)
+    monkeypatch.setattr("backend.live_prepare.datetime", FixtureClock)
     repo, encoder, service = article_setup(count)
     monkeypatch.setenv("NEWS_FEED_MODE", "articles")
     monkeypatch.setattr("backend.app.database_url", lambda: "configured")

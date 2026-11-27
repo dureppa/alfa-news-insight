@@ -17,16 +17,45 @@ from recommendations.tests.test_article_service import article_setup
 
 
 def suite() -> QualitySuite:
-    return QualitySuite.model_validate_json(
-        Path("recommendations/benchmarks/company-articles-20261026.json").read_text()
+    return QualitySuite.model_validate(
+        {
+            "version": "synthetic-unit",
+            "inputs_sha256": "a" * 64,
+            "as_of": NOW,
+            "reviewer": "author",
+            "annotation_note": "Artificial unit data, not a quality benchmark",
+            "profile_versions": {"TEST_COMPANY": "test-profile"},
+            "articles": [
+                {
+                    "source_id": f"test-{i}",
+                    "content_sha256": str(i) * 64,
+                    "title": f"Synthetic article {i}",
+                    "url": f"https://example.invalid/{i}",
+                    "event_group": f"test-event-{i}",
+                    "split": "development" if i < 2 else "holdout",
+                }
+                for i in range(3)
+            ],
+            "judgments": [
+                {
+                    "company_id": "TEST_COMPANY",
+                    "source_id": f"test-{i}",
+                    "applicability": 2 if i == 0 else 0,
+                    "utility": {"finance": 3 if i == 0 else 0, "management": 0, "risk": 0},
+                    "impact_kind": "opportunity" if i == 0 else "watch",
+                    "reason": "Synthetic test judgment",
+                }
+                for i in range(3)
+            ],
+        }
     )
 
 
-def test_exhaustive_real_matrix_and_event_split() -> None:
+def test_exhaustive_synthetic_matrix_and_event_split() -> None:
     frozen = suite()
-    assert len(frozen.articles) == 20
-    assert len(frozen.profile_versions) == 6
-    assert len(frozen.judgments) == 120
+    assert len(frozen.articles) == 3
+    assert len(frozen.profile_versions) == 1
+    assert len(frozen.judgments) == 3
     assert frozen.reviewer == "author"
     assert {a.split for a in frozen.articles} == {"development", "holdout"}
     missing = frozen.model_dump()
@@ -45,15 +74,16 @@ def test_exhaustive_real_matrix_and_event_split() -> None:
 def test_empty_and_short_feeds_do_not_get_perfect_precision() -> None:
     frozen = suite()
     empty = score_sample(
-        frozen, RankingSample(company_id="U_100000", role="finance", source_ids=())
+        frozen, RankingSample(company_id="TEST_COMPANY", role="finance", source_ids=())
     )
     assert empty["p1"] == empty["p5"] == empty["ndcg5"] == empty["recall"] == 0
     assert empty["missing_top5"] == 5
     best = next(
-        j for j in frozen.judgments if j.company_id == "U_100000" and j.utility.finance == 3
+        j for j in frozen.judgments if j.company_id == "TEST_COMPANY" and j.utility.finance == 3
     )
     short = score_sample(
-        frozen, RankingSample(company_id="U_100000", role="finance", source_ids=(best.source_id,))
+        frozen,
+        RankingSample(company_id="TEST_COMPANY", role="finance", source_ids=(best.source_id,)),
     )
     assert short["p1"] == 1 and short["p5"] == 0.2 and short["missing_top5"] == 4
 
@@ -64,23 +94,23 @@ def test_unjudged_duplicates_and_wrong_split_are_errors() -> None:
     for ids in (("unknown",), (source, source)):
         with pytest.raises(ValueError):
             score_sample(
-                frozen, RankingSample(company_id="U_100000", role="finance", source_ids=ids)
+                frozen, RankingSample(company_id="TEST_COMPANY", role="finance", source_ids=ids)
             )
     with pytest.raises(ValueError, match="outside selected split"):
         score_sample(
             frozen,
-            RankingSample(company_id="U_100000", role="finance", source_ids=(source,)),
+            RankingSample(company_id="TEST_COMPANY", role="finance", source_ids=(source,)),
             split="holdout",
         )
 
 
 def test_order_affects_ndcg_and_directional_errors_are_separate() -> None:
     frozen = suite()
-    labels = [j for j in frozen.judgments if j.company_id == "U_100000"]
+    labels = [j for j in frozen.judgments if j.company_id == "TEST_COMPANY"]
     good = next(j for j in labels if j.utility.finance == 3)
     bad = next(j for j in labels if j.utility.finance == 0)
     ordered = RankingSample(
-        company_id="U_100000",
+        company_id="TEST_COMPANY",
         role="finance",
         source_ids=(good.source_id, bad.source_id),
         impact_kinds={bad.source_id: "risk"},

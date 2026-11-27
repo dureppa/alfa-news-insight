@@ -20,3 +20,13 @@ backend/tests
 *.md
 .env
 .env.*
+
+# Mount external datasets explicitly; never bake them into images.
+**/*.csv
+**/*.pdf
+**/*.pptx
+**/*.docx
+**/*.gz
+backend/data/
+pdf_ingestion/sources/
+agent/bank_rag/resources/

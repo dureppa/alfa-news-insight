@@ -97,11 +97,8 @@ InsightExport — внутренний комплект, его целиком �
 ## Настоящий пример для fullstack
 
 В `examples/` сохранён экспорт запуска
-`16a5ea37-f4cc-48c1-9e21-c8aa02fe2982`, U_264, finance, промпт 6:
+`16a5ea37-f4cc-48c1-9e21-c8aa02fe2982`, TEST_COMPANY, finance, промпт 6:
 
-- [u264-insight.json](examples/u264-insight.json) — тело ответа подробного разбора.
-- [u264-sources.json](examples/u264-sources.json) — четыре фрагмента для sources API.
-- [u264-manifest.json](examples/u264-manifest.json) — привязки, область доступа и
   фактические метаданные источников для воспроизведения адаптера.
 
 Это данные одного псевдонимизированного профиля; пример не относится к другим
@@ -118,7 +115,6 @@ from pathlib import Path
 from agent.local_run import SavedRun
 from backend.agent_adapter import SourceMetadata, completed_run_to_insight
 
-manifest = json.loads(Path("docs/agent/examples/u264-manifest.json").read_text())
 saved = SavedRun.model_validate_json(Path("PATH_TO_SAVED_RUN.json").read_text())
 bundle = completed_run_to_insight(
     saved.as_snapshot(),
@@ -139,7 +135,7 @@ print(bundle.insight.model_dump_json(by_alias=True, indent=2))
 `agent/tests/test_insight_adapter.py` входит в существующий `just test-agent` и
 `just project-check`. Проверяются схема Insight, источники, даты, область доступа,
 отказ для failed, повторный grounding и детерминированность. Дополнительно
-адаптер выполнен на сохранённом U_264 с настоящим каталогом источников:
+адаптер выполнен на сохранённом TEST_COMPANY с настоящим каталогом источников:
 получены 6 секций и 4 фрагмента. Новых LLM-вызовов не было.
 
 
@@ -193,9 +189,8 @@ bank_context не становится официальной позицией �
 Если подходящих шаблонов нет, checkNext.body=null: произвольное действие не
 придумывается. Для расширения словаря нужен конкретный пример и проверка.
 
-Сохранённый U_264 повторно преобразован без LLM: изменён только checkNext,
+Сохранённый TEST_COMPANY повторно преобразован без LLM: изменён только checkNext,
 остальные пять секций, fields, sources и bindings совпадают с прежним экспортом.
-Исходный SavedRun и его гипотеза не переписаны. Обновлён examples/u264-insight.json;
 локальная сверка хранится в agent/data/evaluations/checknext-v1-u264/verification.json.
 Это проверка представления результата, не новая оценка финансовой корректности
 сохранённого анализа. Тесты: backend/tests/test_agent_checks.py и

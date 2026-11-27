@@ -1,30 +1,23 @@
-"""The browser fixture is a coherent subset of existing rows, including duplicate company rows."""
+"""Browser tests generate coherent artificial input without private source files."""
 
-import csv
 from pathlib import Path
 
 from ops.e2e import COMPANIES, OFFICES, PAYMENTS, prepare_catalog
 
+from backend.catalog import read_offices, read_payments
+from recommendations.companies import read_companies
 
-def test_catalog_subset_preserves_original_values_and_related_records(tmp_path: Path) -> None:
-    source, target = tmp_path / "source", tmp_path / "target"
-    source.mkdir()
-    companies = [{"SYNTHETIC_U": f"fixture-{index}", "value": str(index)} for index in range(10)]
-    companies.append({"SYNTHETIC_U": "fixture-0", "value": "duplicate kept"})
-    offices = [{"SYNTHETIC_U": row["SYNTHETIC_U"], "city": "fixture"} for row in companies[:10]]
-    payments = [
-        {"BENEFICIARY": f"fixture-{index}", "PAYER": "other-fixture", "PAY_AMT": "12.34"}
-        for index in range(10)
-    ]
-    originals = {COMPANIES: companies, OFFICES: offices, PAYMENTS: payments}
-    for name, rows in originals.items():
-        with (source / name).open("w", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), delimiter=";")
-            writer.writeheader()
-            writer.writerows(rows)
-    prepare_catalog(source, target)
-    for name, rows in originals.items():
-        with (target / name).open(newline="") as stream:
-            actual = list(csv.DictReader(stream, delimiter=";"))
-        key = "BENEFICIARY" if name == PAYMENTS else "SYNTHETIC_U"
-        assert actual == [row for row in rows if int(row[key].split("-")[-1]) < 8]
+
+def test_generated_catalog_has_coherent_companies_offices_and_payments(tmp_path: Path) -> None:
+    prepare_catalog(tmp_path)
+    _, companies = read_companies(tmp_path / COMPANIES)
+    ids = {company.company_id for company in companies}
+    assert len(ids) == 8 and all(value.startswith("TEST_COMPANY_") for value in ids)
+    assert all(not company.ambiguous for company in companies)
+    offices = read_offices(tmp_path / OFFICES)
+    payments = read_payments(tmp_path / PAYMENTS)
+    assert {row[3] for row in offices} == ids
+    assert {row[0] for row in payments} == {row[1] for row in payments} == ids
+    before = (tmp_path / COMPANIES).read_bytes()
+    prepare_catalog(tmp_path)
+    assert (tmp_path / COMPANIES).read_bytes() == before

@@ -21,6 +21,8 @@ services:
       AGENT_ENABLED: "false"
       ALFA_LLM_API_KEY: ""
       NEWS_FEED_MODE: events
+      # Browser contexts share one Docker client IP. Rate limits have their own API tests.
+      APP_RATE_LIMIT_ENABLED: "false"
       APP_SESSION_SECRET: e2e-memory-session-secret-not-for-deployment
 
   backend-sql:
@@ -32,6 +34,8 @@ services:
       AGENT_ENABLED: "false"
       ALFA_LLM_API_KEY: ""
       NEWS_FEED_MODE: events
+      # Browser contexts share one Docker client IP. Rate limits have their own API tests.
+      APP_RATE_LIMIT_ENABLED: "false"
       APP_SESSION_SECRET: e2e-postgres-session-secret-not-for-deployment
     depends_on:
       postgres:
@@ -48,6 +52,8 @@ services:
     image: alfa-e2e-frontend:${E2E_IMAGE_TAG:?Run through ops.e2e}
     build:
       context: ../frontend
+    volumes:
+      - ./e2e-rate-limits.nginx.conf:/etc/nginx/conf.d/e2e-rate-limits.conf:ro
     ports:
       - "127.0.0.1::80"
     depends_on:

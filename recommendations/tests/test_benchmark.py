@@ -1,6 +1,5 @@
 import asyncio
 from datetime import timedelta
-from pathlib import Path
 
 import httpx2
 import pytest
@@ -122,14 +121,11 @@ def test_benchmark_rejects_changed_sources_profiles_and_invalid_splits() -> None
         evaluate_benchmark(repo, wrong_snapshot, (item,), "unit-model")
 
 
-def test_committed_manifest_has_fifty_unique_real_pairs_and_disjoint_splits() -> None:
-    benchmark = Benchmark.model_validate_json(
-        Path("recommendations/benchmarks/mvp-20261022.json").read_text()
-    )
-    assert len(benchmark.articles) == 10 and len(benchmark.cases) == 50
-    assert sum(case.relevant for case in benchmark.cases) > 0
-    assert {article.split for article in benchmark.articles} == {"development", "holdout"}
-    assert all(article.url.startswith("https://") for article in benchmark.articles)
+def test_synthetic_manifest_has_positive_and_negative_cases() -> None:
+    item, _ = extracted()
+    benchmark = control(item)
+    assert len(benchmark.articles) == 1 and len(benchmark.cases) == 2
+    assert {case.relevant for case in benchmark.cases} == {True, False}
 
 
 def test_chronological_event_baseline_does_not_use_personalized_candidates() -> None:

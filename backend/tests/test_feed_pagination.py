@@ -1,14 +1,22 @@
 """Exercise HTTP, recommendation pagination, metadata and saved-run replacement together."""
 
+from datetime import datetime
+
 import psycopg
 
 from backend.agent_insights import PublishedInsight
 from backend.models import InsightPage
 from backend.stubs import _stub
-from recommendations.tests.conftest import MemoryRepository, company, populate_events
+from recommendations.tests.conftest import NOW, MemoryRepository, company, populate_events
 
 
 def setup_feed(monkeypatch, count=25):
+    class FixtureClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz is not None else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr("recommendations.service.datetime", FixtureClock)
     repo = MemoryRepository()
     repo.companies["U_UNIT"] = company()
     ids = populate_events(repo, count)

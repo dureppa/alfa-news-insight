@@ -1,5 +1,4 @@
 {
-  "observed_run_id": "425bbef2-f73c-4ffe-9b08-fb5367da41b0",
   "stage": "VERIFY",
   "finish_reason": "length",
   "output_tokens": 8192,
