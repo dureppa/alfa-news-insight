@@ -22,8 +22,8 @@ def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> datetime:
     return stamp
 
 
-def seed(postgres: PostgresRepository) -> SemanticSearch:
-    repo, _, _ = article_setup(4)
+def seed(postgres: PostgresRepository, as_of: datetime) -> SemanticSearch:
+    repo, _, _ = article_setup(4, as_of=as_of)
     postgres.save_companies("test", (repo.get_company("U_UNIT"),))
     for item in repo.list_cards():
         postgres.save_article(item.article)
@@ -38,7 +38,7 @@ def test_explicit_llm_cache_all_roles_expiry_context_and_no_automatic_calls(
     from recommendations.llm_selection_cli import publish
     from recommendations.tests.test_llm_selection import judgments
 
-    search = seed(postgres)
+    search = seed(postgres, fixed_clock)
     # Keep this diagnostic batch at three candidates for the shared fixture.
     case = prepare_case(
         postgres.get_company("U_UNIT"), postgres.list_cards()[:3], search, fixed_clock
@@ -75,8 +75,10 @@ def test_explicit_llm_cache_all_roles_expiry_context_and_no_automatic_calls(
         publish(result, postgres, fixed_clock + timedelta(hours=2), 3600)
 
 
-def test_background_cache_fallback_roles_and_immutable_pages(postgres: PostgresRepository) -> None:
-    search = seed(postgres)
+def test_background_cache_fallback_roles_and_immutable_pages(
+    postgres: PostgresRepository, fixed_clock: datetime
+) -> None:
+    search = seed(postgres, fixed_clock)
     settings = RefreshSettings(engine="hybrid", serve_cache=True)
     service = CachedArticleService(postgres, search, settings)
     first = service.recommend_articles("U_UNIT", "finance", limit=1)
@@ -107,7 +109,7 @@ def test_shadow_mode_and_failed_refresh_keep_served_v3_and_previous_cache(
     postgres: PostgresRepository,
     fixed_clock: datetime,
 ) -> None:
-    search = seed(postgres)
+    search = seed(postgres, fixed_clock)
     settings = RefreshSettings(engine="hybrid", serve_cache=False)
     service = CachedArticleService(postgres, search, settings)
     service.recommend_articles("U_UNIT", "finance")
@@ -157,9 +159,9 @@ def test_coalescing_and_lease_guard_do_not_publish_obsolete_work(
 
 
 def test_profile_change_invalidates_cache_and_single_worker_lock(
-    postgres: PostgresRepository,
+    postgres: PostgresRepository, fixed_clock: datetime
 ) -> None:
-    search = seed(postgres)
+    search = seed(postgres, fixed_clock)
     settings = RefreshSettings(engine="hybrid", serve_cache=True)
     service = CachedArticleService(postgres, search, settings)
     service.recommend_articles("U_UNIT", "finance")

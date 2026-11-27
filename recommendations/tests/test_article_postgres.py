@@ -100,21 +100,25 @@ def test_fetch_metadata_and_diagnostics_survive_repository_restart(
     postgres: PostgresRepository,
 ) -> None:
     now = datetime.now(UTC)
-    item = article("Кредитные ставки для бизнеса.")
+    published = now - timedelta(hours=6)
+    item = article("Кредитные ставки для бизнеса.", published=published)
+    item = item.model_copy(
+        update={"source": item.source.model_copy(update={"fetched_at": published})}
+    )
     postgres.save_article(item)
     url = item.source.url
     assert url is not None
     postgres.bootstrap_fetch_states(21600)
     initial = postgres.get_fetch_state(url)
     assert initial is not None and initial.source_id == item.source.source_id
-    assert initial.next_check_at == NOW + timedelta(hours=6)
+    assert initial.next_check_at == now
     state = FetchState(
         url=url,
         kind="article",
         source_id=item.source.source_id,
-        checked_at=now - timedelta(hours=6),
+        checked_at=published,
         next_check_at=now - timedelta(seconds=1),
-        published_at=NOW,
+        published_at=published,
         etag='"one"',
     )
     postgres.save_fetch_state(state)
