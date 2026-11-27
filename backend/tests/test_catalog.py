@@ -15,12 +15,10 @@ from backend.catalog import (
 from backend.stubs import _stub, slice_feed
 
 
-def test_bundled_catalog_is_stored_with_the_api():
+def test_catalog_is_not_distributed_with_the_api():
     directory = bundled_catalog_dir()
     for name in (COMPANY_FILE, PAYMENT_FILE, OFFICE_FILE):
-        path = directory / name
-        assert path.is_file()
-        assert path.stat().st_size > 0
+        assert not (directory / name).exists()
 
 
 def test_company_label_uses_okved_and_city_instead_of_a_legal_name():

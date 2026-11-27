@@ -14,42 +14,48 @@ OFFICES = "df_Fid_Uid_link_hack.csv"
 PAYMENTS = "df_Uid_payment_hack.csv"
 
 
-def prepare_catalog(source: Path, target: Path) -> None:
-    """Use unchanged case rows for eight existing companies, never generated business data."""
-    with (source / OFFICES).open(encoding="utf-8-sig", newline="") as stream:
-        office_ids = {row["SYNTHETIC_U"] for row in csv.DictReader(stream, delimiter=";")}
-    selected: set[str] = set()
-    with (source / COMPANIES).open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream, delimiter=";"):
-            if row["SYNTHETIC_U"] in office_ids:
-                selected.add(row["SYNTHETIC_U"])
-            if len(selected) == 8:
-                break
-    if not selected:
-        raise RuntimeError("No existing companies with offices in the bundled case.")
+def prepare_catalog(target: Path) -> None:
+    """Generate artificial browser fixtures; never read private input data."""
+    from recommendations.companies import REQUIRED_FIELDS
+
     target.mkdir(parents=True, exist_ok=True)
-    for name in (COMPANIES, OFFICES, PAYMENTS):
-        count = 0
-        with (
-            (source / name).open(encoding="utf-8-sig", newline="") as original,
-            (target / name).open("w", encoding="utf-8", newline="") as output,
-        ):
-            reader = csv.DictReader(original, delimiter=";")
-            if reader.fieldnames is None:
-                raise RuntimeError("Missing case CSV header.")
-            writer = csv.DictWriter(output, fieldnames=reader.fieldnames, delimiter=";")
+    fields = sorted(REQUIRED_FIELDS | {"CITY", "REGION"})
+    companies = []
+    offices = []
+    payments = []
+    for index in range(8):
+        company_id = f"TEST_COMPANY_{index}"
+        company = dict.fromkeys(fields, "0")
+        company.update(
+            SYNTHETIC_U=company_id,
+            MAINOKVED_CODE="62.01",
+            MAINOKVED_NAME="Синтетическая тестовая компания",
+            CITY="Тестовый город",
+            REGION="Тестовый регион",
+            CL_PRODUCT_RKO_MARK="1",
+        )
+        companies.append(company)
+        offices.append(
+            {
+                "SYNTHETIC_F": f"TEST_OFFICE_{index}",
+                "CITY_NAME": "Тестовый город",
+                "RC_NAME": "Тестовый регион",
+                "SYNTHETIC_U": company_id,
+            }
+        )
+        payments.append(
+            {
+                "BENEFICIARY": company_id,
+                "PAYER": f"TEST_COMPANY_{(index + 1) % 8}",
+                "PAY_AMT": "10.00",
+                "PAY_CNT": "1",
+            }
+        )
+    for name, rows in ((COMPANIES, companies), (OFFICES, offices), (PAYMENTS, payments)):
+        with (target / name).open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), delimiter=";")
             writer.writeheader()
-            for row in reader:
-                matches = (
-                    row["BENEFICIARY"] in selected or row["PAYER"] in selected
-                    if name == PAYMENTS
-                    else row["SYNTHETIC_U"] in selected
-                )
-                if matches:
-                    writer.writerow(row)
-                    count += 1
-            if not count:
-                raise RuntimeError(f"No related existing rows in {name}.")
+            writer.writerows(rows)
 
 
 def main() -> int:
@@ -69,7 +75,7 @@ def main() -> int:
     reports = ROOT / "test-results"
     reports.mkdir(exist_ok=True)
     try:
-        prepare_catalog(ROOT / "backend/data/catalog", catalog)
+        prepare_catalog(catalog)
         run([*command, "build", "backend", "frontend"], env=environment)
         run([*command, "up", "--detach", "--wait", "--wait-timeout", "300"], env=environment)
         for service, variable in (

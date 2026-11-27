@@ -17,7 +17,8 @@ def main() -> int:
         print(json.dumps({"stage": "catalog", "state": "preparing", "llm_calls": 0}), flush=True)
         ensure_bundled_catalog()
         if not catalog_is_loaded():
-            raise ValueError("The bundled catalogue is incomplete")
+            print(json.dumps({"stage": "catalog", "state": "not_configured", "llm_calls": 0}))
+            return 0
         print(json.dumps({"stage": "catalog", "state": "ready", "llm_calls": 0}), flush=True)
         return 0
     except (OSError, ValueError, psycopg.Error):

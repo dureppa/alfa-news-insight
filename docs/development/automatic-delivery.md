@@ -1,5 +1,8 @@
 # Включение автоматического обновления сервера
 
+Деплой на прежний сервер остановлен. Workflow отключён в GitHub Actions,
+а AUTO_DEPLOY_ENABLED задана как false. Инструкции ниже относятся к новой установке.
+
 Цепочка: push/слияние в `main` → успешный Repository CI → Publish verified images
 → Deploy verified release. Публикация включена автоматически; серверный этап
 разрешается repository variable `AUTO_DEPLOY_ENABLED=true`.

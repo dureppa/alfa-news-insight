@@ -1,6 +1,6 @@
 import asyncio
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx2
 import pytest
@@ -111,6 +111,8 @@ class ArticleMemoryRepository(MemoryRepository):
 
 def article_setup(
     count: int = 25,
+    *,
+    as_of: datetime = NOW,
 ) -> tuple[ArticleMemoryRepository, TopicEncoder, ArticleRecommendationService]:
     repo = ArticleMemoryRepository()
     repo.companies["U_UNIT"] = company()
@@ -119,10 +121,14 @@ def article_setup(
         item = article(
             f"Кредитные ставки для бизнеса {i}. Подробный текст источника для проверки превью.",
             url=f"https://www.cbr.ru/press/article-{i}",
-            published=NOW - timedelta(minutes=i),
+            published=as_of - timedelta(minutes=i),
         )
         item = item.model_copy(
-            update={"source": item.source.model_copy(update={"title": f"Кредитные ставки {i}"})}
+            update={
+                "source": item.source.model_copy(
+                    update={"title": f"Кредитные ставки {i}", "fetched_at": as_of}
+                )
+            }
         )
         repo.save_article(item)
     search = SemanticSearch(encoder, repo)

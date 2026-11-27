@@ -1,4 +1,4 @@
-"""Replay PLAN from run 59edd879-ddc8-4302-b3f4-f2c5681929a1; no live API."""
+"""Synthetic terminal PLAN regression; no live API or private model output."""
 
 import asyncio
 import json

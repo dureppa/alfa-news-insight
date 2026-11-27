@@ -122,37 +122,16 @@ def test_deduplication_retains_distinct_dates_values_and_negation() -> None:
     assert "Профиль обновлён 2026-09-11" in result
 
 
-def test_archived_readability_cases_keep_numbers_conditions_and_full_aside() -> None:
-    import json
+def test_synthetic_readability_preserves_numbers_and_contract_conditions() -> None:
     import re
-    from pathlib import Path
 
+    text = "Если у компании есть действующий кредит, ставка 7.5% зависит от договора. При фиксированной ставке 8% изменение не подтверждено."
     from backend.agent_copy import client_analysis_block
 
-    report = json.loads(
-        (
-            Path(__file__).resolve().parents[2]
-            / "agent/evaluations/answer-quality-results-20261025.json"
-        ).read_text()
-    )
-    for case in report["cases"]:
-        if case["status"] != "finalized":
-            continue
-        why, why_notes = client_analysis_block(case["why_company"])
-        impact, impact_notes = client_analysis_block(case["impact"])
-        before = case["why_company"] + " " + case["impact"]
-        after = " ".join((why, impact, *why_notes, *impact_notes))
-        assert re.findall(r"\d+(?:[.,]\d+)?%?", before) == re.findall(r"\d+(?:[.,]\d+)?%?", after)
-        if case["id"] == "rate_credit":
-            assert len(why) + len(impact) < 0.75 * len(before)
-            assert "Если у компании есть действующий кредит" in impact
-            assert "неизвестны базовая ставка и спред" in impact
-            assert len(impact_notes) == 1 and "не текущий прогноз" in impact_notes[0]
-        if case["id"] == "rate_leasing":
-            assert "При фиксированной ставке" in impact
-        if case["id"] == "equipment_prices":
-            assert "если компания закупает напрямую" in impact
-            assert "Ранее заключённые договоры объявление не меняет" in impact
+    body, notes = client_analysis_block(text)
+    result = " ".join((body, *notes))
+    assert re.findall(r"\d+(?:[.,]\d+)?%?", text) == re.findall(r"\d+(?:[.,]\d+)?%?", result)
+    assert "Если у компании" in result and "При фиксированной ставке" in result
 
 
 def test_unknown_internal_field_names_do_not_leak_into_customer_analysis():

@@ -25,3 +25,23 @@ backups/
 .test-env/
 test-results/
 frontend/playwright-report/
+
+# Private input documents and derived data must never be published.
+*.[cC][sS][vV]
+*.[pP][dD][fF]
+*.ppt
+*.pptx
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.zip
+*.gz
+backend/data/catalog/
+pdf_ingestion/sources/
+agent/bank_rag/resources/
+docs/agent/evaluations/
+docs/agent/examples/
+docs/pdf/evaluations/
+recommendations/benchmarks/
+/output/

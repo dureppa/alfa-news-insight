@@ -1,8 +1,5 @@
 """Visible checks must follow the selected mechanism and actual unknowns."""
 
-import json
-from pathlib import Path
-
 import pytest
 
 from agent.contracts import Hypothesis
@@ -92,15 +89,27 @@ def test_duplicate_actions_and_multiple_hypotheses_share_three_action_limit() ->
 
 @pytest.fixture(scope="module")
 def archived_hypotheses() -> dict[str, Hypothesis]:
-    path = (
-        Path(__file__).resolve().parents[2]
-        / "agent/evaluations/answer-quality-results-20261025.json"
-    )
-    report = json.loads(path.read_text())
+    # Authored fixtures; no archived company profiles or model outputs.
     return {
-        case["id"]: hypothesis(*case["missing_fields"], mechanism=case["impact"])
-        for case in report["cases"]
-        if case["status"] == "finalized"
+        "rate_leasing": hypothesis("лизинг", "тип ставки", mechanism="Условия финансирования."),
+        "rate_credit": hypothesis(
+            "параметры кредитов", "тип ставки", mechanism="Условия финансирования."
+        ),
+        "retail_deposit": hypothesis(
+            "условия депозитов", mechanism="Доходность размещения средств."
+        ),
+        "corporate_deposits": hypothesis(
+            "свободные средства", "условия депозитов", mechanism="Доходность размещения средств."
+        ),
+        "pharma_relevant": hypothesis(
+            "ассортимент",
+            "учётная система",
+            "объём поставок",
+            mechanism="Новое требование к товарам.",
+        ),
+        "equipment_prices": hypothesis(
+            "поставщики", "закупочные договоры", "запасы", mechanism="Изменение стоимости закупок."
+        ),
     }
 
 

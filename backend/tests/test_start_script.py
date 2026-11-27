@@ -13,7 +13,7 @@ def test_start_creates_private_env_and_preserves_it_on_restart(tmp_path: Path) -
     (project / "ops").mkdir(parents=True)
     shutil.copy2(ROOT / "ops/start.sh", project / "ops/start.sh")
     (project / ".env.example").write_text(
-        "PDF_DB_PASSWORD=replace\nAPP_SESSION_SECRET=\nALFA_LLM_API_KEY=\nAGENT_ENABLED=false\nBANK_RAG_CORPUS=alfa-layout-prose-v2\n"
+        "PDF_DB_PASSWORD=replace\nAPP_SESSION_SECRET=\nALFA_LLM_API_KEY=\nAGENT_ENABLED=false\nBANK_RAG_CORPUS=\n"
     )
     binary = tmp_path / "bin"
     binary.mkdir()
@@ -61,7 +61,7 @@ def test_compose_bootstrap_dependencies_and_initializer_has_no_llm_key() -> None
         == "service_completed_successfully"
     )
     assert services["backend"]["depends_on"]["news-worker"]["condition"] == "service_healthy"
-    assert services["mvp-init"]["environment"]["BANK_RAG_CORPUS"] == "alfa-layout-prose-v2"
+    assert services["mvp-init"]["environment"]["BANK_RAG_CORPUS"] == ""
     assert "ALFA_LLM_API_KEY" not in services["mvp-init"]["environment"]
     assert set(services["mvp-init"]["depends_on"]) == {"postgres", "schema-migrate"}
     assert (
